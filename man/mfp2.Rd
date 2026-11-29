@@ -37,6 +37,7 @@ mfp2(x, ...)
   spike_vars = NULL,
   min_saz_prop = 0.1,
   force_max_fp_vars = NULL,
+  fixed_powers_vars = NULL,
   term_groups = NULL,
   splines = NULL,
   verbose = TRUE,
@@ -107,8 +108,9 @@ one column's scale. In formulas, a single unnamed value applies to every
 term that does not set its own; use `fp()` or `fp2()` for one term.
 Binary and ACD predictors always use scale `1`. Predictors with exact-zero
 handling (`zero`, `catzero`, or `spike`) use an automatic scale of `1`; an
-explicitly supplied scale is still used. See **Shifting, scaling, and
-centering**.}
+explicitly supplied scale is still used. Spline terms are never scaled; in
+`mfp2.default()`, a named scale for a spline column is an error. See
+**Shifting, scaling, and centering**.}
 
 \item{shift}{Value added to predictors before FP transformation.
 `NULL` chooses shifts automatically; `0` turns off automatic shifting.
@@ -116,7 +118,9 @@ In `mfp2.default()`, use a named value such as `c(age = 20)` to set
 one column's shift. In formulas, a single unnamed value applies to every
 term that does not set its own; use `fp()` or `fp2()` for one term.
 Binary and linear predictors, and those using exact-zero handling,
-always have shift `0`. See **Shifting, scaling, and centering**.}
+always have shift `0`. Spline terms are never shifted; in
+`mfp2.default()`, a named shift for a spline column is an error. See
+**Shifting, scaling, and centering**.}
 
 \item{df}{Maximum FP complexity: `1` allows linear only, `2` allows up
 to FP1, and `4` allows up to FP2. The default is `4`. Selection may
@@ -125,10 +129,12 @@ a named value such as `c(age = 2)` for one column. In `mfp2.formula()`,
 the top-level value applies only to terms outside `fp()` or `fp2()`;
 those terms default to `df = 4` unless set explicitly, for example
 `fp(age, df = 2)`. Predictors with few distinct values may be limited
-to a simpler form. For matrix columns named in `splines`, a named `df`
-instead gives the maximum spline coefficient count (for example, `3`
-for RCS); ordinary FP columns retain the FP df rules. See
-**Fractional-polynomial model selection**.}
+to a simpler form. `df` does not apply to spline terms: set their maximum
+number of coefficients with `rcs(x, df = )` or `bs(x, df = )` in a formula,
+or with [rcs_spec()] or [bs_spec()] in `splines`. A single matrix `df`
+value applies to FP columns only, and a named `df` entry for a spline
+column is an error. See **Fractional-polynomial model selection** and
+**Spline terms**.}
 
 \item{center}{If `TRUE` (default), center predictors after any FP or ACD
 transformation; `FALSE` leaves them uncentered. Continuous terms use
@@ -165,33 +171,36 @@ negative-binomial responses.}
 ([gee_family()]) and `"pvalue"` for all other families. Supply
 `criterion = "pvalue"` explicitly to use robust Wald p-value selection for
 GEE models. With `"pvalue"`, `select` controls predictor
-inclusion and `alpha` controls FP functional form and spike-at-zero component
-comparisons. With `"aic"` or `"bic"`, the model with the lowest score is
-selected. For GEE models, `"aic"` and `"bic"` use quasi likelihood
-based scores; see **Model selection criteria** for their definitions.}
+inclusion and `alpha` controls FP and spline functional-form and
+spike-at-zero component comparisons. With `"aic"` or `"bic"`, the model
+with the lowest score is selected. For GEE models, `"aic"` and `"bic"` use
+quasi-likelihood based scores (QIC and QBIC); see
+**Generalized estimating equations**.}
 
 \item{select}{Significance level for predictor inclusion when
 `criterion = "pvalue"`; default `0.05`. In `mfp2.default()`, a single
 value applies to all predictors. A named vector sets the selection level
 for the specified predictors; all others use the default of `0.05`. In
 `mfp2.formula()`, the top-level value applies only to terms outside
-`fp()` or `fp2()`; those terms each default to `0.05` unless set
-explicitly, for example `fp(x, select = 1)`. Under p-value selection,
-`select = 1` forces inclusion. For spike-at-zero terms, `select`
+`fp()` or `fp2()`, including spline terms; `fp()` and `fp2()` terms each
+default to `0.05` unless set explicitly, for example
+`fp(x, select = 1)`. Under p-value selection, `select = 1` forces
+inclusion. For spike-at-zero terms, `select`
 controls initial inclusion; `alpha` controls subsequent component
 removal. `select` does not affect AIC or BIC selection; use `keep`
 to retain a term under those criteria.}
 
-\item{alpha}{Significance level for choosing between FP forms when
-`criterion = "pvalue"`; default `0.05`. A simpler form is chosen only
+\item{alpha}{Significance level for choosing between FP or spline forms
+when `criterion = "pvalue"`; default `0.05`. A simpler form is chosen only
 when its comparison p-value is greater than `alpha`, so `alpha = 1`
 prevents this simplification. For spike-at-zero terms, `alpha` also
 controls tests that remove either component. In `mfp2.default()`,
 a single value applies to all predictors. A named vector sets values
 for specified predictors; all others use `0.05`. In
 `mfp2.formula()`, the top-level value applies only to terms outside
-`fp()` or `fp2()`. Set `alpha` within `fp()` or `fp2()` to change it
-for those terms. `alpha` does not affect AIC or BIC selection.}
+`fp()` or `fp2()`, including spline terms. Set `alpha` within `fp()` or
+`fp2()` to change it for those terms. `alpha` does not affect AIC or BIC
+selection.}
 
 \item{keep}{Character vector naming predictors to retain in the final
 model under any selection criterion. For a formula interface, use a
@@ -212,7 +221,10 @@ use `c(-2, -1, -0.5, 0, 0.5, 1, 2, 3)`, where `0` denotes a
 logarithm. Each list element must contain at least one finite numeric
 power; duplicate powers are removed. Use the predictor's column name
 as the list name. To allow only a linear effect, set `df = 1`. Powers
-supplied inside `fp()` or `fp2()` take precedence over this list.}
+supplied inside `fp()` or `fp2()` take precedence over this list.
+Powers cannot be given for spline terms. For predictors in
+`fixed_powers_vars`, the vector is the exact FP power tuple to fit,
+not a candidate set, and duplicates are kept.}
 
 \item{ties}{Method for handling tied event times in Cox and Fine--Gray models.
 Supported values are `"efron"` (default) and `"breslow"`. `"exact"` is not
@@ -237,7 +249,8 @@ centered. Ignored for other model families.}
 consider for approximate cumulative distribution (ACD) modelling.
 ACD functions are compared with simpler alternatives and need not be
 selected. Applies only to `mfp2.default()`; in formulas, use
-`fp(x, acd = TRUE)` or `fp2(x, acd = TRUE)`. See **ACD modelling**.}
+`fp(x, acd = TRUE)` or `fp2(x, acd = TRUE)`. Spline columns cannot use
+ACD. See **ACD modelling**.}
 
 \item{ftest}{Logical. If `TRUE`, use F-tests for selection in ordinary
 Gaussian regression models when `criterion = "pvalue"`. These tests cover
@@ -251,22 +264,25 @@ The available settings depend on the model family: see
 [stats::glm.control()] for ordinary GLMs, [survival::coxph.control()] for
 Cox and Fine--Gray models, [survival::survreg.control()] for parametric
 survival models, and [geepack::geese.control()] for GEE models.
-Multinomial models accept `maxit`, `reltol`, `abstol`, `trace`, and
-`MaxNWts`; ordinal models accept `maxit`, `eps`, `tol`, and `trace`.}
+Multinomial models accept `maxit` (default 1000), `reltol`, `abstol`,
+`trace`, and `MaxNWts`; ordinal models accept `maxit`, `eps`, `tol`, and `trace`.}
 
 \item{zero_vars}{Names of nonnegative continuous predictors with exact zeros.
 Only positive values are transformed; zeros remain zero before centering.
 If a predictor is also in `acd_vars`, ACD is fitted using only its positive
 values. The shift is fixed at zero. Applies to `mfp2.default()` only; in
-formulas, use `fp(x, zero = TRUE)`. Negative values are rejected. See zero
-and spike-at-zero modelling section.}
+formulas, use `fp(x, zero = TRUE)`. Negative values are rejected. Spline
+columns cannot use `zero_vars`. See zero and spike-at-zero modelling
+section.}
 
 \item{catzero_vars}{Names of nonnegative continuous predictors with exact
 zeros. Positive values are transformed, and a separate indicator for zero
 values is added to the model. This also enables `zero_vars` behavior for
 each predictor. Applies to `mfp2.default()` only; in formulas, use
-`fp(x, catzero = TRUE)`. Negative values are rejected. See the zero
-and spike-at-zero modelling section.}
+`fp(x, catzero = TRUE)`. Negative values are rejected. For a spline
+column, the spline is evaluated on all values and the indicator is added
+alongside it; in formulas, use `rcs(x, catzero = TRUE)` or
+`bs(x, catzero = TRUE)`. See the zero and spike-at-zero modelling section.}
 
 \item{spike_vars}{Names of nonnegative continuous predictors to assess with
 spike-at-zero selection. The model may retain the transformed positive
@@ -274,7 +290,9 @@ values, an indicator for zeros, or both. Selection uses two-stage tests
 when `criterion = "pvalue"` and compares candidate models when using AIC
 or BIC. Each group must meet `min_saz_prop`; binary predictors are
 ineligible. Ineligible requests are ignored. Applies to `mfp2.default()`
-only; in formulas, use `fp(x, spike = TRUE)`.}
+only; in formulas, use `fp(x, spike = TRUE)`, or `rcs(x, spike = TRUE)`
+and `bs(x, spike = TRUE)` for spline terms. Spline columns may be named
+here.}
 
 \item{min_saz_prop}{Minimum proportion of observations required in each
 group (`x = 0` and `x > 0`) for spike-at-zero selection. Must be strictly
@@ -288,7 +306,25 @@ The maximum is set by `df`; when `df = 1`, it is a linear form. For an
 eligible predictor in `spike_vars`, both the zero indicator and the most
 complex permitted function of positive values are kept. Default `NULL`.
 Applies to `mfp2.default()` only; in formulas, use
-`fp(x, force_max_fp = TRUE)`.}
+`fp(x, force_max_fp = TRUE)`. Not available for spline terms; to retain
+a spline at its maximum `df` under p-value selection, use `keep` with
+`alpha = 1`.}
+
+\item{fixed_powers_vars}{Names of predictors whose FP powers are fixed by
+the user rather than estimated. Each must have its exact power tuple in
+`powers`, e.g. `powers = list(x = c(0, 1))` for FP2(0, 1); repeated
+powers such as `c(0, 0)` give repeated-power FPs and order does not matter.
+For a tuple of length `m`, `df` is set to `2m`, but the term counts only
+`m` df (plus one for a zero indicator) in tests, AIC/BIC and `df_final`,
+because no powers are estimated. Only inclusion is tested: under p-value
+selection the function is compared with removal at `select`; `alpha` is
+used only in spike-at-zero stage 2. `keep`, `select = 1` or
+`force_max_fp_vars` keep the term. `zero_vars`, `catzero_vars` and
+`spike_vars` are allowed; `acd_vars`, spline columns and `term_groups`
+columns are not. Choose the powers before seeing the data, otherwise
+tests and p-values are invalid. A shift (see `shift`) changes the fixed
+function. Default `NULL`. In formulas, use
+`fp(x, powers = c(0, 1), fixed_powers = TRUE)`.}
 
 \item{term_groups}{For `mfp2.default()`, an optional named list of columns
 to select and test together as one term. This is useful for dummy columns
@@ -296,13 +332,17 @@ representing a categorical predictor. For example,
 `list(race = c("raceB", "raceC"))` treats both columns as the predictor
 `race`. Grouped columns must be linear (`df = 1`) and cannot use ACD or
 zero, catzero, or spike-at-zero modelling. Columns not listed are handled
-individually.}
+individually. A column named in `splines` cannot also appear in
+`term_groups`.}
 
 \item{splines}{For `mfp2.default()`, a named vector such as
 `c(age = "bspline", bmi = "rcs")` for automatic knots, or a named list
 of [bs_spec()] and [rcs_spec()] values for explicit knots and spline df.
-Names must identify raw numeric columns of `x`. The existing `df`,
-`catzero_vars`, and `spike_vars` settings apply by raw column name.}
+Names must identify raw numeric columns of `x`. A spline's maximum df
+is set only through `bs_spec(df = )` or `rcs_spec(df = )` (defaults 6 and
+4, or inferred from supplied knots); the `df` argument applies to FP
+columns only, and a named `df` entry for a spline column is an error.
+`catzero_vars` and `spike_vars` apply by raw column name.}
 
 \item{verbose}{Logical. If `TRUE`, print progress messages during model
 fitting, including candidate tables for RCS and B-spline terms. Their DF
@@ -335,7 +375,8 @@ fits, `waves` is looked up first in `data`, then in the formula environment.}
 `mfp2.default()`. Use `acd_vars` in matrix interface.}
 
 \item{formula}{For `mfp2.formula()`, a model formula. Use [fp()] or [fp2()]
-to set variable-specific FP, ACD, zero, catzero, or SAZ options.}
+to set variable-specific FP, ACD, zero, catzero, or SAZ options, and
+[rcs()] or [bs()] for spline terms. See **Spline terms**.}
 
 \item{data}{For `mfp2.formula()`, a data frame containing the variables in
 `formula`.}
@@ -370,14 +411,17 @@ components to describe its selection results:
     of freedom (`df_initial` and `df_final`), together with selection settings,
     selected status, searched-FP identity (`searched_fp`),
     fractional-polynomial powers, the ACD, zero, catzero, and spike settings
-    actually applied after validation and eligibility checks, and `prop_zero`
-    for retained spike-at-zero terms.
+    actually applied after validation and eligibility checks, `prop_zero`
+    for retained spike-at-zero terms, and `fixed_powers` (`TRUE` for terms
+    whose FP powers were given by the user; their `df_final` counts
+    coefficients only).
   }
 
   \item{fp_powers}{
     A named list containing the selected fractional-polynomial powers for
     each model term. Terms excluded from the final model contain missing
-    powers.
+    powers. For spline terms the entry is the selected number of spline
+    coefficients instead (see `spline_selected_df`).
   }
 
   \item{transformations}{
@@ -411,6 +455,24 @@ components to describe its selection results:
     the zero indicator only. Non-spike terms use the standard value `2`.
   }
 
+  \item{spline_specs}{
+    For models with spline terms, a named list with one entry per spline
+    variable describing the fitted spline: its `type` (`"rcs"` or
+    `"bspline"`), maximum `df`, fixed `knots` (and `boundary_knots` for
+    B-splines), the candidate coefficient counts, and its zero-indicator
+    settings. Prediction and plotting reuse these knots. `rcs_specs` and
+    `bspline_specs` contain the entries of each type.
+  }
+
+  \item{spline_selected_df}{
+    A named integer vector with the selected number of spline coefficients
+    for each spline variable: `NA` if the variable was removed, `0` if only
+    its zero indicator was retained, `1` for a linear effect, and larger
+    values for a spline. `rcs_selected_df` and `bspline_selected_df`
+    contain the entries of each type, and `fp_terms$spline_df` reports the
+    same values.
+  }
+
   \item{call_mfp}{
     The call used to fit the model.
   }
@@ -425,7 +487,10 @@ components may change between package versions.
 }
 \description{
 `mfp2()` selects predictors for a regression model and chooses a linear or
-fractional-polynomial form for each selected continuous predictor. It also
+fractional-polynomial form for each selected continuous predictor. A
+continuous predictor can instead be modelled with a restricted cubic spline
+([rcs()]) or a cubic B-spline ([bs()]), whose complexity is selected in the
+same multivariable procedure. It also
 supports approximate cumulative distribution (ACD) transformations for
 sigmoid-shaped relationships and spike-at-zero modelling for predictors
 with many exact zeros. Models can be specified with a formula and data frame
@@ -492,6 +557,52 @@ information criterion.
 
 See `vignette("mfp-methodology", package = "mfp2")` for methodological
 details.
+}
+
+\section{Spline terms}{
+
+A continuous predictor can be modelled with a restricted cubic spline,
+`rcs(x, df = 4)`, or a cubic B-spline, `bs(x, df = 6)`, in the formula
+interface. In the matrix interface, name the column in `splines`, for
+example `splines = c(age = "bspline", bmi = "rcs")`, or use [bs_spec()]
+and [rcs_spec()] for explicit knots or a different maximum df. A spline's
+`df` is its maximum number of coefficients, not an FP degree: an RCS with
+`df = 4` has five knots, and a B-spline with `df = 6` has three interior
+knots. The `df` argument of `mfp2()` applies to FP terms only.
+
+Knots are placed once from the fitting observations, using the
+`rms::rcs()` rules for RCS and interior quantiles for B-splines, and are
+held fixed for every candidate and for prediction. Simpler candidates use
+nested subsets of these knots, added from the middle outwards one at a
+time (RCS candidates always keep both boundary knots). For `rcs(x, df = 4)`
+the candidates are linear and RCS with `df = 2`, `3`, and `4`; for
+`bs(x, df = 6)` they are linear and B-splines with `df = 4`, `5`, and `6`.
+Because each candidate is nested in the next, the tests below are
+likelihood-ratio (or F) tests between nested models.
+
+With `criterion = "pvalue"`, the maximum spline is first tested against
+removal at level `select`; if it is not significant (and the predictor is
+not in `keep`), the predictor is removed. Otherwise it is tested against
+the linear form, and then against each smaller spline in increasing order
+of `df`, at level `alpha`; the first form that does not fit significantly
+worse than the maximum is selected, and the maximum is kept if all are
+significantly worse. With `"aic"` or `"bic"`, the candidate (including
+removal) with the lowest score is selected. The top-level `select`,
+`alpha`, and `keep` settings apply to spline terms; in the matrix
+interface, named `select` and `alpha` values can target spline columns.
+
+The selected number of spline coefficients is stored in `fp_powers` and
+`spline_selected_df`; a value of `1` means a linear effect, and `0` means
+that only a zero indicator was retained (see below). Spline terms may use
+`catzero` or `spike` handling and are centered by default; set
+`center = FALSE` inside `rcs()` or `bs()` to leave a formula spline
+uncentered. They cannot use FP powers (including fixed powers), ACD,
+`zero` handling, shifting, scaling, `force_max_fp`, or `term_groups`. Spline calls must appear as
+standalone formula terms (not inside interactions), automatic knots need
+at least five distinct values, and [mfpi()] does not support spline terms.
+B-splines are extrapolated as cubic polynomials beyond their boundary
+knots, whereas RCS terms are linear there. See [rcs()], [bs()], and
+[bs_spec()] for details.
 }
 
 \section{Formula and matrix interfaces}{
@@ -711,29 +822,14 @@ In a formula, use `fp(x, zero = TRUE)`, `fp(x, catzero = TRUE)`, or
 `fp(x, spike = TRUE)`. `catzero` includes `zero` handling. An eligible
 `spike` request includes both `catzero` and `zero` handling. If ACD is
 also requested, its transformation uses positive values only.
-The formula term `rcs(x, df, knots, catzero = TRUE)` retains an exact-zero
-indicator with each selected spline form. With `spike = TRUE`, selection
-considers spline plus indicator, spline alone, indicator alone, and removal.
-When spike is ineligible, only explicitly requested `catzero` remains.
-Automatic RCS knots follow the `rms::rcs()` placement rules and are fixed
-for all candidate fits; when a zero indicator is used, they are calculated
-from positive fitting observations. rms and Hmisc are not required.
-`bs(x, df = 6)` compares exclusion, linearity, a cubic B-spline with
-the middle interior knot (four coefficients), and a cubic B-spline using
-all three fixed interior knots (six coefficients). Other `df` values use
-centered, nested interior-knot subsets. Boundaries and knot locations are
-fixed from the fitting rows and reused for prediction.
-The matrix interface can select splines alongside FP terms with
-`splines = c(age = "bspline", bmi = "rcs")` and named `df` overrides.
-For user-supplied knots, use [bs_spec()] and [rcs_spec()] in a named list
-passed as `splines`. The existing `catzero_vars` and `spike_vars` settings
-apply to the raw matrix column names; matrix predictions reconstruct the
-selected basis using the saved knots.
-Spline basis columns are centered by default. In a formula, set
-`center = FALSE` inside `rcs()` or `bs()` for an uncentered spline.
-The older `bspline()` formula spelling remains available as an alias.
-In the matrix interface, the existing named `center` setting applies to
-spline columns as well as ordinary predictors.
+For spline terms, use `rcs(x, catzero = TRUE)` or `bs(x, spike = TRUE)` in
+a formula, or `catzero_vars` and `spike_vars` in the matrix interface. A
+spline is evaluated on all values, including zeros; when a zero indicator
+is used, automatic knots are placed from the positive fitting values only.
+`catzero` retains the indicator with each selected spline form. With
+`spike`, selection considers the spline plus indicator, the spline alone,
+the indicator alone, and removal. When spike is ineligible, only an
+explicitly requested `catzero` remains. See **Spline terms**.
 
 Negative values cause an error and are never treated as zeros. These
 options do not apply to binary predictors. `zero` and `catzero` are
@@ -859,7 +955,8 @@ increasing `cycles`, changing `select` or `alpha`, or using
 
 Standard errors, confidence intervals, and p-values from the final model
 do not account for uncertainty from selecting predictors or their
-functional forms, including ACD and spike-at-zero selection.
+functional forms, including ACD, spline complexity, and spike-at-zero
+selection.
 }
 
 \examples{
@@ -904,6 +1001,15 @@ x <- as.matrix(prostate[, 2:8])
 y <- prostate$lpsa
 fit_matrix <- mfp2(x, y, verbose = FALSE)
 fit_matrix
+
+# Matrix interface with splines: name spline columns in `splines`.
+# Other columns remain FP or linear terms.
+fit_matrix_splines <- mfp2(
+  x, y,
+  splines = list(cavol = rcs_spec(df = 4), age = bs_spec(df = 5)),
+  verbose = FALSE
+)
+fit_matrix_splines$spline_selected_df
 
 # Named partial settings apply only to the named columns. Here age is fixed,
 # while shifts and scales for every other matrix column remain automatic.
@@ -1177,11 +1283,20 @@ Biometrical journal, 54(5), pp.686-700.}\cr
 
 Lorenz, E., Jenkner, C., Sauerbrei, W. and Becher, H., 2019. \emph{Modeling exposures
 with a spike at zero: simulation study and practical application to survival data.
-Biostatistics & Epidemiology, 3(1), pp.23-37.}
+Biostatistics & Epidemiology, 3(1), pp.23-37.}\cr
+
+Royston, P. and Sauerbrei, W., 2007. \emph{Multivariable modeling with
+cubic regression splines: A principled approach. The Stata Journal, 7(1),
+pp.45-70.}\cr
+
+Harrell, F. E., 2015. \emph{Regression Modeling Strategies: With
+Applications to Linear Models, Logistic and Ordinal Regression, and
+Survival Analysis. 2nd edition. Springer.}
 }
 \seealso{
-[fp()], [fp2()], [summary.mfp2()], [coef.mfp2()], [predict.mfp2()],
-[plot.mfp2()], [get_selected_variable_names()], [transform_vector_fp()],
+[fp()], [fp2()], [rcs()], [bs()], [bs_spec()], [summary.mfp2()],
+[coef.mfp2()], [predict.mfp2()], [plot.mfp2()],
+[get_selected_variable_names()], [transform_vector_fp()],
 [gee_family()], [multinomial_family()], [ordinal_family()],
 [survreg_family()], [finegray_family()]
 }

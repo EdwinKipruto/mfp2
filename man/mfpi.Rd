@@ -33,6 +33,7 @@ mfpi(x, ...)
   alpha = 0.05,
   keep = NULL,
   force_max_fp_vars = NULL,
+  fixed_powers_vars = NULL,
   xorder = c("ascending", "descending", "original"),
   powers = NULL,
   ties = c("efron", "breslow"),
@@ -312,6 +313,17 @@ the maximum FP degree for individual variables through `fp()` or `fp2()`.
 This argument does not change the interaction form specified by
 `interaction_forms`.}
 
+\item{fixed_powers_vars}{An optional character vector naming adjustment
+variables whose FP powers are fixed rather than estimated, with the exact
+power tuple of each given in `powers` (for example
+`powers = list(age = c(0, 1))`). Repeated powers are kept, and `df` is set
+to twice the number of powers. Only inclusion is tested, and the term
+counts one df per coefficient (plus one for a zero indicator). Not allowed
+for the group variable, interaction variables, `acd_vars` or grouped
+terms. Choose the powers before seeing the data. The default is `NULL`.
+In the formula method, use `fp(x, powers = ..., fixed_powers = TRUE)`.
+See [mfp2()] for details.}
+
 \item{xorder}{The order in which adjustment terms are assessed:
 `"ascending"` (default) orders terms from smallest to largest p-value
 for their contribution to the initial full linear model;
@@ -326,7 +338,8 @@ variables also use these powers. Power `0` represents the natural
 logarithm, and power `1` represents a linear function. These powers
 are used for both adjustment and interaction functions. FP2 models
 allow repeated powers. In the formula method, powers specified in
-`fp()` or `fp2()` override this argument for the same variable.}
+`fp()` or `fp2()` override this argument for the same variable. For
+variables in `fixed_powers_vars`, the vector is the exact power tuple.}
 
 \item{ties}{The method for handling tied event times in Cox models:
 `"efron"` (default) or `"breslow"`. Ignored for other families.}
@@ -513,6 +526,18 @@ The adjustment terms are held fixed, except that the variable being tested
 is modelled separately as part of the interaction comparison.
 A separate interaction model is returned for each tested variable;
 selected interactions are not combined into a single model.
+
+Spline terms ([rcs()] and [bs()]) are not supported in
+`mfpi()`, either as adjustment terms or as interaction variables; a
+formula containing them stops with an error. Use [fp()] terms, or fit
+spline models with [mfp2()].
+
+Adjustment variables can use user-specified fixed FP powers
+(`fp(x, powers = c(0, 1), fixed_powers = TRUE)` or `fixed_powers_vars`).
+Such a term is only tested for inclusion in the adjustment model and,
+if selected, is held at that function in the interaction models. The
+group variable and the interaction variables cannot use fixed powers,
+because their functions are estimated in the interaction search.
 }
 \section{Methods (by class)}{
 \itemize{

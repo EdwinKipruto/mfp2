@@ -7,13 +7,18 @@
 \description{
 The `mfp2` package fits multivariable fractional polynomial models with
 simultaneous selection of variables and functional forms for continuous
-predictors.
+predictors. Continuous predictors can also be modelled with restricted
+cubic splines or cubic B-splines, whose complexity is selected in the same
+procedure.
 }
 \section{Main functions}{
 
 - [mfp2()] fits multivariable fractional polynomial models.
 - [fp()] specifies fractional-polynomial and related modelling options
   within a formula.
+- [rcs()] and [bs()] specify restricted cubic spline and cubic B-spline
+  terms within a formula; [rcs_spec()] and [bs_spec()] do the same for the
+  matrix interface.
 - [mfpi()] investigates interactions between a categorical grouping
   variable and continuous, binary, or categorical variables.
 
@@ -50,6 +55,9 @@ In addition to standard fractional-polynomial modelling, `mfp2` provides:
   continuous predictors;
 - spike-at-zero (SAZ) modelling for semi-continuous predictors that contain
   a distinct zero component and a positive continuous component;
+- restricted cubic spline and cubic B-spline terms with fixed knots and
+  nested candidate forms, selected alongside fractional polynomials and
+  compatible with exact-zero indicators and spike-at-zero selection;
 - interaction analysis between continuous, binary, or categorical predictors
   and categorical groups through [mfpi()].
 
@@ -78,7 +86,7 @@ Further guidance is available in:
 }
 
 \seealso{
-[mfp2()], [fp()], [mfpi()], [multinomial_family()], [ordinal_family()],
+[mfp2()], [fp()], [rcs()], [bs()], [mfpi()], [multinomial_family()], [ordinal_family()],
 [survreg_family()], [finegray_family()], [predict.mfp2()], [plot.mfp2()]
 }
 \author{

@@ -4,19 +4,33 @@
 #' `df` is the maximum number of coefficients, including the linear term.
 #' Knots include both boundary knots; hence `length(knots) == df + 1`.
 #' When knots are omitted, knots follow the placement rules used by
-#' `rms::rcs()`, without requiring rms or Hmisc. The fixed basis is used in
-#' column order so simpler candidate models are nested in the maximum.
+#' `rms::rcs()`, without requiring rms or Hmisc. Knots are placed once for
+#' the maximum `df` and held fixed. Simpler candidates use subsets of those
+#' knots: both boundary knots are always kept and interior knots are added
+#' from the middle outwards, one at a time, alternating sides (lower side
+#' first). For `df = 4` with knots at the 5th, 27.5th, 50th, 72.5th and 95th
+#' percentiles, the `df = 2` candidate uses the 5th, 50th and 95th, and the
+#' `df = 3` candidate adds the 27.5th. Each candidate's knots are a subset of
+#' the next larger candidate's, so the candidate models are nested and the
+#' closed-test comparisons are valid. The knots depend only on the predictor.
+#' Because the design columns are arranged so each candidate is a column
+#' prefix, individual spline coefficients are a reparameterisation of the
+#' `rms::rcs()` basis; fitted values and predictions are unaffected.
 #' For `catzero` or `spike`, the predictor must be nonnegative and automatic
 #' knots are calculated from positive fitting observations. Spike eligibility
 #' follows `min_saz_prop` in `mfp2()`; an ineligible spike request retains
 #' `catzero` only if it was explicitly set.
 #' If tied values yield fewer knots, the effective maximum `df` is reduced.
+#' Automatic knots require at least five distinct values. Spline terms must
+#' appear as standalone formula terms (not in interactions) and are not
+#' supported by [mfpi()].
 #' The returned matrix also stores the predictor expression, requested `df`,
 #' original knot argument, and zero-handling options as attributes so `mfp2()`
 #' can resolve the fitted representation.
 #'
 #' @param x A numeric predictor.
-#' @param df Maximum spline degrees of freedom, at least 2.
+#' @param df Maximum spline degrees of freedom, at least 2. Defaults to 4,
+#'   or to `length(knots) - 1` when `knots` are supplied.
 #' @param knots Optional strictly increasing knot locations, including boundaries.
 #' @param center Center retained spline basis columns using the fitted-sample
 #'   mean for continuous columns and the minimum for binary columns. Defaults
@@ -27,10 +41,36 @@
 #' @return A matrix with one row per observation, a linear column followed by
 #'   nonlinear columns (up to `df - 1`), and an optional `catzero` column. The
 #'   formula interface may rebuild it using the knots selected for the fit.
+#' @references
+#' Harrell, F. E., 2015. \emph{Regression Modeling Strategies}. 2nd edition.
+#' Springer.
+#' @seealso [mfp2()] (section **Spline terms**) for how the spline form is
+#'   selected; [bs()] for cubic B-splines; [rcs_spec()] for the matrix
+#'   interface; [predict.mfp2()] and [plot.mfp2()] for fitted curves.
+#' @examples
+#' # Select among removal, linear, and RCS with 3, 4, or 5 knots for age.
+#' fit <- mfp2(lpsa ~ rcs(age, df = 4) + fp(cavol), data = prostate,
+#'             verbose = FALSE)
+#' fit$spline_selected_df
+#' fit$spline_specs$age$knots
+#'
+#' # User-supplied knots; df is inferred as length(knots) - 1 = 4.
+#' fit_knots <- mfp2(lpsa ~ rcs(age, knots = c(50, 60, 65, 70, 75)) +
+#'                     fp(cavol), data = prostate, verbose = FALSE)
+#' predict(fit_knots, newdata = prostate[1:3, ])
+#'
+#' # Contrast of the age effect against age 65, with confidence limits.
+#' head(predict(fit, type = "contrasts", terms = "age",
+#'              ref = list(age = 65))$age[, c("variable", "value", "lower", "upper")])
 #' @export
 rcs <- function(x, df = 4L, knots = NULL, catzero = FALSE, spike = FALSE,
                 center = TRUE) {
-  predictor_name <- deparse(substitute(x))
+  predictor_expr <- substitute(x)
+  # A symbol keeps its exact name, including non-syntactic names such as
+  # `my x`; any other expression is recorded as text and rejected by mfp2().
+  predictor_name <- if (is.symbol(predictor_expr)) as.character(predictor_expr) else
+    paste(deparse(predictor_expr), collapse = " ")
+  if (missing(df) && !is.null(knots)) df <- length(knots) - 1L
   if (!is.numeric(x) || !is.null(dim(x)) || is.factor(x)) {
     stop("`rcs()` requires a numeric vector.", call. = FALSE)
   }
@@ -57,7 +97,8 @@ rcs <- function(x, df = 4L, knots = NULL, catzero = FALSE, spike = FALSE,
     # model.frame() evaluates this wrapper on prediction rows too. If those
     # rows cannot support automatic knots, make a provisional valid basis;
     # predict.mfp2() replaces its columns using the knots saved at fitting.
-    knots <- tryCatch(rcs_default_knots(knot_observations, df), error = function(e) {
+    # Warnings are left to the fitted-row knot resolution in mfp2().
+    knots <- tryCatch(suppressWarnings(rcs_default_knots(knot_observations, df)), error = function(e) {
       finite_observations <- x[is.finite(x)]
       fallback_centre <- if (length(finite_observations)) {
         finite_observations[[1L]]
@@ -69,6 +110,7 @@ rcs <- function(x, df = 4L, knots = NULL, catzero = FALSE, spike = FALSE,
   }
   basis <- rcs_basis(x, knots, indicator = catzero || spike)
   attr(basis, "rcs_name") <- predictor_name
+  attr(basis, "rcs_is_symbol") <- is.symbol(predictor_expr)
   attr(basis, "rcs_df") <- as.integer(df)
   attr(basis, "rcs_supplied_knots") <- supplied_knots
   attr(basis, "rcs_catzero") <- catzero
@@ -103,7 +145,10 @@ rcs_validate_knots <- function(knots, df) {
 #' `rms::rcs()`: choose inner distinct values when there are few, otherwise
 #' use quantiles. The `fractied` option controls special handling of frequent
 #' extreme values. After duplicate knots are removed, there may be fewer than
-#' the requested `df + 1` knots; fewer than three is an error.
+#' the requested `df + 1` knots; fewer than three is an error. If heavy ties
+#' force Hmisc's alternative rule, a warning is issued; when that rule yields
+#' more than `df + 1` knots, the outer knots and the interior knots nearest
+#' the standard quantile positions are kept, so `df` is never exceeded.
 #'
 #' @param x Observations used to place knots; callers exclude zero when a
 #'   separate zero indicator is requested.
@@ -120,6 +165,13 @@ rcs_default_knots <- function(x, df) {
          call. = FALSE)
   }
   distinct_observations <- sort(unique(placement_observations))
+  if (length(distinct_observations) < 5L) {
+    stop("Automatic RCS knots need at least 5 distinct values; found ",
+         length(distinct_observations), ". Use a linear or categorical term instead.",
+         call. = FALSE)
+  }
+  used_fallback <- FALSE
+  standard_probabilities <- NULL
   # When few distinct values are available, use every interior value and
   # leave the observed minimum and maximum outside the knot vector.
   if (length(distinct_observations) - 2L <= requested_knot_count) {
@@ -130,6 +182,8 @@ rcs_default_knots <- function(x, df) {
     } else if (requested_knot_count > 3L) {
       0.05
     } else 0.10
+    standard_probabilities <- seq(outer_probability, 1 - outer_probability,
+                                  length.out = requested_knot_count)
     fractied <- getOption("fractied", 0.05)
     if (!is.numeric(fractied) || length(fractied) != 1L ||
         is.na(fractied) || !is.finite(fractied)) {
@@ -179,6 +233,7 @@ rcs_default_knots <- function(x, df) {
       # Tied quantiles can leave too few locations. Try a finer grid; if
       # that still fails with a reserved lower knot, construct three knots.
       if (length(unique(knots)) < min(remaining_knot_count, 3L)) {
+        used_fallback <- TRUE
         knots <- as.numeric(stats::quantile(
           placement_observations,
           probs = seq(outer_probability, 1 - outer_probability,
@@ -216,8 +271,27 @@ rcs_default_knots <- function(x, df) {
          call. = FALSE)
   }
   if (length(knots) > df + 1L) {
-    stop("Automatic knot placement produced more knots than requested; supply explicit knots.",
-         call. = FALSE)
+    # Hmisc's tie fallback can return more knots than requested; Hmisc then
+    # uses them all. Honour the requested maximum instead: keep both outer
+    # knots and, for each standard interior quantile position, the nearest
+    # unused fallback knot. The choice depends only on x.
+    targets <- as.numeric(stats::quantile(
+      x[is.finite(x)], probs = standard_probabilities, names = FALSE
+    ))[-c(1L, requested_knot_count)]
+    pool <- knots[-c(1L, length(knots))]
+    chosen <- numeric(0L)
+    for (target in targets) {
+      pick <- which.min(abs(pool - target))
+      chosen <- c(chosen, pool[[pick]])
+      pool <- pool[-pick]
+    }
+    knots <- sort(c(knots[[1L]], chosen, knots[[length(knots)]]))
+  }
+  if (used_fallback) {
+    warning("Heavily tied values: the default knot rule could not place ",
+            requested_knot_count, " knots, so an alternative rule was used. ",
+            "Knots: ", paste(format(knots, digits = 6), collapse = ", "), ".",
+            call. = FALSE)
   }
   rcs_validate_knots(knots, length(knots) - 1L)
   knots
@@ -228,20 +302,42 @@ rcs_default_knots <- function(x, df) {
 #' The first column is the original predictor. Each subsequent column uses a
 #' truncated cubic at one knot, adjusted with the final two knots so the
 #' resulting spline is linear beyond the boundary knots. Columns use the same
-#' normalization as the `rms`/`Hmisc` basis. Taking the first columns gives
-#' smaller candidate models from the same fixed knot vector.
+#' normalization as the `rms`/`Hmisc` basis. With `terms` from
+#' `rcs_basis_terms()`, the first `k` columns span the RCS on the `k`-th
+#' nested knot set, so each candidate model is a column prefix; without
+#' `terms`, prefixes of the ordinary basis are not nested candidates.
 #'
 #' @param x Numeric predictor values, with one matrix row per value.
 #' @param knots Strictly increasing knots, including both boundary knots.
 #' @param indicator Whether to append a column for exact zeros.
+#' @param terms Optional nested column descriptors from `rcs_basis_terms()`.
+#'   When supplied, nonlinear column `j` is column `terms[[j]]$column` of the
+#'   restricted cubic basis on knots `terms[[j]]$knots`, so the first `k`
+#'   columns span the RCS with that candidate's knots. When `NULL`, the
+#'   ordinary `rms`/`Hmisc` columns on `knots` are returned (used by fits
+#'   created before nested knot sets were introduced).
 #' @return A numeric matrix with `length(knots) - 1` spline columns named
 #'   `linear`, `nonlinear1`, and so on; when `indicator` is true, a final
 #'   `catzero` column is appended. Missing predictor values yield missing rows.
 #' @keywords internal
 #' @noRd
-rcs_basis <- function(x, knots, indicator = FALSE) {
+rcs_basis <- function(x, knots, indicator = FALSE, terms = NULL) {
   df <- length(knots) - 1L
   rcs_validate_knots(knots, df)
+  if (!is.null(terms)) {
+    if (length(terms) != df - 1L) {
+      stop("Nested RCS column descriptors do not match the knots.", call. = FALSE)
+    }
+    basis <- matrix(NA_real_, length(x), df)
+    basis[, 1L] <- x
+    for (j in seq_along(terms)) {
+      evaluated <- rcs_basis(x, terms[[j]]$knots)
+      basis[, j + 1L] <- evaluated[, terms[[j]]$column + 1L]
+    }
+    colnames(basis) <- c("linear", paste0("nonlinear", seq_len(df - 1L)))
+    if (indicator) basis <- cbind(basis, catzero = as.integer(x == 0))
+    return(basis)
+  }
   # The last two knots anchor the correction that makes each nonlinear
   # component linear beyond the boundary knots. The scale normalizes its
   # cubed distances to match the rms/Hmisc basis.
@@ -261,6 +357,79 @@ rcs_basis <- function(x, knots, indicator = FALSE) {
   colnames(basis) <- c("linear", paste0("nonlinear", seq_len(df - 1L)))
   if (indicator) basis <- cbind(basis, catzero = as.integer(x == 0))
   basis
+}
+
+#' Specify nested RCS knot sets for the candidate models
+#'
+#' Both boundary knots are always kept. Interior knots are taken as a
+#' centred window that grows by one knot per candidate; when the window
+#' cannot be centred exactly it sits one position lower. Each set therefore
+#' contains the previous one, which makes the candidate spline spaces nested.
+#' @param knots Full, strictly increasing knot vector including boundaries.
+#' @return A list of knot vectors with 3, 4, ..., `length(knots)` knots.
+#' @keywords internal
+#' @noRd
+rcs_knot_sets <- function(knots) {
+  interior <- knots[-c(1L, length(knots))]
+  count <- length(interior)
+  lapply(seq_len(count), function(size) {
+    start <- (count - size) %/% 2L + 1L
+    c(knots[[1L]], interior[seq.int(start, length.out = size)],
+      knots[[length(knots)]])
+  })
+}
+
+#' Find RCS columns whose prefixes span each nested candidate
+#'
+#' For each candidate knot set (smallest first), choose one column of its
+#' restricted cubic basis that is not already spanned by the intercept, the
+#' linear term and earlier choices. Rank is assessed on a fixed grid that
+#' samples every knot interval. Candidate `k` (with `k + 1` knots) is then the
+#' first `k` columns of the assembled basis.
+#' @param knots Full, strictly increasing knot vector including boundaries.
+#' @return A list of `list(knots, column)` descriptors, one per nonlinear
+#'   column, where `column` indexes the nonlinear columns of `rcs_basis()`.
+#' @keywords internal
+#' @noRd
+rcs_basis_terms <- function(knots) {
+  rcs_validate_knots(knots, length(knots) - 1L)
+  lower <- knots[[1L]]
+  upper <- knots[[length(knots)]]
+  width <- upper - lower
+  grid <- sort(unique(c(
+    seq(lower - 0.1 * width, upper + 0.1 * width, length.out = 101L),
+    unlist(lapply(seq_len(length(knots) - 1L), function(i) {
+      seq(knots[[i]], knots[[i + 1L]], length.out = 7L)
+    }))
+  )))
+  # Rescale so rank decisions do not depend on the units of x.
+  standardise <- function(v) {
+    scale <- max(abs(v))
+    if (scale > 0) v / scale else v
+  }
+  independent <- cbind(1, (grid - lower) / width)
+  rank <- qr(independent, tol = 1e-10)$rank
+  terms <- list()
+  for (subset in rcs_knot_sets(knots)) {
+    candidate <- rcs_basis(grid, subset)[, -1L, drop = FALSE]
+    added <- FALSE
+    for (column in seq_len(ncol(candidate))) {
+      extended <- cbind(independent, standardise(candidate[, column]))
+      next_rank <- qr(extended, tol = 1e-10)$rank
+      if (next_rank > rank) {
+        independent <- extended
+        rank <- next_rank
+        terms[[length(terms) + 1L]] <- list(knots = subset, column = column)
+        added <- TRUE
+        break
+      }
+    }
+    if (!added) {
+      stop("Unable to construct a nested RCS basis from these knots.",
+           call. = FALSE)
+    }
+  }
+  terms
 }
 
 #' Identify an RCS call in a formula term label
@@ -305,12 +474,15 @@ rcs_form_label <- function(df, indicator = FALSE) {
 #' @param position One-based column position in the fitted design matrix.
 #' @param knots Full knot vector used in the fit; position `length(knots)`
 #'   identifies the optional zero-indicator column.
+#' @param terms Optional nested column descriptors; when supplied, the label
+#'   shows the knots of the candidate that introduced the column.
 #' @return A human-readable column label, including knots for nonlinear terms.
 #' @keywords internal
 #' @noRd
-rcs_column_label <- function(term, position, knots) {
+rcs_column_label <- function(term, position, knots, terms = NULL) {
   if (position == length(knots)) return(sprintf("I(%s = 0)", term))
   if (position == 1L) return(term)
+  column_knots <- if (is.null(terms)) knots else terms[[position - 1L]]$knots
   sprintf("RCS_%d(%s; knots = c(%s))", position - 1L, term,
-          paste(format(knots, digits = 15, trim = TRUE), collapse = ", "))
+          paste(format(column_knots, digits = 15, trim = TRUE), collapse = ", "))
 }

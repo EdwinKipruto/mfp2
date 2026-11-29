@@ -9,7 +9,8 @@ rcs(x, df = 4L, knots = NULL, catzero = FALSE, spike = FALSE, center = TRUE)
 \arguments{
 \item{x}{A numeric predictor.}
 
-\item{df}{Maximum spline degrees of freedom, at least 2.}
+\item{df}{Maximum spline degrees of freedom, at least 2. Defaults to 4,
+or to `length(knots) - 1` when `knots` are supplied.}
 
 \item{knots}{Optional strictly increasing knot locations, including boundaries.}
 
@@ -32,14 +33,52 @@ A matrix with one row per observation, a linear column followed by
 `df` is the maximum number of coefficients, including the linear term.
 Knots include both boundary knots; hence `length(knots) == df + 1`.
 When knots are omitted, knots follow the placement rules used by
-`rms::rcs()`, without requiring rms or Hmisc. The fixed basis is used in
-column order so simpler candidate models are nested in the maximum.
+`rms::rcs()`, without requiring rms or Hmisc. Knots are placed once for
+the maximum `df` and held fixed. Simpler candidates use subsets of those
+knots: both boundary knots are always kept and interior knots are added
+from the middle outwards, one at a time, alternating sides (lower side
+first). For `df = 4` with knots at the 5th, 27.5th, 50th, 72.5th and 95th
+percentiles, the `df = 2` candidate uses the 5th, 50th and 95th, and the
+`df = 3` candidate adds the 27.5th. Each candidate's knots are a subset of
+the next larger candidate's, so the candidate models are nested and the
+closed-test comparisons are valid. The knots depend only on the predictor.
+Because the design columns are arranged so each candidate is a column
+prefix, individual spline coefficients are a reparameterisation of the
+`rms::rcs()` basis; fitted values and predictions are unaffected.
 For `catzero` or `spike`, the predictor must be nonnegative and automatic
 knots are calculated from positive fitting observations. Spike eligibility
 follows `min_saz_prop` in `mfp2()`; an ineligible spike request retains
 `catzero` only if it was explicitly set.
 If tied values yield fewer knots, the effective maximum `df` is reduced.
+Automatic knots require at least five distinct values. Spline terms must
+appear as standalone formula terms (not in interactions) and are not
+supported by [mfpi()].
 The returned matrix also stores the predictor expression, requested `df`,
 original knot argument, and zero-handling options as attributes so `mfp2()`
 can resolve the fitted representation.
+}
+\examples{
+# Select among removal, linear, and RCS with 3, 4, or 5 knots for age.
+fit <- mfp2(lpsa ~ rcs(age, df = 4) + fp(cavol), data = prostate,
+            verbose = FALSE)
+fit$spline_selected_df
+fit$spline_specs$age$knots
+
+# User-supplied knots; df is inferred as length(knots) - 1 = 4.
+fit_knots <- mfp2(lpsa ~ rcs(age, knots = c(50, 60, 65, 70, 75)) +
+                    fp(cavol), data = prostate, verbose = FALSE)
+predict(fit_knots, newdata = prostate[1:3, ])
+
+# Contrast of the age effect against age 65, with confidence limits.
+head(predict(fit, type = "contrasts", terms = "age",
+             ref = list(age = 65))$age[, c("variable", "value", "lower", "upper")])
+}
+\references{
+Harrell, F. E., 2015. \emph{Regression Modeling Strategies}. 2nd edition.
+Springer.
+}
+\seealso{
+[mfp2()] (section **Spline terms**) for how the spline form is
+  selected; [bs()] for cubic B-splines; [rcs_spec()] for the matrix
+  interface; [predict.mfp2()] and [plot.mfp2()] for fitted curves.
 }

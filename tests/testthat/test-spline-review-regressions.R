@@ -36,7 +36,9 @@ test_that("B-spline evaluation computes each distinct knot set once", {
     original_bs(...)
   }, .package = "splines")
   actual <- mfp2:::bspline_basis(x, knots, boundaries, terms = terms)
-  expect_identical(calls, 2L)
+  # One evaluation per distinct candidate knot set (three for three knots).
+  expect_identical(calls, length(unique(lapply(terms, `[[`, "knots"))))
+  expect_identical(calls, 3L)
   expect_equal(as.numeric(actual), as.numeric(reference), tolerance = 1e-12)
   # The grouping must also preserve nonconsecutive and reordered descriptors.
   order <- rev(seq_along(terms))
@@ -53,6 +55,8 @@ test_that("spline selection prepares adjustments and fits the null once per step
   active <- FALSE
   null_calls <- adjustment_calls <- linear_calls <- 0L
   steps <- 0L
+  expected_linear <- NA_integer_
+  current_criterion <- NA_character_
   testthat::local_mocked_bindings(
     select_spline_step = function(...) {
       active <<- TRUE
@@ -61,7 +65,14 @@ test_that("spline selection prepares adjustments and fits the null once per step
       result <- original_step(...)
       expect_identical(null_calls, 1L)
       expect_identical(adjustment_calls, 1L)
-      expect_identical(linear_calls, 7L)
+      # AIC/BIC fit every candidate; p-value selection fits only those its
+      # tests need (at least the maximum and the linear form).
+      if (identical(current_criterion, "pvalue")) {
+        expect_lte(linear_calls, expected_linear)
+        expect_gte(linear_calls, 2L)
+      } else {
+        expect_identical(linear_calls, expected_linear)
+      }
       steps <<- steps + 1L
       result
     },
@@ -82,8 +93,14 @@ test_that("spline selection prepares adjustments and fits the null once per step
   dat <- data.frame(x = x, y = 2 * (x == 0) + sin(3 * x) +
                      0.1 * cos(seq_along(x)))
   for (criterion in c("pvalue", "aic", "bic")) {
-    for (form in list(y ~ rcs(x, df = 3, spike = TRUE),
-                      y ~ bspline(x, df = 6, spike = TRUE))) {
+    # Spike fits each candidate with and without the indicator, plus the
+    # indicator alone: RCS df = 3 has candidates 1, 2, 3 (7 fits); B-spline
+    # df = 6 has candidates 1, 4, 5, 6 (9 fits).
+    for (case in list(list(form = y ~ rcs(x, df = 3, spike = TRUE), fits = 7L),
+                      list(form = y ~ bs(x, df = 6, spike = TRUE), fits = 9L))) {
+      form <- case$form
+      expected_linear <- case$fits
+      current_criterion <- criterion
       fit <- mfp2(form, data = dat, criterion = criterion,
                   ftest = criterion == "pvalue", verbose = FALSE)
       expect_s3_class(fit, "mfp2")
@@ -122,7 +139,7 @@ test_that("B-spline predictions reuse training metadata beyond boundaries", {
   x <- seq(0, 1, length.out = 150)
   dat <- data.frame(x = x, y = sin(8 * x) + 0.02 * cos(31 * x))
   knots <- c(0.25, 0.5, 0.75)
-  fit <- mfp2(y ~ bspline(x, knots = knots, boundary_knots = c(0, 1)),
+  fit <- mfp2(y ~ bs(x, knots = knots, Boundary.knots = c(0, 1)),
               data = dat, select = 1, alpha = 1, verbose = FALSE)
   ref <- stats::lm(y ~ splines::bs(x, knots = knots,
                        Boundary.knots = c(0, 1)), data = dat)

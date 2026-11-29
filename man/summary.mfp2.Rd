@@ -92,7 +92,8 @@ The summary is organised into the following sections:
   \item \strong{Nonlinear Terms}: one row per variable modelled by an FP1,
     FP2, RCS, B-spline, ACD, or spike/catzero compound form. Each row reports a joint
     likelihood-ratio test (LRT) of all of that variable's terms, using the
-    package's selection-adjusted degrees of freedom. The LRT compares the
+    package's selection-adjusted degrees of freedom (for spline terms, the
+    number of retained spline and zero-indicator coefficients). The LRT compares the
     final MFP model with an otherwise unchanged model that omits the variable.
   \item \strong{Model Fit}: full-linear and final-MFP deviances for GLMs,
     or minus twice the fitted likelihood for survival models (partial
@@ -153,6 +154,13 @@ fit_summary$linear_terms
 
 # The original model-specific coefficient table remains available.
 fit_summary$raw_summary$coefficients
+
+# Spline terms are summarised as one term; basis = TRUE also shows the
+# coefficients of the individual basis columns.
+fit_bs <- mfp2(lpsa ~ bs(cavol, df = 6) + svi, data = prostate,
+               verbose = FALSE)
+summary(fit_bs)
+summary(fit_bs, basis = TRUE)
 
 }
 \seealso{

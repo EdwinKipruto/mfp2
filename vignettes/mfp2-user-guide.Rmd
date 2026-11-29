@@ -615,11 +615,16 @@ In the formula interface, `rcs(x, df = 4)` fits restricted cubic splines
 with linear tails. `bs(x, df = 6)` fits cubic B-splines with fixed
 interior and boundary knots. The `df` in these terms counts spline
 coefficients; it is separate from the FP complexity setting described above.
+The methodology is described in `vignette("splines", package = "mfp2")`.
+Knots are placed once for the maximum `df`. Simpler candidates of both
+types add interior knots from the middle outwards, one at a time (RCS
+candidates also keep both boundary knots), so each candidate is nested in
+the next.
 The basis columns of both splines are centered by default, as for `fp()`.
 Set `rcs(x, df = 4, center = FALSE)` or
 `bs(x, df = 6, center = FALSE)` to leave one spline uncentered.
 Centering changes the intercept but leaves fitted predictions unchanged.
-`bspline()` remains an alias for earlier formulas. `mfp2::bs()` selects
+`mfp2::bs()` selects
 nested models; `splines::bs()` constructs a basis directly. When supplied,
 `Boundary.knots` uses the familiar `splines::bs()` argument spelling.
 
@@ -696,6 +701,8 @@ interior knots then use positive fitting observations.
 The matrix interface also selects RCS and B-spline forms in the same model
 as fractional polynomials. Supply raw numeric columns and name the spline
 columns in `splines`; omitted knots are resolved from the fitting rows.
+Set a spline's maximum df with `bs_spec(df = )` or `rcs_spec(df = )`; the
+`df` argument of `mfp2()` applies to FP columns only.
 The matrix interface's `center` setting also applies to splines: use one
 logical value for all columns or a named value such as
 `center = c(age = FALSE, cavol = TRUE)` for selected predictors. For example:
@@ -703,8 +710,8 @@ logical value for all columns or a named value such as
 ```{r matrix-spline-example}
 spline_x <- as.matrix(spline_data[c("age", "size")])
 fit_matrix_spline <- mfp2(spline_x, spline_data$y,
-                          splines = c(age = "bspline"),
-                          df = c(age = 6), select = 1,
+                          splines = list(age = bs_spec(df = 6)),
+                          select = 1,
                           center = c(age = FALSE, size = TRUE),
                           verbose = FALSE)
 predict(fit_matrix_spline, newdata = as.matrix(new_patients))
@@ -936,6 +943,50 @@ Repeated powers are generated automatically when fitting FP2 or
 higher-degree functions. For example, `powers = 4` inside `fp()` allows
 the FP2 combination $(4, 4)$ when `df = 4`; writing
 `powers = c(4, 4)` does not force that combination to be selected.
+To fit an exact combination, fix the powers as described next.
+
+## Fixing the FP function {#fixed-powers}
+
+When the functional form is known in advance, for example from earlier
+studies, the exact FP powers can be given instead of searched. Set
+`fixed_powers = TRUE` in `fp()`; `powers` is then the power tuple to
+fit, not a candidate set:
+
+```{r fixed-powers, eval=FALSE}
+mfp2(
+  lpsa ~ fp(age) + svi + fp(pgg45) +
+    fp(cavol, powers = c(0, 1), fixed_powers = TRUE) +
+    fp(weight) + fp(bph) + fp(cp),
+  data = prostate,
+  family = gaussian()
+)
+```
+
+Here `cavol` enters as FP2(0, 1), that is
+$\beta_1 \log(\text{cavol}) + \beta_2\,\text{cavol}$. Repeated
+powers are kept, so `powers = c(0, 0)` gives $\log(x)$ and
+$\log(x)^2$, and the order of the powers does not matter. In the
+matrix interface, name the variable in `fixed_powers_vars` and give its
+tuple in `powers`, for example
+`fixed_powers_vars = "cavol", powers = list(cavol = c(0, 1))`.
+
+No function is selected for a fixed term; only its inclusion is
+assessed. Under p-value selection the fixed function is tested against
+removal at level `select`, and `alpha` is not used. Under AIC or BIC
+the fixed function is compared with removal. Because the powers are
+not estimated, an FPm term with fixed powers counts $m$ degrees of
+freedom (plus one for a zero indicator) rather than $2m$, in the tests,
+the information criteria, and `df_final`. `keep` and `force_max_fp`
+retain the term. Fixed powers can be combined with `zero`, `catzero`
+and `spike`, but not with `acd`, spline terms or grouped terms. The
+printed output labels such terms as, for example, `FP(0, 1) fixed`,
+and `fp_terms$fixed_powers` records them.
+
+Two cautions apply. The powers must be chosen before looking at the
+data; otherwise the tests and information criteria are too optimistic.
+A shift also changes the function, for example $\log(x + 1)$ instead
+of $\log(x)$, and a shift is estimated automatically when $x$ has
+non-positive values, so set `shift` deliberately in that case.
 
 # Explanation of output from the model-selection algorithm
 

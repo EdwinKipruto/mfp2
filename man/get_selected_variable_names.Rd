@@ -30,6 +30,11 @@ y <- as.numeric(prostate$lpsa)
 fit <- mfp2(x, y, verbose = FALSE)
 get_selected_variable_names(fit)
 
+# Spline terms are reported by their predictor name.
+fit_splines <- mfp2(lpsa ~ rcs(cavol, df = 4) + bs(age, df = 6) + svi,
+                    data = prostate, verbose = FALSE)
+get_selected_variable_names(fit_splines)
+
 }
 \seealso{
 [mfp2()], [print.mfp2()]

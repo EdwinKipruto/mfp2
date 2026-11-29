@@ -170,6 +170,11 @@ If you fitted the model using the matrix interface, supply the same
 column names and use the same coding as in the fitting matrix.
 For matrix models fitted with `splines`, supply the original raw spline
 columns; their fitted knots reconstruct the required basis automatically.
+Spline terms in either interface always use the knots saved at fitting,
+so predictions for new values follow the fitted curve. Beyond the
+boundary knots, RCS terms are linear, whereas B-spline terms continue as
+cubic polynomials and can change rapidly outside the range of the fitting
+data.
 For example, if race had three categories during fitting, with race
 category A as the reference category, the fitting matrix could contain
 `age`, `raceB`, and `raceC`. The same prediction data would then be:
@@ -744,6 +749,27 @@ predict(
   type = "contrasts",
   terms = c("age", "cavol"),
   ref = list(age = 50, cavol = 1)
+)
+
+## Gaussian models: spline terms
+fit_spline <- mfp2(
+  lpsa ~ rcs(cavol, df = 4) + svi,
+  data = prostate,
+  keep = "cavol",
+  verbose = FALSE
+)
+
+# New data are transformed with the knots of the fitted model.
+predict(fit_spline, newdata = prostate[1:5, ], se.fit = TRUE)
+
+# The spline function, as contrasts with cancer volume 1 ml.
+predict(
+  fit_spline,
+  newdata = data.frame(cavol = c(0.5, 1, 5, 20)),
+  type = "contrasts",
+  terms = "cavol",
+  terms_seq = "data",
+  ref = list(cavol = 1)
 )
 
 ## Gaussian models: a predictor with a spike at zero

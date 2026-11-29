@@ -190,7 +190,7 @@ test_that("GEE spline IC fits avoid candidate Wald covariance work", {
   )
   for (criterion in c("aic", "bic")) {
     for (form in list(y ~ rcs(x, df = 3) + fp(z, df = 1) + offset(off),
-                      y ~ bspline(x) + fp(z, df = 1) + offset(off))) {
+                      y ~ bs(x) + fp(z, df = 1) + offset(off))) {
       fit <- mfp2(form, data = d, weights = d$w, id = id,
                     family = gee_family(gaussian(), corstr = "exchangeable"),
                     criterion = criterion, xorder = "original", verbose = FALSE)

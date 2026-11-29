@@ -293,7 +293,12 @@ print(fit_fixed_linear)
 with treatment is still FP2, as set by `interaction_forms`. To use a
 known transformation in the adjustment model (for example, `log(x)`),
 create the transformed variable first and enter it with `df = 1`
-(paper, Section 4.6).
+(paper, Section 4.6), or give the FP powers directly with
+`fp(x, powers = 0, fixed_powers = TRUE)`. A fixed-power adjustment term
+is only tested for inclusion and, if selected, is held at that function
+in the interaction models. Fixed powers are not allowed for the group
+variable or the interaction variables, whose functions are estimated in
+the interaction search.
 
 # More than two groups
 

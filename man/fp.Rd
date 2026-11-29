@@ -19,7 +19,8 @@ fp(
   catzero = FALSE,
   spike = FALSE,
   force_max_fp = FALSE,
-  acdx = NULL
+  acdx = NULL,
+  fixed_powers = FALSE
 )
 
 fp2(...)
@@ -54,7 +55,8 @@ modelling. Default `FALSE`.}
 
 \item{powers}{Numeric vector of candidate FP powers for this predictor.
 `NULL` (default) uses the global candidate set. Duplicate candidates
-are removed.}
+are removed. With `fixed_powers = TRUE`, the vector is the exact power
+tuple to fit and duplicates are kept.}
 
 \item{zero}{If `TRUE`, transform only values with `x > 0`; exact zeros
 contribute zero to the continuous component. Requires nonnegative `x`.
@@ -74,6 +76,26 @@ For an eligible SAZ term, retain both components. Default `FALSE`.}
 
 \item{acdx}{Deprecated alias for `acd`. Use `acd`; supplying both
 arguments is an error.}
+
+\item{fixed_powers}{If `TRUE`, use exactly the FP function given by
+`powers` instead of searching for one: `powers = 0` is \eqn{\log(x)},
+`powers = c(0, 1)` is \eqn{\beta_1 \log(x) + \beta_2 x}, and repeated
+powers follow the usual FP convention, so `powers = c(0, 0)` gives
+\eqn{\log(x)} and \eqn{\log(x)^2}. The order of `powers` does not matter.
+The FP degree is the number of powers and `df` is set to twice that
+number. No functional form is selected: under p-value selection only the
+inclusion test (fixed function against removal, at level `select`) is
+performed, and under AIC or BIC the fixed function is compared with
+removal. Because the powers are not estimated, the term counts one degree
+of freedom per power (plus one for a zero indicator), not two. This is
+valid only if the powers were chosen before looking at the data; choosing
+them after inspecting the data makes p-values and AIC/BIC too optimistic.
+A shift changes the function (for example \eqn{\log(x + 1)} instead of
+\eqn{\log(x)}); one is estimated automatically when `x` has
+non-positive values, so choose `shift` deliberately in that case.
+Scaling does not change the fitted function. Can be combined with
+`zero`, `catzero`, and `spike`, but not with `acd`. In [mfpi()], only
+adjustment variables may use fixed powers. Default `FALSE`.}
 
 \item{...}{Arguments passed by `fp2()` to `fp()`.}
 }
@@ -96,7 +118,9 @@ That conflict is now resolved: formulas passed to `mfp2()` or `mfpi()`
 use this package's `fp()` even when `mfp` is attached.
 
 Add categorical predictors to the formula without `fp()` or `fp2()`.
-Convert numeric category codes with `factor()`.
+Convert numeric category codes with `factor()`. To model a continuous
+predictor with a spline instead of a fractional polynomial, use [rcs()] or
+[bs()]; a predictor can appear in only one of these terms.
 
 
 The default `df = 4` permits selection of a linear effect, a first-degree
@@ -130,6 +154,20 @@ fit_fp <- mfp2(
 # fp2() accepts the same options and produces the same model specification.
 fit_fp2 <- mfp2(
   lpsa ~ fp2(age, df = 2) + svi,
+  data = prostate,
+  verbose = FALSE
+)
+
+# FP terms can be combined with spline terms in one model.
+fit_mixed <- mfp2(
+  lpsa ~ fp(age) + rcs(cavol, df = 4) + svi,
+  data = prostate,
+  verbose = FALSE
+)
+
+# Use exactly the function log(cavol) + cavol instead of a search.
+fit_fixed <- mfp2(
+  lpsa ~ fp(cavol, powers = c(0, 1), fixed_powers = TRUE) + svi,
   data = prostate,
   verbose = FALSE
 )

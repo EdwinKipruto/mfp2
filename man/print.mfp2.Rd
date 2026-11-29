@@ -64,6 +64,11 @@ fit <- mfp2(lpsa ~ fp(age) + svi, data = prostate,
             select = 1, alpha = 1, verbose = FALSE)
 print(fit, detailed_settings = FALSE)
 
+# Spline terms are labelled with the selected spline form, e.g. RCS(df=3).
+fit_rcs <- mfp2(lpsa ~ rcs(cavol, df = 4) + svi, data = prostate,
+                verbose = FALSE)
+print(fit_rcs, detailed_settings = FALSE)
+
 }
 \seealso{
 [mfp2()], [summary.mfp2()]

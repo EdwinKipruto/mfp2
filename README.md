@@ -24,6 +24,12 @@ require a cluster identifier supplied through `id` (with optional `waves`).
 
 In addition to standard MFP modelling, `mfp2` provides:
 
+- restricted cubic spline (`rcs()`) and cubic B-spline (`bs()`) terms as
+  alternatives to FPs, with the number of knots selected from nested
+  candidate models by the same closed test procedure or information
+  criterion, and freely combined with FP terms in one model;
+- user-specified fixed FP powers, for functions known in advance, with
+  only the inclusion of the term selected;
 - approximate cumulative distribution (ACD) transformations for selected
   sigmoid-shaped covariate effects;
 - spike-at-zero modelling for semi-continuous covariates with a distinct zero
@@ -47,7 +53,9 @@ package in R by providing:
 - variable and function selection using p-values, AIC, or BIC;
 - fractional polynomials of any degree, with the maximum degree specified
   by the user;
-- predictor-specific sets of candidate FP powers;
+- predictor-specific sets of candidate FP powers, or fixed FP powers;
+- restricted cubic spline and cubic B-spline terms with selection of
+  their complexity, alongside or instead of FP terms;
 - support for additional model families, including multinomial and
   ordinal regression, generalised estimating equations, parametric
   survival models, and Fine–Gray competing-risks models;
@@ -147,7 +155,7 @@ Spline basis columns are centered by default, as with `fp()`; set
 ```r
 fit_rcs <- mfp2(
   lpsa ~ rcs(age, df = 4) + rcs(cavol, df = 3),
-  data = prostate, verbose = FALSE
+  data = prostate, select = 1, verbose = FALSE
 )
 predict(fit_rcs, newdata = prostate[1:3, ], type = "response")
 predict(fit_rcs, type = "terms", terms = "age", nseq = 50)
@@ -162,15 +170,16 @@ of knots, `mfp2()` warns and lowers the maximum spline `df`.
 ### Cubic B-splines
 
 Use `bs()` for cubic B-splines with fixed interior and boundary knots.
-For `df = 6`, selection compares exclusion, a linear effect, a four-coefficient
-spline using the middle knot, and a six-coefficient spline using all three
-interior knots. The spline candidates use nested knot sets; no knotless cubic
+For `df = 6`, selection compares exclusion, a linear effect, and splines with
+the middle knot (four coefficients), the lower and middle knots (five), and all
+three interior knots (six); knots are added from the middle outwards, as for
+`rcs()`. The spline candidates use nested knot sets; no knotless cubic
 polynomial is fitted. Knot locations are resolved from the fitting rows and
 reused for prediction.
 
 ```r
 fit_bs <- mfp2(lpsa ~ bs(age, df = 6),
-               data = prostate, verbose = FALSE)
+               data = prostate, select = 1, verbose = FALSE)
 predict(fit_bs, newdata = prostate[1:3, ])
 summary(fit_bs, basis = TRUE)
 plot(fit_bs, terms = "age", partial_only = TRUE)
@@ -179,7 +188,7 @@ plot(fit_bs, terms = "age", partial_only = TRUE)
 As with `rcs()`, `catzero` and `spike` can model exact zeros separately.
 Use `bs(x, df = 6, center = FALSE)` to turn off the default centering
 for this term. Centering changes the intercept but not fitted predictions.
-`bspline()` remains available for existing formulas. `mfp2::bs()` selects
+`mfp2::bs()` selects
 among nested models; `splines::bs()` constructs a basis directly.
 With `verbose = TRUE`, each cycle prints spline candidates and their total
 model degrees of freedom; plot titles show the selected form, for example
@@ -193,12 +202,12 @@ for example `center = c(age = FALSE, cavol = TRUE)`; unspecified columns
 remain centered by default. For example:
 
 ```r
-x <- as.matrix(prostate[c("age", "cavol", "lweight")])
+x <- as.matrix(prostate[c("age", "cavol", "weight")])
 fit_matrix <- mfp2(x, prostate$lpsa,
-                   splines = c(age = "bspline", cavol = "rcs"),
-                   df = c(age = 6, cavol = 3),
+                   splines = list(age = bs_spec(df = 6),
+                                  cavol = rcs_spec(df = 3)),
                    center = c(age = FALSE, cavol = TRUE),
-                   verbose = FALSE)
+                   select = 1, verbose = FALSE)
 predict(fit_matrix, newdata = x[1:3, , drop = FALSE])
 plot(fit_matrix, terms = "age", partial_only = TRUE)
 ```
@@ -562,7 +571,7 @@ The package vignettes provide detailed guidance:
 
 ```r
 # Practical introduction to fitting, prediction, and plotting
-vignette("mfp2", package = "mfp2")
+vignette("mfp2-user-guide", package = "mfp2")
 
 # MFP methodology and practical considerations
 vignette("mfp-methodology", package = "mfp2")

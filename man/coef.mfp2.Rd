@@ -15,6 +15,13 @@
 A named numeric vector for scalar-response models. For multinomial models,
 a matrix with one row per non-reference outcome and one column per fitted
 term; powers are common across rows but coefficients are outcome specific.
+
+A spline term contributes one coefficient per retained basis column, named
+after the formula term, for example `` `rcs(age)linear.1` ``, plus one for a
+retained zero indicator. Individual spline coefficients depend on the
+basis parameterisation and are not interpretable on their own; use
+`predict(type = "terms")` or `predict(type = "contrasts")` to describe the
+fitted spline.
 }
 \description{
 Returns coefficients from a fitted [mfp2()] model. This is a method for the
@@ -28,6 +35,11 @@ fit <- mfp2(
   verbose = FALSE
 )
 coef(fit)
+
+# A spline term contributes one coefficient per retained basis column.
+fit_rcs <- mfp2(lpsa ~ rcs(cavol, df = 4) + svi, data = prostate,
+                verbose = FALSE)
+coef(fit_rcs)
 
 }
 \seealso{

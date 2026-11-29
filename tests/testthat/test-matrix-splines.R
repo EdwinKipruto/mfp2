@@ -3,8 +3,8 @@ test_that("matrix spline specifications retain fitted knots and reuse them for p
   z <- 2 + cos(6 * pi * age)
   x <- cbind(age = age, z = z)
   y <- sin(8 * age) + 0.2 * z
-  fit <- mfp2(x, y, splines = c(age = "bspline"),
-              df = c(age = 6, z = 4), select = 1, alpha = 1,
+  fit <- mfp2(x, y, splines = list(age = bs_spec(df = 6)),
+              df = c(z = 4), select = 1, alpha = 1,
               verbose = FALSE)
   expect_equal(fit$bspline_selected_df[["age"]], 6L)
   expect_equal(fit$bspline_specs$age$knots,
@@ -13,8 +13,8 @@ test_that("matrix spline specifications retain fitted knots and reuse them for p
   centered_basis <- centered_basis[centered_basis$variable == "age", ]
   expect_true(all(centered_basis$centered))
   expect_equal(centered_basis$center[[1L]], mean(age), tolerance = 1e-7)
-  raw_fit <- mfp2(x, y, splines = c(age = "bspline"),
-                  df = c(age = 6, z = 4), center = c(age = FALSE, z = TRUE),
+  raw_fit <- mfp2(x, y, splines = list(age = bs_spec(df = 6)),
+                  df = c(z = 4), center = c(age = FALSE, z = TRUE),
                   select = 1, alpha = 1, verbose = FALSE)
   raw_basis <- mfp2_design_column_info(raw_fit)
   raw_basis <- raw_basis[raw_basis$variable == "age", ]

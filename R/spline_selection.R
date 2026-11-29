@@ -4,8 +4,29 @@
 #' restricted cubic basis; B-spline prefixes combine columns from nested
 #' fixed-knot B-spline spaces. The mapped block controls the selected prefix
 #' and whether an exact-zero indicator accompanies it.
-#' Under AIC/BIC, failed optional candidates are skipped with a warning.
-#' Null fits and all closed-testing fits remain required and fail strictly.
+#'
+#' Candidates are removal, the linear form, and the spline prefixes in
+#' `candidate_df`; each spline coefficient counts one df, because knots are
+#' fixed. With an exact-zero indicator (`catzero` or `spike`), every non-null
+#' candidate includes the indicator.
+#'
+#' Under p-value selection the closed test is: maximum against removal at
+#' `select` (skipped for `keep` terms); maximum against linear at `alpha`;
+#' then maximum against each smaller spline in increasing df at `alpha`. The
+#' first form not significantly worse than the maximum is selected; if every
+#' test is significant, the maximum is kept. For a spike term, stage 2 then
+#' tests dropping the indicator (1 df) and dropping the spline (its selected
+#' df) at `alpha`: both significant keeps both, one significant keeps that
+#' component, and neither significant keeps the component with the lower BIC.
+#' Candidates are fitted only when a test needs them (except for multinomial
+#' models, whose fits use random starting weights; option
+#' `mfp2.spline_lazy_fits`).
+#'
+#' Under AIC/BIC every candidate is fitted and the lowest score wins; for a
+#' spike term the spline-only, spline-plus-indicator and indicator-only forms
+#' all compete. `keep` excludes removal. Failed optional candidates are
+#' skipped with a warning. Null fits and all closed-testing fits remain
+#' required and fail strictly.
 #'
 #' @param args Arguments prepared by `find_best_fp_step()`.
 #' @param max_df Maximum number of spline basis columns.
@@ -74,12 +95,29 @@ select_spline_step <- function(args, max_df, candidate_df = seq_len(max_df)) {
     key
   }
 
+  # Under p-value selection, fit a candidate only when a test needs it: the
+  # closed test often stops early, and the spike stage uses the spline-only
+  # and indicator-only fits for the selected df alone. AIC/BIC compare every
+  # candidate. Multinomial candidate fits use random starting weights, so
+  # skipping fits there would change later results; fit everything.
+  lazy <- !is_ic && !identical(args$family_string, "multinomial") &&
+    isTRUE(getOption("mfp2.spline_lazy_fits", TRUE))
+  ensure_candidate <- function(df, indicator) {
+    key <- if (df == 0L) "binary" else paste0(df, if (indicator) "B" else "C")
+    if (is.null(fits[[key]]) && !key %in% names(failed_candidates)) {
+      fit_candidate(df, indicator)
+    }
+    key
+  }
+
   with_indicator <- has_indicator
   full_key <- fit_candidate(max_df, with_indicator)
-  for (df in setdiff(candidate_df, max_df)) fit_candidate(df, with_indicator)
-  if (spike) {
-    for (df in candidate_df) fit_candidate(df, FALSE)
-    fit_candidate(0L, TRUE)
+  if (!lazy) {
+    for (df in setdiff(candidate_df, max_df)) fit_candidate(df, with_indicator)
+    if (spike) {
+      for (df in candidate_df) fit_candidate(df, FALSE)
+      fit_candidate(0L, TRUE)
+    }
   }
 
   if (length(failed_candidates)) {
@@ -97,7 +135,11 @@ select_spline_step <- function(args, max_df, candidate_df = seq_len(max_df)) {
     ))
   }
 
-  metric <- function(key) fits[[key]]$metrics[2L, , drop = FALSE]
+  # Force `key` first: it may fit the candidate on demand and update `fits`.
+  metric <- function(key) {
+    force(key)
+    fits[[key]]$metrics[2L, , drop = FALSE]
+  }
   null <- fit_null$metrics[1L, , drop = FALSE]
   compare <- function(reduced, larger) {
     pair <- rbind(reduced, larger)
@@ -128,7 +170,7 @@ select_spline_step <- function(args, max_df, candidate_df = seq_len(max_df)) {
       selected <- NA_integer_
       chosen_key <- "null"
     } else {
-      label <- function(df) paste0(df, if (with_indicator) "B" else "C")
+      label <- function(df) ensure_candidate(df, with_indicator)
       p <- test("maximum vs linear", metric(label(1L)), full)
       if (mfp_pvalue_exceeds(p, args$alpha)) {
         selected <- 1L
@@ -145,7 +187,8 @@ select_spline_step <- function(args, max_df, candidate_df = seq_len(max_df)) {
       stage1_key <- chosen_key
       if (spike) {
         both <- metric(chosen_key)
-        continuous_key <- paste0(selected, "C")
+        continuous_key <- ensure_candidate(selected, FALSE)
+        ensure_candidate(0L, TRUE)
         p_binary <- test("drop indicator", metric(continuous_key), both)
         p_continuous <- test("drop spline", metric("binary"), both)
         if (mfp_pvalue_exceeds(p_binary, args$alpha) &&

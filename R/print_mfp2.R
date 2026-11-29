@@ -619,13 +619,18 @@ mfp2_print_selection <- function(x, digits, ctx) {
     # change this classification.
     is_plain_linear <- !acd_flag & !searched_fp_flag &
       vapply(powers_by_row, function(p) length(p) == 1L && isTRUE(p == 1), logical(1L))
-    if (length(spline_selected_df_from_fit(x)) > 0L) {
-      spline_linear <- intersect(names(spline_selected_df_from_fit(x))[
-        !is.na(spline_selected_df_from_fit(x)) & spline_selected_df_from_fit(x) %in% c(0L, 1L)
-      ], variable_names)
-      is_plain_linear[variable_names %in% spline_linear] <- TRUE
-    }
     is_binary_only <- vapply(powers_by_row, length, integer(1L)) == 0L & catzero_flag
+    spline_df_selected <- spline_selected_df_from_fit(x)
+    if (length(spline_df_selected) > 0L) {
+      # Spline terms carry no FP powers, so classify them by the selected
+      # number of spline columns alone: 0 (indicator only) or 1 (linear) is
+      # linear; more columns is nonlinear, with or without a zero indicator.
+      spline_rows <- variable_names %in% names(spline_df_selected)
+      spline_df_by_row <- spline_df_selected[variable_names[spline_rows]]
+      is_plain_linear[spline_rows] <- !is.na(spline_df_by_row) &
+        spline_df_by_row %in% c(0L, 1L)
+      is_binary_only[spline_rows] <- FALSE
+    }
 
     linear_status <- selected_status & (is_plain_linear | is_binary_only)
     nonlinear_status <- selected_status & !linear_status
@@ -689,6 +694,8 @@ mfp2_print_selection <- function(x, digits, ctx) {
                             spline_specs_from_fit(x)[[term]])
       }
     }
+
+    function_label_plain <- mark_fixed_power_labels(function_label_plain, variable_names, x)
 
     # Partition: every variable belongs to exactly one of the three tables.
     # Spike-eligible variables go to SAZ regardless of ACD status (SAZ is the
@@ -770,6 +777,9 @@ mfp2_print_selection <- function(x, digits, ctx) {
           )
         }
       }
+      function_label_saz <- mark_fixed_power_labels(
+        function_label_saz, variable_names[in_saz], x
+      )
 
       # Build the SAZ table from columns that are always relevant. The ACD
       # indicator is intentionally omitted by default: an all-"no" column can
@@ -1290,6 +1300,11 @@ mfp2_print_fit <- function(x, digits, notes, ctx) {
 #' fit <- mfp2(lpsa ~ fp(age) + svi, data = prostate,
 #'             select = 1, alpha = 1, verbose = FALSE)
 #' print(fit, detailed_settings = FALSE)
+#'
+#' # Spline terms are labelled with the selected spline form, e.g. RCS(df=3).
+#' fit_rcs <- mfp2(lpsa ~ rcs(cavol, df = 4) + svi, data = prostate,
+#'                 verbose = FALSE)
+#' print(fit_rcs, detailed_settings = FALSE)
 #'
 #' @seealso [mfp2()], [summary.mfp2()]
 #' @export

@@ -2,7 +2,7 @@
 % Please edit documentation in R/bspline.R
 \name{bs}
 \alias{bs}
-\title{Select a cubic B-spline term with `bs()`}
+\title{Cubic B-spline term with nested, fixed-knot candidates}
 \usage{
 bs(
   x,
@@ -17,18 +17,23 @@ bs(
 \arguments{
 \item{x}{Numeric predictor.}
 
-\item{df}{Maximum number of spline coefficients; defaults to 6.}
+\item{df}{Maximum number of spline coefficients, at least 4; defaults to
+6, or to `length(knots) + 3` when `knots` are supplied.}
 
 \item{knots}{Optional vector of `df - 3` increasing interior knots.}
 
 \item{Boundary.knots}{Optional two increasing boundary knots. Defaults to
-the range of fitting observations. This spelling matches `splines::bs()`.}
+the range of fitting observations. This spelling matches `splines::bs()`.
+Beyond these knots the fit is extrapolated as a cubic polynomial.}
 
 \item{catzero}{Retain an exact-zero indicator with the spline.}
 
 \item{spike}{Select spline and zero-indicator components separately.}
 
-\item{center}{Center spline basis columns; defaults to `TRUE`.}
+\item{center}{Center retained spline basis columns using the fitted-sample
+mean for continuous columns and the minimum for binary columns. Defaults
+to `TRUE`, as for `fp()`. Set to `FALSE` to leave the basis uncentered.
+Centering changes the intercept, not fitted values.}
 }
 \value{
 A provisional cubic spline basis for use as a formula term;
@@ -36,10 +41,47 @@ A provisional cubic spline basis for use as a formula term;
 }
 \description{
 Use `bs()` inside an `mfp2()` formula to select among exclusion, a linear
-effect, and nested cubic B-splines. It evaluates the same basis and uses
-the same default maximum of six coefficients as [bspline()]. Unlike
-[splines::bs()], this wrapper participates in `mfp2()` model selection.
-The spline degree is fixed at three and the model supplies its own
-intercept. If both packages are attached, use `mfp2::bs()` for selection
-and `splines::bs()` to construct a basis directly.
+effect, and nested cubic B-splines. `df` is the maximum number of spline
+coefficients (excluding the model intercept), so there are `df - 3`
+interior knots. Knots are selected once from fitting observations and
+reused for every candidate and prediction. Candidate knot sets grow from
+the middle one knot at a time, alternating sides (lower side first), as
+for [rcs()]: for `df = 6` (knots at the 25th, 50th and 75th percentiles)
+the candidates are linear, the 50th-percentile knot (four coefficients),
+the 25th and 50th (five), and all three (six). Each set contains the
+previous one, so the candidates are nested. There is no knotless cubic
+candidate. Automatic knots are equally spaced quantiles of the fitting
+observations inside the boundary knots; the maximum `df` is reduced, with
+a warning, when the predictor has too few distinct values, and at least
+five distinct values are required.
+}
+\details{
+Unlike [splines::bs()], this function participates in `mfp2()` model
+selection. The spline degree is fixed at three and the model supplies its
+own intercept. If both packages are attached, use `mfp2::bs()` for
+selection and `splines::bs()` to construct a basis directly.
+
+Outside the boundary knots the fitted function continues as the cubic
+polynomial of the outermost interval, as for [splines::bs()], so
+predictions beyond the range of the fitting data (including rows excluded
+by `subset`) can change rapidly. [rcs()] is linear beyond its boundary
+knots and may be preferable when extrapolation is needed.
+}
+\examples{
+# Candidates: removal, linear, and B-splines with 4, 5, or 6 coefficients.
+fit <- mfp2(lpsa ~ mfp2::bs(age, df = 6) + fp(cavol), data = prostate,
+            verbose = FALSE)
+fit$spline_selected_df
+fit$spline_specs$age[c("knots", "boundary_knots")]
+
+# Fixed interior knots; df is inferred as length(knots) + 3 = 5.
+fit_knots <- mfp2(lpsa ~ mfp2::bs(age, knots = c(60, 68)) + fp(cavol),
+                  data = prostate, verbose = FALSE)
+predict(fit_knots, newdata = prostate[1:3, ])
+}
+\seealso{
+[mfp2()] (section
+  **Spline terms**) for how the spline form is selected; [rcs()] for a
+  spline that is linear beyond its boundary knots; [bs_spec()] for the
+  matrix interface.
 }

@@ -320,10 +320,17 @@ fit_model <- function(x,
       source_columns <- source_columns[-1L]
     }
 
-    fitted_columns <- if (family_string %in% c("multinomial", "ordinal")) {
-      # Multinomial stores a per-logit matrix and ordinal carries k-1 intercepts
-      # ahead of the slopes; in both cases the slope coefficients are named by
-      # the design columns, so map source columns to themselves.
+    fitted_columns <- if (family_string == "multinomial" &&
+                          is.matrix(fit$coefficient_matrix) &&
+                          !is.null(colnames(fit$coefficient_matrix))) {
+      # Multinomial stores a per-logit matrix whose column names follow the
+      # design columns in order, but quote non-syntactic names (for example
+      # spline basis columns such as `rcs(x)linear.1`). Use the stored names.
+      colnames(fit$coefficient_matrix)
+    } else if (family_string %in% c("multinomial", "ordinal")) {
+      # Ordinal carries k-1 intercepts ahead of the slopes; its slope
+      # coefficients are named by the design columns, so map source columns
+      # to themselves.
       source_columns
     } else {
       names(fit$coefficients)
@@ -1863,14 +1870,15 @@ fit_ordinal <- function(x,
 #'   in place of `reltol`.
 #'
 #' @return A list containing `maxit`, `reltol`, `abstol`, `trace`, and
-#'   `MaxNWts`. Their defaults are `300`, `1e-8`, `1e-4`, `FALSE`, and
+#'   `MaxNWts`. Their defaults are `1000`, `1e-8`, `1e-4`, `FALSE`, and
 #'   `1000`, respectively.
 #'
 #' @keywords internal
 #' @noRd
 normalize_multinomial_control <- function(control = NULL) {
   defaults <- list(
-    maxit   = 300L,      # nnet default is 100; raised for FP candidate fits
+    maxit   = 1000L,     # nnet default is 100; raised so slow but well-behaved
+                         # FP and spline candidate fits converge
     reltol  = 1.0e-8,    # nnet default
     abstol  = 1.0e-4,    # nnet default
     trace   = FALSE,     # nnet default is TRUE; silenced for MFP candidate fits

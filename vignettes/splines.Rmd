@@ -1,0 +1,524 @@
+---
+title: "Spline Terms in mfp2"
+subtitle: 'Package version `r as.character(utils::packageVersion("mfp2"))`'
+author:
+  - Edwin Kipruto
+  - Michael Kammer
+  - Patrick Royston
+  - Willi Sauerbrei
+date: "`r format(Sys.Date(), '%B %d, %Y')`"
+output:
+  rmarkdown::html_vignette:
+    toc: true
+    toc_depth: 3
+    number_sections: true
+    highlight: tango
+vignette: >
+  %\VignetteIndexEntry{Spline Terms in mfp2}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  message = FALSE,
+  warning = FALSE,
+  fig.width = 7,
+  fig.height = 4.5,
+  out.width = "100%"
+)
+
+oldwidth <- getOption("width")
+options(width = 100)
+
+has_ggplot2 <- requireNamespace("ggplot2", quietly = TRUE)
+```
+
+# Introduction
+
+Fractional polynomials (FPs) describe the effect of a continuous
+covariate by a small number of global power transformations. They
+give smooth, interpretable functions and are well suited to
+multivariable model building (Royston and Sauerbrei, 2008). Splines
+are an alternative in which the function is built from piecewise
+cubic polynomials joined smoothly at points called knots. Because each
+piece is local, a spline can follow features that a low-dimensional FP
+cannot, such as a plateau followed by a rise, but it may also follow
+noise and is less stable at the ends of the data (Perperoglou et al.,
+2019).
+
+`mfp2` allows spline terms to be used alongside FP terms. Within the
+MFP algorithm, a spline term is treated like an FP term: its inclusion
+and its complexity are selected by a closed test procedure or by an
+information criterion, while the other covariates are updated in
+backfitting cycles. Two spline types are available:
+
+- restricted cubic splines, `rcs()` (Harrell, 2015);
+- cubic B-splines, `bs()` (de Boor, 2001).
+
+This vignette describes how these terms are defined, how their
+candidate models are constructed, and how the selection procedure
+works. For FP methodology, see
+`vignette("mfp-methodology", package = "mfp2")`.
+
+The examples use the prostate cancer data (Stamey et al., 1989) with
+the log of prostate-specific antigen, `lpsa`, as outcome.
+
+```{r data}
+library(mfp2)
+data("prostate", package = "mfp2")
+```
+
+# Spline types
+
+Throughout, the degrees of freedom (df) of a spline term are the number
+of regression coefficients it adds to a model that already contains an
+intercept. This is the same convention used for the coefficients of FP
+terms.
+
+## Restricted cubic splines
+
+A restricted (natural) cubic spline with $k$ knots
+$t_1 < \dots < t_k$ is a cubic polynomial between adjacent knots,
+continuous with continuous first and second derivatives at the knots,
+and constrained to be linear below $t_1$ and above $t_k$ (Stone and
+Koo, 1985; Harrell, 2015, Section 2.4.5). It can be written as
+
+$$
+f(x) = \beta_1 x + \sum_{j=1}^{k-2} \beta_{j+1} S_j(x),
+$$
+
+where $S_1, \dots, S_{k-2}$ are nonlinear basis functions built from
+truncated cubic terms $(x - t_j)_+^3$. A term with $k$ knots therefore
+has
+
+$$
+\text{df} = k - 1
+$$
+
+coefficients: one linear and $k - 2$ nonlinear. `rcs(x, df = 4)` uses
+five knots; the default is `df = 4`.
+
+When knots are not supplied, they are placed at the quantiles of $x$
+recommended by Harrell (2015, Table 2.3), which are also used by
+`rms::rcs()`:
+
+| Knots $k$ | df | Quantiles                                          |
+|-----------|----|----------------------------------------------------|
+| 3         | 2  | 0.10, 0.50, 0.90                                   |
+| 4         | 3  | 0.05, 0.35, 0.65, 0.95                             |
+| 5         | 4  | 0.05, 0.275, 0.50, 0.725, 0.95                     |
+| 6         | 5  | 0.05, 0.23, 0.41, 0.59, 0.77, 0.95                 |
+| 7         | 6  | 0.025, 0.1833, 0.3417, 0.50, 0.6583, 0.8167, 0.975 |
+
+As in `rms`, when fewer than 100 observations are available, the outer
+knots are placed at the fifth smallest and fifth largest values. The
+knots depend only on $x$, not on the outcome.
+
+## Cubic B-splines
+
+A cubic B-spline with boundary knots $a < b$ and $K$ interior knots is
+represented by $K + 4$ local basis functions that sum to one at every
+$x$. Because they sum to one, the full set reproduces the intercept,
+so one function is dropped, as in `splines::bs()` with its default
+`intercept = FALSE`. A term with $K$ interior knots therefore has
+
+$$
+\text{df} = K + 3
+$$
+
+coefficients. `bs(x, df = 6)` has three interior knots; the default is
+`df = 6`. By default, the boundary knots are the range of the data and
+the interior knots are placed at equally spaced quantiles, so the
+interior knots for `df = 6` are at the 25th, 50th and 75th
+percentiles.
+
+## No shifting or scaling
+
+FP terms require positive values, because logarithms and negative powers
+are not defined at zero or below. `mfp2()` therefore shifts a covariate
+with non-positive values before an FP transformation, and scales it to
+improve numerical stability (Royston and Sauerbrei, 2008).
+Spline terms need neither. Both spline bases are defined for any real
+value, including zero and negative values, and the knots are placed on
+the original scale of the covariate. Spline terms are therefore always
+fitted with shift 0 and scale 1. In both interfaces, a single `shift`
+or `scale` value applies to FP terms only, and a shift or scale
+requested for a spline term itself gives an error. This also means that the fitted spline function, its knots
+and its predictions are all expressed directly in the units of the
+covariate.
+
+## Behaviour outside the boundary knots
+
+The two spline types differ outside the boundary knots. A restricted
+cubic spline is linear there. A B-spline continues as the cubic
+polynomial of its outermost interval, so its predictions beyond the
+range of the data can change rapidly. Restricted cubic splines are
+preferable when predictions outside the observed range are needed.
+
+# Nested candidate models
+
+The selection procedure compares a spline term with simpler versions
+of itself. For the comparisons to be valid likelihood-ratio tests, each
+simpler model must be nested in the more complex one. `mfp2` ensures
+this by placing the knots once, for the maximum df, and using subsets
+of those knots for the simpler candidates. The boundary knots are
+always kept. Interior knots are added from the middle outwards, one at
+a time, alternating sides with the lower side first. Each knot set
+therefore contains the previous one, and the corresponding spline
+spaces are nested.
+
+For `rcs(x, df = 4)`, with knots at the 5th, 27.5th, 50th, 72.5th and
+95th percentiles, the candidates are:
+
+| Candidate | Knots (percentiles)        | df |
+|-----------|----------------------------|----|
+| Linear    | none                       | 1  |
+| RCS(2)    | 5, 50, 95                  | 2  |
+| RCS(3)    | 5, 27.5, 50, 95            | 3  |
+| RCS(4)    | 5, 27.5, 50, 72.5, 95      | 4  |
+
+For `bs(x, df = 6)`, with interior knots at the 25th, 50th and 75th
+percentiles, the candidates are:
+
+| Candidate | Interior knots (percentiles) | df |
+|-----------|------------------------------|----|
+| Linear    | none                         | 1  |
+| BS(4)     | 50                           | 4  |
+| BS(5)     | 25, 50                       | 5  |
+| BS(6)     | 25, 50, 75                   | 6  |
+
+A cubic B-spline without interior knots (a cubic polynomial in $x$) is
+not a candidate.
+
+Because the knots are fixed in advance and not estimated, each spline
+coefficient counts one df. This differs from FPs, where an FP$m$
+function counts $2m$ df: $m$ coefficients and $m$ estimated powers
+(Royston and Sauerbrei, 2008, Section 4.9).
+
+# Function selection procedure
+
+## Selection with p-values
+
+The function selection procedure for spline terms follows the closed
+test procedure used for FPs (Royston and Sauerbrei, 2008, Section
+4.10). It requires the maximum df of the spline and two significance
+levels, `select` for inclusion and `alpha` for the functional form.
+For `rcs(x, df = 4)` it runs as follows:
+
+1. Test RCS(4) against the null model using 4 df and the `select`
+   level. If the test is not significant, omit $x$ and stop.
+2. Test RCS(4) against a straight line using 3 df and the `alpha`
+   level. If the test is not significant, retain a straight line and
+   stop.
+3. Test RCS(4) against RCS(2) using 2 df and the `alpha` level. If the
+   test is not significant, retain RCS(2) and stop.
+4. Test RCS(4) against RCS(3) using 1 df and the `alpha` level. Retain
+   RCS(3) if this test is not significant and RCS(4) otherwise.
+
+Step 1 is a test of the overall association of the outcome with $x$.
+Step 2 examines the evidence for nonlinearity. Steps 3 and 4 choose
+between simpler and more complex nonlinear functions. Each test
+compares a candidate with the most complex spline, so the procedure
+keeps the overall type I error at the chosen level (Marcus et al.,
+1976).
+
+For `bs(x, df = 6)` the steps are the same, with the most complex
+model BS(6) tested against the null model (6 df), a straight line
+(5 df), BS(4) (2 df) and BS(5) (1 df).
+
+The example below uses an RCS term with 4 df for cancer volume
+(`cavol`), FP terms for age and weight, and seminal vesicle invasion
+(`svi`) as a binary covariate:
+
+```{r rcs-fit}
+fit_rcs <- mfp2(
+  lpsa ~ rcs(cavol, df = 4) + fp(age) + fp(weight) + svi,
+  data = prostate,
+  verbose = TRUE
+)
+```
+
+In each cycle, the table for `cavol` lists the candidates and their
+tests against RCS(4). RCS(4) is significant against the null model,
+against a straight line and against RCS(2), but not against RCS(3), so
+RCS(3) is selected. The FP terms are selected by the usual FP
+procedure in the same cycles.
+
+```{r rcs-print}
+fit_rcs
+```
+
+The final df for `cavol` is 3, the number of retained spline
+coefficients.
+
+## Selection with AIC or BIC
+
+With `criterion = "aic"` or `criterion = "bic"`, the null model, the
+straight line and all spline candidates are compared, and the model
+with the lowest criterion is selected. Each coefficient counts 1 df in
+the penalty. `select` and `alpha` are not used.
+
+```{r bs-aic}
+fit_bs <- mfp2(
+  lpsa ~ bs(cavol, df = 6) + fp(age) + fp(weight) + svi,
+  data = prostate,
+  criterion = "aic",
+  verbose = FALSE
+)
+summary(fit_bs)
+```
+
+AIC selects BS(4), the B-spline with one interior knot at the median.
+
+Other options work as for FP terms. `keep` retains a spline term but
+still selects its df, and `select = 1` has the same effect under
+p-value selection. To retain a spline at its maximum df under p-value
+selection, use `keep` together with `alpha = 1`.
+
+# Combining spline and FP terms
+
+Spline and FP terms can be used for different covariates in the same
+model. In each cycle of the MFP algorithm, every term is updated in
+turn with the others held at their current forms: spline terms by the
+procedure described above, and FP terms by the FP function selection
+procedure. The cycles continue until no function changes.
+
+The example uses the `art` data, an artificial data set with 250
+observations that mimics the German Breast Cancer Study Group data. It
+has a continuous outcome `y`, six continuous covariates (`x1`, `x3`,
+`x5`, `x6`, `x7` and `x10`), two binary covariates (`x2` and `x8`), an
+ordinal covariate `x4` and a nominal covariate `x9`, each with three
+levels. Here `x5` is modelled by a restricted cubic spline with 4 df
+and the other continuous covariates by FP terms with the default
+maximum of FP2:
+
+```{r mixed-fit}
+data("art", package = "mfp2")
+art$x4 <- factor(art$x4, ordered = TRUE)
+art$x9 <- factor(art$x9)
+
+fit_mixed <- mfp2(
+  y ~ fp(x1) + x2 + fp(x3) + x4 + rcs(x5, df = 4) + fp(x6) +
+    fp(x7) + x8 + x9 + fp(x10),
+  data = art,
+  verbose = FALSE
+)
+fit_mixed
+```
+
+The selected model contains a restricted cubic spline with 3 df for
+`x5`, an FP1 function with power 0, that is $\log(x6)$, for `x6`, and
+linear effects for `x1`, `x3` and `x10`. The categorical covariates
+are selected as single terms, and `x2`, `x7` and `x9` are excluded.
+The spline and FP functions can be plotted together:
+
+```{r mixed-plot, eval=has_ggplot2, fig.height=4}
+plots <- plot(fit_mixed, terms = c("x5", "x6"))
+if (requireNamespace("patchwork", quietly = TRUE)) {
+  patchwork::wrap_plots(plots, ncol = 2)
+} else {
+  plots
+}
+```
+
+# Covariates with a spike at zero
+
+Some covariates have a proportion of exact zeros and positive values
+otherwise, such as `pgg45`, the percentage of Gleason score 4 or 5. A
+spike at zero can be modelled with a binary indicator $I(x = 0)$
+together with a function of the positive values (Royston, Sauerbrei
+and Becher, 2010). Two options are available for spline terms:
+
+- `catzero = TRUE` adds the indicator whenever the term is retained;
+- `spike = TRUE` selects the spline and the indicator separately.
+
+In both cases, the knots are computed from the positive values only,
+and the spline is set to zero at $x = 0$. With `spike = TRUE` and
+p-value selection, the procedure has two stages, as for FP terms:
+
+1. Stage 1 runs the closed test above with the indicator included in
+   every non-null model. The spline with indicator is first tested
+   against the null model using the spline df plus 1 and the `select`
+   level. If $x$ is retained, the spline df is selected as above.
+2. Stage 2 tests whether either component can be dropped, both at the
+   `alpha` level: the indicator using 1 df, and the spline using its
+   selected df. If both are significant, both are retained. If only
+   one is significant, that component is retained. If neither is
+   significant, the component with the lower BIC is retained.
+
+With AIC or BIC, all combinations of the spline candidates, the
+indicator and the null model are compared in one step. A spike request
+is used only when the proportion of zeros is at least `min_saz_prop`
+(default 0.10) and there are enough positive values; see
+`vignette("spike-at-zero", package = "mfp2")`.
+
+The univariable analysis of `pgg45` with a restricted cubic spline
+with 3 df shows both stages:
+
+```{r spike-fit}
+fit_spike <- mfp2(
+  lpsa ~ rcs(pgg45, df = 3, spike = TRUE),
+  data = prostate,
+  verbose = TRUE
+)
+```
+
+In stage 1, the spline with indicator is significant against the null
+model (4 df), but not against a straight line with indicator (2 df), so
+the linear function is selected for the positive values. In stage 2,
+dropping the indicator from the linear function with indicator is
+significant (1 df), whereas dropping the linear function is not (1
+df). The selected model therefore contains the binary indicator only,
+the same result as with FP terms in
+`vignette("spike-at-zero", package = "mfp2")`.
+
+# The matrix interface
+
+In `mfp2.default()`, spline columns are named in the `splines`
+argument. A named character vector gives the spline type with
+automatic knots and the default df:
+
+```{r matrix-auto}
+x <- as.matrix(prostate[, c("age", "svi", "cavol", "weight")])
+fit_matrix <- mfp2(
+  x, prostate$lpsa,
+  splines = c(cavol = "rcs"),
+  verbose = FALSE
+)
+```
+
+To set the df or the knots, use `rcs_spec()` or `bs_spec()`:
+
+```{r matrix-spec}
+fit_matrix_bs <- mfp2(
+  x, prostate$lpsa,
+  splines = list(cavol = bs_spec(df = 5)),
+  verbose = FALSE
+)
+```
+
+The `df` argument of `mfp2.default()` applies to FP columns only. The
+maximum df of a spline is set in `rcs_spec()` or `bs_spec()`.
+`catzero_vars` and `spike_vars` apply to spline columns as to FP
+columns.
+
+# User-supplied knots
+
+Knots can be supplied with the `knots` argument of `rcs()`, `bs()`,
+`rcs_spec()` and `bs_spec()`. For RCS terms, the knots include both
+boundary knots, and the df is the number of knots minus one. For
+B-spline terms, `knots` gives the interior knots and `boundary_knots`
+the two boundary knots, and the df is the number of interior knots
+plus three. If `df` is omitted, it is inferred from the knots. Nested
+candidates are then formed from subsets of the supplied knots as
+described above.
+
+```{r user-knots}
+fit_knots <- mfp2(
+  lpsa ~ rcs(cavol, knots = c(0.5, 2, 5, 15)) + svi,
+  data = prostate,
+  verbose = FALSE
+)
+```
+
+Here four knots give `df = 3`. Some practical limits apply:
+
+- Automatic knots require at least five distinct values.
+- If tied values lead to fewer distinct knot locations than requested,
+  the maximum df is reduced and a warning is given.
+- With user-supplied B-spline boundary knots inside the data range,
+  automatic interior knots are placed using the observations inside
+  the boundaries.
+
+# Prediction and plotting
+
+Predictions use the knots of the fitted model, so new data are
+transformed in exactly the same way as the data used for fitting. The
+plot below compares the fitted functions of an RCS and a B-spline term
+for `cavol` over and beyond the observed range, with `svi` set to 0.
+
+```{r extrapolation}
+fit_rcs_uni <- mfp2(lpsa ~ rcs(cavol, df = 4) + svi, data = prostate,
+                    verbose = FALSE)
+fit_bs_uni <- mfp2(lpsa ~ bs(cavol, df = 6) + svi, data = prostate,
+                   verbose = FALSE)
+
+grid <- data.frame(
+  cavol = seq(0, 1.3 * max(prostate$cavol), length.out = 200),
+  svi = 0
+)
+pred_rcs <- predict(fit_rcs_uni, newdata = grid)
+pred_bs <- predict(fit_bs_uni, newdata = grid)
+
+plot(grid$cavol, pred_rcs, type = "l", lwd = 2,
+     ylim = range(c(pred_rcs, pred_bs, prostate$lpsa)),
+     xlab = "Cancer volume (ml)", ylab = "Predicted lpsa")
+lines(grid$cavol, pred_bs, lwd = 2, lty = 2)
+abline(v = range(prostate$cavol), col = "grey60", lty = 3)
+points(prostate$cavol, prostate$lpsa, col = "grey50", pch = 16, cex = 0.6)
+legend("bottomright", c("RCS", "B-spline", "data range"),
+       lty = c(1, 2, 3), lwd = c(2, 2, 1),
+       col = c("black", "black", "grey60"), bty = "n")
+```
+
+Over most of the data the two functions are similar. Beyond the largest
+observed value, the RCS function continues as a straight line, whereas
+the B-spline continues as a cubic.
+
+The `plot()` method shows fitted spline functions with partial
+residuals in the same way as FP functions:
+
+```{r plot-fit, eval=has_ggplot2}
+plot(fit_rcs, terms = "cavol")
+```
+
+# Limitations
+
+Spline terms must appear as standalone terms in the formula; they
+cannot be used inside interactions, and they are not supported by
+`mfpi()`. They cannot be combined with ACD transformations
+(`acd = TRUE`) or with fixed FP powers. Because spline terms need no
+shifting or scaling, `shift` and `scale` do not apply to them.
+
+# References
+
+de Boor, C. (2001). *A Practical Guide to Splines*, revised edition.
+Springer, New York.
+
+Harrell, F. E. Jr. (2015). *Regression Modeling Strategies: With
+Applications to Linear Models, Logistic and Ordinal Regression, and
+Survival Analysis*, 2nd edition. Springer, New York.
+
+Marcus, R., Peritz, E. and Gabriel, K. R. (1976). On closed testing
+procedures with special reference to ordered analysis of variance.
+*Biometrika*, 63(3), 655–660.
+
+Perperoglou, A., Sauerbrei, W., Abrahamowicz, M. and Schmid, M. for
+TG2 of the STRATOS initiative (2019). A review of spline function
+procedures in R. *BMC Medical Research Methodology*, 19, 46.
+DOI: 10.1186/s12874-019-0666-3.
+
+Royston, P. and Sauerbrei, W. (2008). *Multivariable Model-Building: A
+Pragmatic Approach to Regression Analysis Based on Fractional
+Polynomials for Modelling Continuous Variables*. Wiley, Chichester.
+
+Royston, P., Sauerbrei, W. and Becher, H. (2010). Modelling continuous
+exposures with a 'spike' at zero: a new procedure based on fractional
+polynomials. *Statistics in Medicine*, 29, 1219–1227.
+
+Stamey, T. A., Kabalin, J. N., McNeal, J. E., Johnstone, I. M.,
+Freiha, F., Redwine, E. A. and Yang, N. (1989). Prostate specific
+antigen in the diagnosis and treatment of adenocarcinoma of the
+prostate. II. Radical prostatectomy treated patients. *The Journal of
+Urology*, 141(5), 1076–1083.
+
+Stone, C. J. and Koo, C.-Y. (1985). Additive splines in statistics.
+*Proceedings of the Statistical Computing Section, American
+Statistical Association*, 45–48.
+
+```{r cleanup, include=FALSE}
+options(width = oldwidth)
+```

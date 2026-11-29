@@ -52,7 +52,19 @@ generate_powers_fp <- function(degree = NULL,
   if (degree == 0) {
     return(matrix(1, nrow = 1, ncol = 1))
   }
-  
+
+  # A fixed-power term (fp(x, fixed_powers = TRUE)) carries its exact power
+  # tuple, marked with the "mfp2_fixed" attribute. It defines one candidate:
+  # the tuple itself, including any repeated powers.
+  if (isTRUE(attr(powers, "mfp2_fixed", exact = TRUE))) {
+    fixed <- sort(as.numeric(powers))
+    if (length(fixed) != degree) {
+      stop("Internal error: a fixed-power term must be searched at degree ",
+           length(fixed), ".", call. = FALSE)
+    }
+    return(matrix(fixed, nrow = 1L))
+  }
+
   # using replacement because powers may be repeated e.g. (0,0) or (1,1)
   generate_combinations_with_replacement(powers, degree)
 }

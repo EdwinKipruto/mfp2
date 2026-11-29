@@ -38,8 +38,13 @@ test_that("a forced, uncentered RCS agrees with rms at identical knots", {
   expect_equal(fit$rcs_specs$x$knots, knots)
   expect_equal(dim(own_basis), dim(rms_basis))
   expect_equal(as.numeric(own_basis), as.numeric(rms_basis), tolerance = 1e-10)
-  expect_equal(unname(stats::coef(fit)), unname(stats::coef(reference)),
-               tolerance = 1e-7)
+  # Nested candidates use a reparameterised basis spanning the same space.
+  # Map mfp2's spline coefficients onto the rms columns before comparing.
+  nested_basis <- mfp2:::spline_basis_from_spec(x, fit$rcs_specs$x)
+  to_rms <- qr.solve(own_basis, nested_basis)
+  own_coef <- unname(stats::coef(fit))
+  expect_equal(unname(c(own_coef[[1L]], drop(to_rms %*% own_coef[-1L]))),
+               unname(stats::coef(reference)), tolerance = 1e-7)
 
   query <- data.frame(x = c(0.2, 0.9, 2.3, 3.9))
   expect_equal(as.numeric(predict(fit, newdata = query)),
@@ -58,7 +63,7 @@ test_that("selecting a spline preserves the initial df of other FP terms", {
   dat <- data.frame(x = x, z = z, y = sin(4 * x) + log(z))
   for (spline in c("rcs", "bspline")) {
     spline_call <- if (spline == "rcs") quote(rcs(x, df = 3)) else
-      quote(bspline(x, df = 6))
+      quote(bs(x, df = 6))
     formula <- stats::reformulate(c(deparse(spline_call), "fp(z, df = 2)"), "y")
     fit <- mfp2(formula, data = dat, select = 1, alpha = 1,
                 verbose = FALSE)
@@ -74,8 +79,8 @@ test_that("formula spline columns inherit a TRUE default and honor individual ce
   forms <- list(
     rcs = list(default = y ~ rcs(x, df = 3) + fp(z, df = 1),
                raw = y ~ rcs(x, df = 3, center = FALSE) + fp(z, df = 1)),
-    bs = list(default = y ~ bspline(x, df = 6) + fp(z, df = 1),
-              raw = y ~ bspline(x, df = 6, center = FALSE) + fp(z, df = 1))
+    bs = list(default = y ~ bs(x, df = 6) + fp(z, df = 1),
+              raw = y ~ bs(x, df = 6, center = FALSE) + fp(z, df = 1))
   )
   for (kind in names(forms)) {
     centered <- mfp2(forms[[kind]]$default, data = dat, select = 1,
@@ -96,7 +101,7 @@ test_that("formula spline columns inherit a TRUE default and honor individual ce
                  unname(predict(uncentered, newdata = query)), tolerance = 1e-6)
   }
   expect_error(rcs(x, center = NA), "`center` must be TRUE or FALSE")
-  expect_error(bspline(x, center = 1), "`center` must be TRUE or FALSE")
+  expect_error(bs(x, center = 1), "`center` must be TRUE or FALSE")
 })
 
 test_that("rcs compares the maximum spline with linear and removal", {

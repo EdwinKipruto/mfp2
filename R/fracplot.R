@@ -1115,6 +1115,7 @@ plot_mfp2_impl <- function(model,
     } else {
       sprintf("FP(%s)", power_label)
     }
+    continuous_label <- mark_fixed_power_labels(continuous_label, v, model)
 
     # Title with FP/ACD powers and explicit spike-at-zero representation.
     # The internal spike_dec code is not exposed in the plot title.
@@ -1423,6 +1424,7 @@ mfp2_plot_multinomial_impl <- function(model,
     } else {
       sprintf("FP(%s)", power_label)
     }
+    continuous_label <- mark_fixed_power_labels(continuous_label, v, model)
     plot_title <- if (is_factor) {
       "Categorical"
     } else if (is_spike) {

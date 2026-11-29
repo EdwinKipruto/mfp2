@@ -1,6 +1,6 @@
 #' Select a fixed-knot cubic B-spline form
 #'
-#' Candidate coefficient counts correspond to centered, nested subsets of
+#' Candidate coefficient counts correspond to nested, middle-out subsets of
 #' the same interior knots. Their basis columns were assembled into prefixes
 #' before selection, so the existing grouped fitter can score each candidate.
 #' @param args Arguments prepared by `find_best_fp_step()`.

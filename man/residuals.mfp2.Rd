@@ -48,6 +48,11 @@ fit <- mfp2(
 )
 head(residuals(fit))
 
+# Residuals from a model with a B-spline term.
+fit_bs <- mfp2(lpsa ~ bs(cavol, df = 6) + svi, data = prostate,
+               verbose = FALSE)
+head(residuals(fit_bs))
+
 }
 \seealso{
 [mfp2()], [plot()], [stats::residuals()]

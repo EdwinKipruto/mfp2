@@ -712,9 +712,18 @@ fit_mfp <- function(x,
   # find_best_fp_step() reuses the previous selector result in that case.
   # Restricted to GEE: some other fitters (e.g. nnet for multinomial models)
   # consume random numbers, so skipping a refit could change later results.
-  step_memo <- if (mfp2_family_is_gee(family_string) &&
-                   isTRUE(getOption("mfp2.gee_step_memo", TRUE))) {
-    new.env(parent = emptyenv())
+  # Spline steps use the same memo for every family except multinomial,
+  # whose random starting weights make skipped refits change later results.
+  fp_memo <- mfp2_family_is_gee(family_string) &&
+    isTRUE(getOption("mfp2.gee_step_memo", TRUE))
+  spline_memo <- length(spline_specs) > 0L &&
+    !identical(family_string, "multinomial") &&
+    isTRUE(getOption("mfp2.spline_step_memo", TRUE))
+  step_memo <- if (fp_memo || spline_memo) {
+    memo <- new.env(parent = emptyenv())
+    memo$.fp_enabled <- fp_memo
+    memo$.spline_enabled <- spline_memo
+    memo
   } else {
     NULL
   }
@@ -822,7 +831,7 @@ fit_mfp <- function(x,
     if (converged) {
       if (verbose) {
         message(sprintf(
-          "Fractional polynomial fitting algorithm converged after %d cycle(s).",
+          "MFP algorithm converged after %d cycle(s).",
           j
         ))
       }
@@ -1146,8 +1155,30 @@ fit_mfp <- function(x,
       fit$fp_terms[term, "df_initial"] <-
         (spline_specs[[term]]$df + as.integer(spline_specs[[term]]$indicator)) * fit$n_logits
       fit$fp_terms[term, "spline_df"] <- fit$spline_selected_df[[term]]
+      # Report spline zero handling in the same columns as FP terms. These
+      # fields are descriptive; prediction and plotting use the spline spec.
+      fit$fp_terms[term, "catzero"] <- isTRUE(spline_specs[[term]]$indicator)
+      fit$fp_terms[term, "spike"] <- isTRUE(spline_specs[[term]]$spike)
+      if ("prop_zero" %in% names(fit$fp_terms)) {
+        fit$fp_terms[term, "prop_zero"] <- if (isTRUE(spline_specs[[term]]$spike) &&
+                                               !is.null(spline_specs[[term]]$prop_zero)) {
+          spline_specs[[term]]$prop_zero
+        } else NA_real_
+      }
       power_cols <- grep("^power[0-9]+$", names(fit$fp_terms), value = TRUE)
       fit$fp_terms[term, power_cols] <- NA_real_
+    }
+  }
+
+  # Fixed-power terms estimate no powers: report the coefficient df only.
+  fixed_terms <- names(Filter(function(p) isTRUE(attr(p, "mfp2_fixed", exact = TRUE)), powers))
+  fit$fp_terms$fixed_powers <- rownames(fit$fp_terms) %in% fixed_terms
+  for (term in intersect(fixed_terms, rownames(fit$fp_terms))) {
+    m <- length(powers[[term]])
+    indicator <- isTRUE(fit$fp_terms[term, "catzero"]) || isTRUE(fit$fp_terms[term, "spike"])
+    fit$fp_terms[term, "df_initial"] <- (m + as.integer(indicator)) * fit$n_logits
+    if (isTRUE(fit$fp_terms[term, "selected"]) && !is.na(fit$fp_terms[term, "power1"])) {
+      fit$fp_terms[term, "df_final"] <- fit$fp_terms[term, "df_final"] - m
     }
   }
 
@@ -1423,7 +1454,9 @@ normalize_powers_for_convergence <- function(powers, spike_decision) {
       )) {
         NA_real_
       } else {
-        unname(power)
+        # Spline steps store an integer df while FP powers are doubles;
+        # compare values, not storage types.
+        as.numeric(unname(power))
       }
     },
     powers,

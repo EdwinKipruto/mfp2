@@ -2,15 +2,35 @@
 #'
 #' These constructors describe a raw numeric column in `mfp2(x, y, splines = ...)`.
 #' They do not evaluate a basis. Knots omitted here are chosen from the rows
-#' used for fitting, then held fixed during selection and prediction.
+#' used for fitting, then held fixed during selection and prediction. The
+#' selected forms are the same as for [bs()] and [rcs()] in a formula; see
+#' [mfp2()] (section **Spline terms**). A spline column can also be named in
+#' `catzero_vars` or `spike_vars`, and in named `select`, `alpha`, `center`,
+#' and `keep` settings, but not in `df`, `shift`, `scale`, `powers`,
+#' `zero_vars`, `acd_vars`, `force_max_fp_vars`, `fixed_powers_vars`, or
+#' `term_groups`.
 #'
 #' @param df Maximum number of spline columns. If omitted, inferred from
 #'   supplied knots, or defaults to 6 for `bs_spec()` and 4 for `rcs_spec()`.
+#'   This is the only way to set a matrix spline's maximum df; the `df`
+#'   argument of `mfp2()` applies to FP columns only.
 #' @param knots For `bs_spec()`, strictly increasing interior knots; for
 #'   `rcs_spec()`, the entire knot vector including its two boundary knots.
 #' @param boundary_knots Optional pair of B-spline boundary knots; defaults
 #'   to the range of the fitted predictor.
 #' @return A specification for one entry of `splines` in `mfp2.default()`.
+#' @seealso [bs()], [rcs()], [mfp2()]
+#' @examples
+#' x <- as.matrix(prostate[c("age", "cavol", "weight")])
+#' fit <- mfp2(x, prostate$lpsa,
+#'             splines = list(age = bs_spec(df = 5), weight = rcs_spec(df = 3)),
+#'             verbose = FALSE)
+#' fit$spline_selected_df
+#'
+#' # The short form uses automatic knots and the default maximum df.
+#' fit_short <- mfp2(x, prostate$lpsa, splines = c(age = "bspline"),
+#'                   verbose = FALSE)
+#' predict(fit_short, newdata = x[1:3, ])
 #' @export
 bs_spec <- function(df = NULL, knots = NULL, boundary_knots = NULL) {
   structure(list(type = "bspline", df = df, knots = knots,
@@ -103,10 +123,18 @@ prepare_matrix_splines <- function(x, splines, subset, df, df_missing,
     }
     inferred_df <- if (is.null(supplied)) NULL else if (type == "bspline")
       length(supplied) + 3L else length(supplied) - 1L
-    user_df <- if (!is.null(request$df)) request$df else if (!df_missing &&
-      (isTRUE(df_setting$global_scalar) || isTRUE(df_setting$supplied[[term]])))
-        df_setting$value[[term]] else if (!is.null(inferred_df)) inferred_df else
-          if (type == "bspline") 6L else 4L
+    # `df` in mfp2() sets FP degrees of freedom and never a spline's size: a
+    # single value applies to FP columns only, and a named entry for a
+    # spline column is rejected so the two meanings cannot be confused.
+    if (!df_missing && !isTRUE(df_setting$global_scalar) &&
+        isTRUE(df_setting$supplied[[term]])) {
+      stop("`df` cannot be set for spline column `", term, "`; use ",
+           if (type == "bspline") "bs_spec(df = ...)" else "rcs_spec(df = ...)",
+           " in `splines` instead.", call. = FALSE)
+    }
+    user_df <- if (!is.null(request$df)) request$df else
+      if (!is.null(inferred_df)) inferred_df else
+        if (type == "bspline") 6L else 4L
     min_df <- if (type == "bspline") 4L else 2L
     if (!is.numeric(user_df) || length(user_df) != 1L || is.na(user_df) ||
         !is.finite(user_df) || user_df < min_df || user_df != as.integer(user_df)) {
@@ -138,7 +166,10 @@ prepare_matrix_splines <- function(x, splines, subset, df, df_missing,
       boundaries <- request$boundary_knots
       if (is.null(boundaries)) boundaries <- range(fitted)
       bspline_validate_boundaries(boundaries)
-      knots <- if (is.null(supplied)) bspline_default_knots(knot_values, user_df, boundaries) else supplied
+      warn_bspline_outside_boundaries(fitted, boundaries, paste0("bs(", term, ")"))
+      knots <- if (is.null(supplied)) with_spline_label(
+        bspline_default_knots(knot_values, user_df, boundaries),
+        paste0("bs(", term, ")")) else supplied
       bspline_validate_knots(knots, length(knots) + 3L, boundaries)
       effective_df <- length(knots) + 3L
       terms <- bspline_basis_terms(knots, boundaries)
@@ -147,11 +178,12 @@ prepare_matrix_splines <- function(x, splines, subset, df, df_missing,
                    boundary_knots = boundaries, basis_terms = terms,
                    candidate_df = candidate_df)
     } else {
-      knots <- if (is.null(supplied)) rcs_default_knots(knot_values, user_df) else supplied
+      knots <- if (is.null(supplied)) with_spline_label(
+        rcs_default_knots(knot_values, user_df), paste0("rcs(", term, ")")) else supplied
       rcs_validate_knots(knots, length(knots) - 1L)
       effective_df <- length(knots) - 1L
       spec <- list(type = type, df = effective_df, knots = knots,
-                   boundary_knots = NULL, basis_terms = NULL,
+                   boundary_knots = NULL, basis_terms = rcs_basis_terms(knots),
                    candidate_df = seq.int(2L, effective_df))
     }
     if (effective_df < user_df) {
@@ -162,6 +194,7 @@ prepare_matrix_splines <- function(x, splines, subset, df, df_missing,
     spec$catzero <- requested_catzero && has_zero && !binary
     spec$spike <- eligible
     spec$indicator <- use_indicator
+    spec$prop_zero <- mean(fitted == 0)
     spec$label <- term
     specs[[term]] <- spec
     basis <- spline_basis_from_spec(x[, term], spec)
@@ -227,6 +260,13 @@ matrix_spline_settings <- function(prepared, df, alpha, select, center,
   select_out <- expand(normalize_named_override_setting(select, raw, 0.05, "select")$value)
   center_out <- expand(normalize_named_logical_setting(center, raw, TRUE, "center"))
   expand_numeric <- function(value, argument, spline_value) {
+    # Splines are evaluated on the raw predictor scale, so shift and scale
+    # cannot be applied to them; a single value applies to FP columns only.
+    if (!is.null(names(value)) && any(names(value) %in% spline)) {
+      stop("`", argument, "` cannot be set for spline column(s): ",
+           paste(intersect(names(value), spline), collapse = ", "), ".",
+           call. = FALSE)
+    }
     normalized <- normalize_named_numeric_setting(
       value, raw, argument, allow_partial_named = TRUE
     )

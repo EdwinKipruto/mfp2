@@ -48,7 +48,8 @@
 #'   \item \strong{Nonlinear Terms}: one row per variable modelled by an FP1,
 #'     FP2, RCS, B-spline, ACD, or spike/catzero compound form. Each row reports a joint
 #'     likelihood-ratio test (LRT) of all of that variable's terms, using the
-#'     package's selection-adjusted degrees of freedom. The LRT compares the
+#'     package's selection-adjusted degrees of freedom (for spline terms, the
+#'     number of retained spline and zero-indicator coefficients). The LRT compares the
 #'     final MFP model with an otherwise unchanged model that omits the variable.
 #'   \item \strong{Model Fit}: full-linear and final-MFP deviances for GLMs,
 #'     or minus twice the fitted likelihood for survival models (partial
@@ -148,6 +149,13 @@
 #'
 #' # The original model-specific coefficient table remains available.
 #' fit_summary$raw_summary$coefficients
+#'
+#' # Spline terms are summarised as one term; basis = TRUE also shows the
+#' # coefficients of the individual basis columns.
+#' fit_bs <- mfp2(lpsa ~ bs(cavol, df = 6) + svi, data = prostate,
+#'                verbose = FALSE)
+#' summary(fit_bs)
+#' summary(fit_bs, basis = TRUE)
 #'
 #' @seealso [mfp2()], [print.mfp2()], [stats::summary.glm()],
 #'   [survival::summary.coxph()], [survival::summary.survreg()]
@@ -1397,6 +1405,9 @@ mfp2_summary_classify_terms <- function(object) {
     variable_names, selected, df_final, powers_by_var,
     acd, zero, catzero, spike, spike_dec, searched_fp
   )
+  function_table$Function <- mark_fixed_power_labels(
+    function_table$Function, function_table$Variable, object
+  )
 
   if (length(spline_selected_df_from_fit(object)) > 0L) {
     for (term in intersect(names(spline_selected_df_from_fit(object)), variable_names)) {
@@ -2434,6 +2445,7 @@ mfp2_summary_nonlinear_table <- function(object, classified) {
       classified$catzero[idx], classified$spike[idx],
       classified$spike_dec[idx], TRUE, classified$searched_fp[idx]
     )
+    form <- mark_fixed_power_labels(form, v, object)
     if (!is.null(spline_specs_from_fit(object)[[v]])) {
       form <- spline_form_label(spline_selected_df_from_fit(object)[[v]],
                                 classified$catzero[[idx]],

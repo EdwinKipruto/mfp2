@@ -50,6 +50,12 @@ fit <- mfp2(
 confint(fit)
 confint(fit, parm = "svi.1", level = 0.9)
 
+# Intervals for spline coefficients refer to individual basis columns;
+# use predict(type = "contrasts", se.fit = TRUE) to describe the function.
+fit_rcs <- mfp2(lpsa ~ rcs(cavol, df = 4) + svi, data = prostate,
+                verbose = FALSE)
+confint(fit_rcs)
+
 }
 \seealso{
 [mfp2()], [summary.mfp2()], [vcov()]

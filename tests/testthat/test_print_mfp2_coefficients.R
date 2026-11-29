@@ -33,7 +33,7 @@ test_that("spline coefficients print in one compact table with full details in s
 
   x <- seq(0.1, 3, length.out = 120)
   dat <- data.frame(x = x, y = sin(4 * x) + x^2 + 0.01 * cos(13 * x))
-  formulas <- list(RCS = y ~ rcs(x, df = 4), BS = y ~ bspline(x, df = 6))
+  formulas <- list(RCS = y ~ rcs(x, df = 4), BS = y ~ bs(x, df = 6))
   for (kind in names(formulas)) {
     fit <- mfp2(formulas[[kind]], data = dat, select = 1, alpha = 1,
                 verbose = FALSE)

@@ -9,7 +9,7 @@ spline_basis_from_spec <- function(x, spec) {
     return(bspline_basis(x, spec$knots, spec$boundary_knots,
                          indicator = spec$indicator, terms = spec$basis_terms))
   }
-  rcs_basis(x, spec$knots, indicator = spec$indicator)
+  rcs_basis(x, spec$knots, indicator = spec$indicator, terms = spec$basis_terms)
 }
 
 #' Describe either selected spline form
@@ -38,7 +38,7 @@ spline_column_label <- function(term, position, spec) {
   if (identical(spec$type, "bspline")) {
     bspline_column_label(term, position, spec)
   } else {
-    rcs_column_label(term, position, spec$knots)
+    rcs_column_label(term, position, spec$knots, spec$basis_terms)
   }
 }
 
@@ -97,4 +97,45 @@ spline_plot_form <- function(spec, selected_df) {
   if (selected_df == 1L) return("linear")
   form <- if (identical(spec$type, "bspline")) "bs" else "rcs"
   sprintf("%s(df=%d)", form, selected_df)
+}
+
+#' Detect spline calls anywhere in formula term labels
+#' @param labels Formula term labels.
+#' @return Logical vector: whether each label contains `rcs()` or `bs()`,
+#'   with or without an `mfp2::` prefix.
+#' @keywords internal
+#' @noRd
+contains_spline_call <- function(labels) {
+  # The call must start the label or follow an operator, space, bracket, or a
+  # single `:` (interaction); `pkg::bs(` from another package is not ours.
+  grepl("(^|[^[:alnum:]._:]|[^:]:)(mfp2:::?)?(rcs|bs)\\(", labels)
+}
+
+#' Prefix spline knot-placement errors with the term they concern
+#' @param expr Expression that places knots.
+#' @param term_call Label such as `rcs(age)` used in the error message.
+#' @return The value of `expr`.
+#' @keywords internal
+#' @noRd
+with_spline_label <- function(expr, term_call) {
+  tryCatch(expr, error = function(e) {
+    stop(term_call, ": ", conditionMessage(e), call. = FALSE)
+  })
+}
+
+#' Warn when fitting values lie outside B-spline boundary knots
+#' @param values Fitting values of the predictor.
+#' @param boundaries Boundary knot pair.
+#' @param term_call Label used in the warning.
+#' @return `NULL`, invisibly.
+#' @keywords internal
+#' @noRd
+warn_bspline_outside_boundaries <- function(values, boundaries, term_call) {
+  outside <- sum(values < boundaries[[1L]] | values > boundaries[[2L]], na.rm = TRUE)
+  if (outside > 0L) {
+    warning(term_call, ": ", outside, " fitting value(s) lie outside the boundary ",
+            "knots; the spline is extrapolated as a cubic polynomial there.",
+            call. = FALSE)
+  }
+  invisible(NULL)
 }

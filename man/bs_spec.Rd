@@ -11,7 +11,9 @@ rcs_spec(df = NULL, knots = NULL)
 }
 \arguments{
 \item{df}{Maximum number of spline columns. If omitted, inferred from
-supplied knots, or defaults to 6 for `bs_spec()` and 4 for `rcs_spec()`.}
+supplied knots, or defaults to 6 for `bs_spec()` and 4 for `rcs_spec()`.
+This is the only way to set a matrix spline's maximum df; the `df`
+argument of `mfp2()` applies to FP columns only.}
 
 \item{knots}{For `bs_spec()`, strictly increasing interior knots; for
 `rcs_spec()`, the entire knot vector including its two boundary knots.}
@@ -25,5 +27,26 @@ A specification for one entry of `splines` in `mfp2.default()`.
 \description{
 These constructors describe a raw numeric column in `mfp2(x, y, splines = ...)`.
 They do not evaluate a basis. Knots omitted here are chosen from the rows
-used for fitting, then held fixed during selection and prediction.
+used for fitting, then held fixed during selection and prediction. The
+selected forms are the same as for [bs()] and [rcs()] in a formula; see
+[mfp2()] (section **Spline terms**). A spline column can also be named in
+`catzero_vars` or `spike_vars`, and in named `select`, `alpha`, `center`,
+and `keep` settings, but not in `df`, `shift`, `scale`, `powers`,
+`zero_vars`, `acd_vars`, `force_max_fp_vars`, `fixed_powers_vars`, or
+`term_groups`.
+}
+\examples{
+x <- as.matrix(prostate[c("age", "cavol", "weight")])
+fit <- mfp2(x, prostate$lpsa,
+            splines = list(age = bs_spec(df = 5), weight = rcs_spec(df = 3)),
+            verbose = FALSE)
+fit$spline_selected_df
+
+# The short form uses automatic knots and the default maximum df.
+fit_short <- mfp2(x, prostate$lpsa, splines = c(age = "bspline"),
+                  verbose = FALSE)
+predict(fit_short, newdata = x[1:3, ])
+}
+\seealso{
+[bs()], [rcs()], [mfp2()]
 }

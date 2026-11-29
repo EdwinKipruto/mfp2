@@ -103,6 +103,12 @@ mfp_pvalue_exceeds <- function(pvalue, threshold) {
 #' @param focal_basis_cache Previously prepared values for the term being
 #'   assessed, used by lower-level searches. They must correspond to the
 #'   current observations, zero handling, and permitted powers.
+#' @param step_memo Optional environment shared across cycles that caches
+#'   step results. Spline steps (flag `.spline_enabled`, option
+#'   `mfp2.spline_step_memo`) and non-SAZ GEE FP steps (flag `.fp_enabled`, option
+#'   `mfp2.gee_step_memo`) reuse a stored result when the forms and SAZ
+#'   decisions of all other terms are unchanged since the term's previous
+#'   visit. `NULL` disables caching.
 #' @param verbose Whether to print details of the selection step.
 #'
 #' @details
@@ -217,13 +223,89 @@ find_best_fp_step <- function(x,
   # from centered subsets of one fixed pool of interior knots.
   if (xi %in% names(attr(term_to_columns, "spline_specs", exact = TRUE))) {
     spec <- attr(term_to_columns, "spline_specs", exact = TRUE)[[xi]]
-    fit_spline <- if (identical(spec$type, "bspline")) {
-      select_bspline_step(selector_args, spec)
-    } else select_rcs_step(selector_args, spec$df)
+    # A spline step depends only on run-constant inputs plus the current forms
+    # and SAZ decisions of the other terms. When those are unchanged since
+    # xi's previous visit (typically in the cycle that confirms convergence),
+    # reuse that result instead of refitting every candidate.
+    fit_spline <- NULL
+    memo_key <- NULL
+    memo_name <- paste0("spline:", xi)
+    if (is.environment(step_memo) && isTRUE(step_memo$.spline_enabled)) {
+      other_powers <- powers_current
+      other_powers[[xi]] <- NULL
+      memo_key <- list(
+        powers = lapply(other_powers, function(p) as.numeric(unname(p))),
+        spike_decision = unname(spike_decision[setdiff(names(spike_decision), xi)])
+      )
+      cached <- step_memo[[memo_name]]
+      if (!is.null(cached) && identical(cached$key, memo_key)) {
+        fit_spline <- cached$fit
+        fit_spline$transform_cache <- transform_cache
+        updated_decision <- spike_decision
+        updated_decision[[xi]] <- cached$fit$spike_decision[[xi]]
+        fit_spline$spike_decision <- updated_decision
+      }
+    }
+    if (is.null(fit_spline)) {
+      fit_spline <- if (identical(spec$type, "bspline")) {
+        select_bspline_step(selector_args, spec)
+      } else select_rcs_step(selector_args, spec$df)
+      if (!is.null(memo_key)) {
+        stored <- fit_spline
+        stored$transform_cache <- NULL
+        if (!is.null(stored$current_adj_params[[xi]])) {
+          stored$current_adj_params[[xi]] <-
+            compact_prev_adj_cache_entry(stored$current_adj_params[[xi]])
+        }
+        assign(memo_name, list(key = memo_key, fit = stored), envir = step_memo)
+      }
+    }
     if (verbose) {
       print_spline_step(xi, criterion, fit_spline, spec, family_string)
     }
     return(fit_spline)
+  }
+
+  # Fixed-power terms (fp(x, fixed_powers = TRUE) or `fixed_powers_vars`): the
+  # functional form is given, so only inclusion (and, for SAZ terms, the
+  # zero-indicator components) is selected. force_max_fp keeps the term.
+  if (isTRUE(attr(powers[[xi]], "mfp2_fixed", exact = TRUE))) {
+    fixed_args <- selector_args
+    if (force_max_active) fixed_args$keep <- unique(c(keep, xi))
+    fit1 <- do.call(select_fixed_fp, fixed_args)
+    if (verbose) {
+      print_mfp_step(xi = xi, criterion = criterion, fit = fit1)
+    }
+    power_best <- normalize_selected_step_powers(fit1, xi, acdx)
+    if (!is.null(fit1$spike_decision)) {
+      # AIC/BIC SAZ: the joint comparison inside select_fixed_fp() decided.
+      spike_decision <- fit1$spike_decision
+    } else if (saz_active) {
+      if (all(is.na(power_best))) {
+        spike_decision[[xi]] <- saz_decision_codes[["continuous_only"]]
+      } else if (force_max_active) {
+        spike_decision[[xi]] <- saz_decision_codes[["cont_binary"]]
+      } else {
+        stage2 <- evaluate_saz_stage2(
+          fit1 = fit1, xi = xi, power_best = power_best, y = y,
+          weights = weights, offset = offset, family = family,
+          family_string = family_string, fitter = fitter, method = method,
+          strata = strata, nocenter = nocenter, control = control,
+          rownames = rownames, has_offset = has_offset, n_obs = n_obs,
+          criterion = criterion, alpha = alpha, ftest = ftest,
+          spike_decision = spike_decision, verbose = verbose,
+          fixed_powers = TRUE
+        )
+        spike_decision <- stage2$spike_decision
+      }
+    }
+    return(list(
+      power_best = power_best,
+      searched_fp = FALSE,
+      spike_decision = spike_decision,
+      current_adj_params = fit1$current_adj_params,
+      transform_cache = fit1$transform_cache
+    ))
   }
 
   # Path 1: force_max_fp fixes the final form before any selection criterion.
@@ -303,7 +385,8 @@ find_best_fp_step <- function(x,
   # because their stage 2 needs the uncompacted adjustment matrices.
   fit1 <- NULL
   memo_key <- NULL
-  if (is.environment(step_memo) && !isTRUE(spike[[xi]])) {
+  if (is.environment(step_memo) && isTRUE(step_memo$.fp_enabled) &&
+      !isTRUE(spike[[xi]])) {
     other_powers <- powers_current
     other_powers[[xi]] <- NULL
     memo_key <- list(
@@ -2322,6 +2405,189 @@ select_ra2_acd <- function(x,
   res$model_best = 6
   res$current_adj_params <- fit_lineara$current_adj_params
 
+  res
+}
+
+#' Select a fixed-power FP term: the given function or removal
+#'
+#' Used by \code{find_best_fp_step()} for terms whose exact FP powers were
+#' supplied (\code{fp(x, fixed_powers = TRUE)} or \code{fixed_powers_vars}).
+#' The function fits exactly that power tuple, including any zero indicator
+#' required by \code{catzero} or \code{spike}, and compares it with removal.
+#' Because no powers are estimated, its scores count one degree of freedom
+#' per coefficient: the FP power df added by \code{find_best_fpm_step()} is
+#' removed. Under p-value selection the inclusion test uses \code{select};
+#' under AIC or BIC the lower score wins. For an eligible SAZ term under AIC
+#' or BIC, the function with the indicator, the function alone, the
+#' indicator alone, and removal are compared jointly and the SAZ decision is
+#' returned; under p-value selection SAZ stage 2 runs afterwards.
+#'
+#' @inheritParams select_ra2
+#' @return A step-selection result in the format of \code{select_ra2()},
+#'   with \code{spike_decision} added for AIC/BIC SAZ terms.
+#' @keywords internal
+#' @noRd
+select_fixed_fp <- function(x,
+                            xi,
+                            keep,
+                            degree,
+                            acdx,
+                            y,
+                            powers_current,
+                            powers,
+                            criterion,
+                            ftest,
+                            select,
+                            alpha,
+                            family,
+                            family_string,
+                            zero,
+                            catzero,
+                            spike,
+                            spike_decision,
+                            acd_parameter,
+                            prev_adj_params,
+                            transform_cache = NULL,
+                            force_max_fp,
+                            has_offset,
+                            n_obs,
+                            term_to_columns,
+                            ...) {
+  is_gee <- mfp2_family_is_gee(family_string)
+  criterion <- tolower(criterion)
+  dots <- list(...)
+  fixed <- powers[[xi]]
+  degree <- length(fixed)
+  saz <- isTRUE(spike[[xi]])
+  has_binary_xi <- saz || isTRUE(catzero[[xi]])
+  label <- sprintf("FP%d(%s) fixed%s", degree, paste(sort(fixed), collapse = ", "),
+                   if (has_binary_xi) " + Binary" else "")
+
+  if (isTRUE(ftest)) {
+    calculate_test <- function(metrics) {
+      calculate_f_test(metrics[, "deviance_gaussian", drop = TRUE],
+                       metrics[, "df_resid", drop = TRUE], n_obs)
+    }
+  } else if (is_gee) {
+    calculate_test <- function(metrics) {
+      calculate_deviance_test(metrics[, "deviance_rs", drop = TRUE],
+                              metrics[, "df", drop = TRUE])
+    }
+  } else {
+    calculate_test <- function(metrics) {
+      calculate_lr_test(metrics[, "logl", drop = TRUE], metrics[, "df", drop = TRUE])
+    }
+  }
+
+  precomputed_adj <- build_adjustment_step(
+    x = x, xi = xi, powers_current = powers_current, powers = powers,
+    acdx = acdx, zero = zero, catzero = catzero, spike = spike,
+    spike_decision = spike_decision, acd_parameter = acd_parameter,
+    prev_adj_params = prev_adj_params, transform_cache = transform_cache,
+    term_to_columns = term_to_columns
+  )
+  fit_fixed <- find_best_fpm_step(
+    x = x, xi = xi, degree = degree, y = y,
+    powers_current = powers_current, powers = powers, acdx = acdx,
+    family = family, family_string = family_string, zero = zero, catzero = catzero,
+    spike_decision = spike_decision, acd_parameter = acd_parameter, spike = spike,
+    prev_adj_params = prev_adj_params, has_offset = has_offset, n_obs = n_obs,
+    precomputed_adj = precomputed_adj, term_to_columns = term_to_columns,
+    criterion = criterion, ...
+  )
+  fit_null <- fit_null_step(
+    x = x, xi = xi, y = y,
+    powers_current = powers_current, powers = powers, acdx = acdx,
+    family = family, family_string = family_string, zero = zero, catzero = catzero,
+    spike_decision = spike_decision, acd_parameter = acd_parameter, spike = spike,
+    prev_adj_params = prev_adj_params, has_offset = has_offset, n_obs = n_obs,
+    precomputed_adj = precomputed_adj, term_to_columns = term_to_columns, ...
+  )
+
+  # The given powers are not estimated: remove the FP power df that the
+  # power-search fit adds, so the term counts its coefficients only.
+  qbic_n <- if (is_gee) family$prepared$qbic_n else n_obs
+  fixed_metrics <- mfp2_shift_selection_df(
+    fit_fixed$metrics[fit_fixed$model_best, ], -degree, n_obs, qbic_n = qbic_n
+  )
+  metrics <- rbind(fixed_metrics, fit_null$metrics[1L, ])
+  rownames(metrics) <- c(label, "null")
+  power_rows <- rbind(fit_fixed$power_best, NA)
+  rownames(power_rows) <- c(label, "null")
+
+  res <- list(
+    keep = xi %in% keep, acd = FALSE, fixed_powers = TRUE,
+    powers = power_rows, power_best = fit_fixed$power_best,
+    metrics = metrics, model_best = 1L,
+    statistic = numeric(0), pvalue = numeric(0),
+    is_gee = is_gee, spike = spike[xi],
+    current_adj_params = fit_fixed$current_adj_params,
+    transform_cache = precomputed_adj$transform_cache
+  )
+  keep_xi <- xi %in% keep
+
+  if (criterion == "pvalue") {
+    stats <- calculate_test(metrics[c("null", label), , drop = FALSE])
+    res$statistic <- stats::setNames(stats$statistic, sprintf("%s vs null", label))
+    res$pvalue <- stats::setNames(stats$pvalue, names(res$statistic))
+    if (mfp_pvalue_exceeds(stats$pvalue, select) && !keep_xi) {
+      res$power_best <- NA
+      res$model_best <- 2L
+      res$current_adj_params <- fit_null$current_adj_params
+    }
+    return(res)
+  }
+
+  if (!saz) {
+    scores <- metrics[, criterion]
+    if (keep_xi) scores[["null"]] <- Inf
+    if (which.min(scores) == 2L) {
+      res$power_best <- NA
+      res$model_best <- 2L
+      res$current_adj_params <- fit_null$current_adj_params
+    }
+    res$statistic <- NA_real_
+    res$pvalue <- NA_real_
+    return(res)
+  }
+
+  # AIC/BIC SAZ: compare the function with and without the zero indicator,
+  # the indicator alone, and removal.
+  reduced <- fit_saz_reduced_models(
+    stage1_selection = res, xi = xi, y = y,
+    weights = dots$weights, offset = dots$offset, family = family,
+    family_string = family_string, method = dots$method, strata = dots$strata,
+    nocenter = dots$nocenter, control = dots$control, rownames = dots$rownames,
+    has_offset = has_offset,
+    calculate_gaussian_deviance = isTRUE(dots$calculate_gaussian_deviance),
+    fitter = if (is.null(dots$fitter)) "base" else dots$fitter
+  )
+  saz_metrics <- compute_saz_stage2_metrics(
+    fit1 = reduced$fit1, fit2 = reduced$fit2, fit3 = reduced$fit3,
+    n_obs = n_obs, power_best = fit_fixed$power_best, fixed_powers = TRUE
+  )
+  continuous_label <- sub(" \\+ Binary$", "", label)
+  all_metrics <- rbind(saz_metrics$metrics1, saz_metrics$metrics2,
+                       saz_metrics$metrics3, fit_null$metrics[1L, ])
+  rownames(all_metrics) <- c(label, continuous_label, "Binary", "null")
+  scores <- all_metrics[, criterion]
+  if (keep_xi) scores[["null"]] <- Inf
+  best <- which.min(scores)
+  res$metrics <- all_metrics
+  res$powers <- rbind(fit_fixed$power_best, fit_fixed$power_best, NA, NA)
+  rownames(res$powers) <- rownames(all_metrics)
+  res$model_best <- best
+  res$statistic <- NA_real_
+  res$pvalue <- NA_real_
+  decision <- spike_decision
+  decision[[xi]] <- switch(best,
+    saz_decision_codes[["cont_binary"]],
+    saz_decision_codes[["continuous_only"]],
+    saz_decision_codes[["binary_only"]],
+    saz_decision_codes[["continuous_only"]])
+  res$spike_decision <- decision
+  if (best %in% c(3L, 4L)) res$power_best <- NA
+  if (best == 4L) res$current_adj_params <- fit_null$current_adj_params
   res
 }
 

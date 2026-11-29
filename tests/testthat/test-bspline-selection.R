@@ -54,13 +54,13 @@ test_that("forced cubic B-spline agrees with splines::bs at identical knots", {
                tolerance = 1e-7)
 })
 
-test_that("bs selects the same nested models as bspline in mixed FP formulas", {
+test_that("bare and namespaced bs() select the same nested models in mixed FP formulas", {
   x <- seq(0, 1, length.out = 120)
   z <- 2 + cos(5 * x)
   dat <- data.frame(x = x, z = z, y = sin(8 * x) + 0.1 * z)
   fit <- mfp2(y ~ fp(z, df = 1) + bs(x), data = dat,
               select = 1, alpha = 1, verbose = FALSE)
-  legacy <- mfp2(y ~ fp(z, df = 1) + bspline(x), data = dat,
+  legacy <- mfp2(y ~ fp(z, df = 1) + mfp2::bs(x, df = 6), data = dat,
                  select = 1, alpha = 1, verbose = FALSE)
   expect_equal(fit$bspline_selected_df[["x"]], 6L)
   expect_equal(fit$bspline_specs$x$knots, legacy$bspline_specs$x$knots)
@@ -98,10 +98,10 @@ test_that("bs selects the same nested models as bspline in mixed FP formulas", {
   expect_length(predict(masked_fit, newdata = data.frame(x = 0.4)), 1L)
 })
 
-test_that("bspline selects the nested six-column form and reuses fitted knots", {
+test_that("bs selects the nested six-column form and reuses fitted knots", {
   x <- seq(0, 1, length.out = 120)
   dat <- data.frame(x = x, y = sin(8 * x) + 0.05 * cos(27 * x))
-  fit <- mfp2(y ~ bspline(x, df = 6), data = dat,
+  fit <- mfp2(y ~ bs(x, df = 6), data = dat,
               select = 1, alpha = 1, verbose = FALSE)
   spec <- fit$bspline_specs$x
 
@@ -109,7 +109,7 @@ test_that("bspline selects the nested six-column form and reuses fitted knots", 
   expect_equal(spec$knots,
                as.numeric(stats::quantile(x, c(0.25, 0.5, 0.75))))
   expect_equal(spec$boundary_knots, range(x))
-  expect_equal(spec$candidate_df, c(4L, 6L))
+  expect_equal(spec$candidate_df, c(4L, 5L, 6L))
   expect_length(fit$term_to_columns$x, 6L)
   expect_equal(length(predict(fit, newdata = data.frame(x = c(0.2, 0.8)))), 2L)
   expect_equal(as.numeric(predict(fit, newdata = data.frame(x = 0.2))),
@@ -131,10 +131,10 @@ test_that("bspline selects the nested six-column form and reuses fitted knots", 
   }
 })
 
-test_that("bspline compares exclusion and linearity without a knotless cubic", {
+test_that("bs compares exclusion and linearity without a knotless cubic", {
   x <- seq(0, 1, length.out = 120)
   dat <- data.frame(x = x, y = x + 0.1 * sin(5 * x))
-  linear <- mfp2(y ~ bspline(x, df = 6), data = dat,
+  linear <- mfp2(y ~ bs(x, df = 6), data = dat,
                  select = 1, alpha = 0, verbose = FALSE)
   expect_equal(linear$bspline_selected_df[["x"]], 1L)
   expect_length(linear$term_to_columns$x, 1L)
@@ -144,7 +144,7 @@ test_that("bspline compares exclusion and linearity without a knotless cubic", {
   }
 
   dat$y <- rep(c(-1, 1), 60)
-  removed <- mfp2(y ~ bspline(x, df = 6), data = dat,
+  removed <- mfp2(y ~ bs(x, df = 6), data = dat,
                   select = 0, verbose = FALSE)
   expect_true(is.na(removed$bspline_selected_df[["x"]]))
 })
@@ -152,7 +152,7 @@ test_that("bspline compares exclusion and linearity without a knotless cubic", {
 test_that("automatic B-spline knots come from the fitted subset", {
   x <- seq(-2, 2, length.out = 120)
   dat <- data.frame(x = x, y = sin(3 * x))
-  fit <- mfp2(y ~ bspline(x, df = 6), data = dat,
+  fit <- mfp2(y ~ bs(x, df = 6), data = dat,
               subset = x > 0, select = 1, alpha = 1, verbose = FALSE)
   fitted_x <- dat$x[dat$x > 0]
   expect_equal(fit$bspline_specs$x$knots,
@@ -160,24 +160,24 @@ test_that("automatic B-spline knots come from the fitted subset", {
   expect_equal(fit$bspline_specs$x$boundary_knots, range(fitted_x))
 })
 
-test_that("bspline retains a separate zero indicator and validates knots", {
+test_that("bs retains a separate zero indicator and validates knots", {
   x <- c(rep(0, 30), seq(0.1, 2, length.out = 90))
   dat <- data.frame(x = x, y = 2 * (x == 0) + sin(6 * x))
-  fit <- mfp2(y ~ bspline(x, df = 6, catzero = TRUE), data = dat,
+  fit <- mfp2(y ~ bs(x, df = 6, catzero = TRUE), data = dat,
               select = 1, alpha = 1, verbose = FALSE)
   expect_true(isTRUE(fit$bspline_specs$x$indicator))
   expect_true(all(fit$bspline_specs$x$knots > 0))
   expect_equal(fit$bspline_specs$x$boundary_knots[[1L]], 0)
   expect_length(predict(fit, newdata = data.frame(x = c(0, 0.5))), 2L)
 
-  expect_error(bspline(x, df = 6, knots = c(0.2, 0.2, 0.8)),
+  expect_error(bs(x, df = 6, knots = c(0.2, 0.2, 0.8)),
                "increasing interior knots")
-  expect_error(bspline(c(-1, x), spike = TRUE), "nonnegative")
+  expect_error(bs(c(-1, x), spike = TRUE), "nonnegative")
 })
 
 test_that("B-spline spike can retain only the zero indicator", {
   x <- c(rep(0, 30), seq(0.1, 2, length.out = 90))
-  fit <- mfp2(y ~ bspline(x, df = 6, spike = TRUE),
+  fit <- mfp2(y ~ bs(x, df = 6, spike = TRUE),
               data = data.frame(x = x, y = 5 * (x == 0) +
                                   0.1 * rep(c(-1, 1), length.out = length(x))),
               criterion = "aic", verbose = FALSE)
@@ -190,7 +190,7 @@ test_that("verbose B-spline AIC progress shows ordered candidates and total DF",
   x <- seq(0, 1, length.out = 120)
   dat <- data.frame(x = x, y = sin(8 * x))
   printed <- paste(capture.output(
-    fit <- suppressMessages(mfp2(y ~ bspline(x, df = 6), data = dat,
+    fit <- suppressMessages(mfp2(y ~ bs(x, df = 6), data = dat,
                                  criterion = "aic", verbose = TRUE))
   ), collapse = "\n")
   expect_match(printed, "Variable: x\n", fixed = TRUE)

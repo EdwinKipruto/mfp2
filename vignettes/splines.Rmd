@@ -114,8 +114,16 @@ recommended by Harrell (2015, Table 2.3), which are also used by
 | 7         | 6  | 0.025, 0.1833, 0.3417, 0.50, 0.6583, 0.8167, 0.975 |
 
 As in `rms`, when fewer than 100 observations are available, the outer
-knots are placed at the fifth smallest and fifth largest values. The
-knots depend only on $x$, not on the outcome.
+knots are placed at the fifth smallest and fifth largest values. Also as
+in `rms`, when the smallest or largest value is frequent (at least the
+proportion given by `options(fractied)`, default 0.05) but interior values
+are not, a knot is placed at the next distinct value and the remaining
+knots at quantiles of the values beyond it; when there are few distinct
+values, the interior distinct values are used as knots. One difference
+from `rms`: if heavily tied values force the alternative rule and it gives
+more knots than requested, `mfp2` keeps the two outer knots and the
+interior knots nearest the standard quantiles, so the requested df is
+never exceeded. The knots depend only on $x$, not on the outcome.
 
 ## Cubic B-splines
 
@@ -279,7 +287,9 @@ AIC selects BS(4), the B-spline with one interior knot at the median.
 
 Other options work as for FP terms. `keep` retains a spline term but
 still selects its df, and `select = 1` has the same effect under
-p-value selection. To retain a spline at its maximum df under p-value
+p-value selection. For a `spike` term, `keep` prevents removal, but the
+second stage of the spike procedure can still retain only the zero
+indicator. To retain a spline at its maximum df under p-value
 selection, use `keep` together with `alpha = 1`.
 
 # Combining spline and FP terms
@@ -357,7 +367,10 @@ has two stages, as for FP terms:
    significant, the component with the lower BIC is retained.
 
 With AIC or BIC, all combinations of the spline candidates, the
-indicator and the null model are compared in one step. A spike request
+indicator and the null model are compared in one step. As for FP terms,
+a spike term enters the backfitting cycles as a linear term plus the
+indicator, the form used to determine the order in which covariates are
+visited, until its first spike decision. A spike request
 is used only when the proportion of zeros is at least `min_saz_prop`
 (default 0.10) and there are enough positive values; see
 `vignette("spike-at-zero", package = "mfp2")`.
@@ -440,6 +453,10 @@ Here four knots give `df = 3`. Some practical limits apply:
 - With user-supplied B-spline boundary knots inside the data range,
   automatic interior knots are placed using the observations inside
   the boundaries.
+- Supplied knots are never changed. If they do not give an estimable
+  spline on the fitting rows, for example because no observations lie
+  between two knots, `mfp2()` stops with an error that names the
+  affected spline column.
 
 # Prediction and plotting
 
@@ -488,7 +505,9 @@ plot(fit_rcs, terms = "cavol")
 Spline terms must appear as standalone terms in the formula; they
 cannot be used inside interactions, and they are not supported by
 `mfpi()`. They cannot be combined with ACD transformations
-(`acd = TRUE`) or with fixed FP powers. Because spline terms need no
+(`acd = TRUE`) or with fixed FP powers. Bases built by other functions,
+such as `splines::bs()`, `splines::ns()` or `poly()`, cannot be used in
+an `mfp2()` formula and give an error. Because spline terms need no
 shifting or scaling, `shift` and `scale` do not apply to them.
 
 # References

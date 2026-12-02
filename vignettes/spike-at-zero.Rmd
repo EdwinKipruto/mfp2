@@ -184,7 +184,10 @@ print(fit_maxfp, detailed_settings = FALSE, notes = FALSE)
 SAZ covariates can be mixed with ordinary FP covariates and with binary
 covariates entered without `fp()` (here `svi`). The SAZ decision for
 `pgg45` is made in each backfitting cycle, given the current functions
-of the other covariates (paper, Section 2.4). Settings passed to
+of the other covariates (paper, Section 2.4). Before its first SAZ
+decision, a SAZ covariate enters the model as a linear term plus the
+binary indicator, the same form used to determine the order in which
+covariates are visited. Settings passed to
 `mfp2()` (`select`, `alpha`) apply to all covariates unless overridden
 inside `fp()`.
 

@@ -385,8 +385,10 @@ test_that("only mfp2 spline calls are detected in formula terms", {
   n <- 120
   dat <- data.frame(x = runif(n, 0, 4), z = rnorm(n))
   dat$y <- sin(dat$x) + dat$z + rnorm(n)
-  expect_s3_class(mfp2(y ~ splines::bs(x, df = 4) + z, data = dat,
-                       verbose = FALSE), "mfp2")
+  # Another package's spline is not an mfp2 spline term; as a multi-column
+  # term it is rejected rather than split into separate predictors.
+  expect_error(mfp2(y ~ splines::bs(x, df = 4) + z, data = dat,
+                    verbose = FALSE), "creates several columns")
 })
 
 

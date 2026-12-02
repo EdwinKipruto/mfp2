@@ -598,12 +598,18 @@ fit_mfp <- function(x,
     )
   }
 
-  # Spike decision initialisation. continuous_only means standard FP handling
-  # unless the SAZ procedure later retains a structural-zero component.
+  # Spike decision initialisation. A spike term starts in the form used by the
+  # full linear reference model that set the visiting order (Step 6) and by
+  # stage 1 of the spike procedure: its continuous part plus I(x == 0)
+  # (cont_binary). Until the term is first visited, the other terms are thus
+  # adjusted for the zero group. Other terms use continuous_only, which means
+  # standard handling without a spike decision.
   spike_decision <- stats::setNames(
     rep(saz_decision_codes[["continuous_only"]], length(variables_ordered)),
     variables_ordered
   )
+  spike_decision[vapply(spike, isTRUE, logical(1L))] <-
+    saz_decision_codes[["cont_binary"]]
   if (length(spline_specs) > 0L) {
     for (term in names(spline_specs)) {
       if (isTRUE(spline_specs[[term]]$spike)) {

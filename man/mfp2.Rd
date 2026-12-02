@@ -580,8 +580,9 @@ nested subsets of these knots, added from the middle outwards one at a
 time (RCS candidates always keep both boundary knots). For `rcs(x, df = 4)`
 the candidates are linear and RCS with `df = 2`, `3`, and `4`; for
 `bs(x, df = 6)` they are linear and B-splines with `df = 4`, `5`, and `6`.
-Because each candidate is nested in the next, the tests below are
-likelihood-ratio (or F) tests between nested models.
+Because each candidate is nested in the next, the tests below compare
+nested models: likelihood-ratio tests, F-tests with `ftest = TRUE`, or
+robust Wald tests for GEE models.
 
 With `criterion = "pvalue"`, the maximum spline is first tested against
 removal at level `select`; if it is not significant (and the predictor is
@@ -596,8 +597,23 @@ interface, named `select` and `alpha` values can target spline columns.
 
 The selected number of spline coefficients is stored in `fp_powers` and
 `spline_selected_df`; a value of `1` means a linear effect, and `0` means
-that only a zero indicator was retained (see below). Spline terms may use
-`catzero` or `spike` handling and are centered by default; set
+that only a zero indicator was retained.
+
+Spline terms may use `catzero` or `spike` handling for a nonnegative
+predictor with exact zeros; automatic knots are then placed using the
+positive values only. With `catzero`, the zero indicator is part of every
+retained form. With `spike`, p-value selection has two stages, as for FP
+terms: stage 1 selects the spline df as above with the indicator in every
+non-null model; stage 2 tests dropping the indicator (1 df) and dropping
+the spline (its selected df) at level `alpha`, keeps the component(s)
+whose removal is significant, and keeps the one with the lower BIC when
+neither is. With `"aic"` or `"bic"`, the spline-only,
+spline-plus-indicator and indicator-only forms all compete. As for FP
+spike terms, a spike spline enters the backfitting cycles as linear plus
+indicator. `keep` prevents removal, but stage 2 can still retain only the
+indicator.
+
+Spline terms are centered by default; set
 `center = FALSE` inside `rcs()` or `bs()` to leave a formula spline
 uncentered. They cannot use FP powers (including fixed powers), ACD,
 `zero` handling, shifting, scaling, `force_max_fp`, or `term_groups`. Spline calls must appear as
@@ -616,7 +632,11 @@ or [fp2()] to set options for individual continuous predictors; other
 predictors, including those added with `.`, use the applicable top-level
 settings. An `fp()` term has its own default `select = 0.05`, so set
 `select` inside the term if a different value is needed. Formulas may
-also include `offset()` and, for survival models, `strata()`.
+also include `offset()` and, for survival models, `strata()`. Terms that
+create several columns, other than factors, [rcs()] and [bs()] (for
+example `poly(x, 3)`, `splines::bs(x)` or `splines::ns(x)`), are not
+supported and give an error; use `term_groups` in the matrix interface
+for a fixed block of columns.
 
 The matrix interface, `mfp2(x, y, ...)`, takes a numeric predictor
 matrix. Categorical predictors must first be coded as numeric columns.

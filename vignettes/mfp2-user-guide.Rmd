@@ -625,7 +625,9 @@ Set `rcs(x, df = 4, center = FALSE)` or
 `bs(x, df = 6, center = FALSE)` to leave one spline uncentered.
 Centering changes the intercept but leaves fitted predictions unchanged.
 `mfp2::bs()` selects
-nested models; `splines::bs()` constructs a basis directly. When supplied,
+nested models; `splines::bs()` constructs a basis directly outside
+`mfp2()`, but inside an `mfp2()` formula it gives an error, as do other
+multi-column terms such as `poly()`. When supplied,
 `Boundary.knots` uses the familiar `splines::bs()` argument spelling.
 
 For a six-coefficient B-spline, the selection compares exclusion, a linear

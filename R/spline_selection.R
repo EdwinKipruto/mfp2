@@ -169,6 +169,9 @@ select_spline_step <- function(args, max_df, candidate_df = seq_len(max_df)) {
     if (mfp_pvalue_exceeds(p, args$select) && !xi %in% args$keep) {
       selected <- NA_integer_
       chosen_key <- "null"
+      # As for FP spike terms (find_best_fp_step()), continuous_only is the
+      # neutral decision for an eliminated term under every criterion.
+      if (spike) decision <- saz_decision_codes[["continuous_only"]]
     } else {
       label <- function(df) ensure_candidate(df, with_indicator)
       p <- test("maximum vs linear", metric(label(1L)), full)

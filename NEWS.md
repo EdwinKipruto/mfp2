@@ -9,6 +9,26 @@ that can use log terms without a retained zero indicator
 
 # mfp2 (development)
 
+* Spike-at-zero FP terms now enter the backfitting cycles as a linear term
+  plus the zero indicator, the form used to determine the visiting order,
+  until their first spike decision. Previously they started without the
+  indicator, unlike spike spline terms. This can change the results of
+  multivariable fits with `spike` terms that are not visited first.
+
+* A spike spline term eliminated under p-value selection now records the
+  spike decision "continuous only", as FP terms and AIC/BIC selection do.
+  Only the stored `spike_dec` metadata changes, not the fitted model.
+
+* Formula terms that create several columns, other than factors, `rcs()`
+  and `bs()` (for example `poly(x, 3)`, `splines::bs(x)` or
+  `splines::ns(x)`), now give an error. Previously each basis column was
+  silently treated as a separate predictor and FP-transformed and selected
+  on its own, which has no meaning as a function of `x`.
+
+* Automatic spline knots: a nested basis that cannot be constructed
+  numerically now leads to a retry with a lower maximum df instead of an
+  error.
+
 * New vignette `vignette("splines")` describing the spline methodology:
   spline types, nested candidate models, the function selection
   procedure, spike-at-zero handling, and user-supplied knots.

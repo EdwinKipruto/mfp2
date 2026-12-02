@@ -3248,11 +3248,9 @@ prediction_spline_term_block <- function(object, term, block, terms_seq, nseq) {
   spec <- prediction_spline_spec(object, term)
   selected_df <- prediction_spline_selected_df(object, term)
   binary_only <- !is.na(selected_df) && selected_df == 0L
-  values <- if (binary_only) {
-    as.numeric(block[, 1L])
-  } else {
-    as.numeric(block[, 1L]) # The linear spline column is the original x.
-  }
+  # The first selected column is the linear spline column, i.e. the original
+  # x, except for an indicator-only fit, where it is the zero indicator.
+  values <- as.numeric(block[, 1L])
   reference_values <- values
   if (terms_seq == "equidistant" && !binary_only) {
     positive <- values[is.finite(values) & values > 0]

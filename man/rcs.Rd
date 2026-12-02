@@ -33,7 +33,11 @@ A matrix with one row per observation, a linear column followed by
 `df` is the maximum number of coefficients, including the linear term.
 Knots include both boundary knots; hence `length(knots) == df + 1`.
 When knots are omitted, knots follow the placement rules used by
-`rms::rcs()`, without requiring rms or Hmisc. Knots are placed once for
+`rms::rcs()`, without requiring rms or Hmisc, including its handling of
+frequent extreme values (`options(fractied)`). One difference: if heavily
+tied values force the alternative rule and it gives more knots than
+requested, the two outer knots and the interior knots nearest the
+standard quantiles are kept, so `df` is never exceeded. Knots are placed once for
 the maximum `df` and held fixed. Simpler candidates use subsets of those
 knots: both boundary knots are always kept and interior knots are added
 from the middle outwards, one at a time, alternating sides (lower side
@@ -51,7 +55,9 @@ follows `min_saz_prop` in `mfp2()`; an ineligible spike request retains
 `catzero` only if it was explicitly set.
 If tied values yield fewer knots or the automatic basis is not estimable,
 the effective maximum `df` is reduced with a warning. Lower complexities
-are retried down to `df = 2`; supplied knots are never changed.
+are retried down to `df = 2`. Supplied knots are never changed; if they do
+not give an estimable spline on the fitting rows, `mfp2()` stops with an
+error.
 Automatic knots require at least five distinct values. Spline terms must
 appear as standalone formula terms (not in interactions) and are not
 supported by [mfpi()].

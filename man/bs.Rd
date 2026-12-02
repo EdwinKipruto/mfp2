@@ -58,8 +58,11 @@ basis is not estimable. At least five distinct values are required.
 \details{
 Unlike [splines::bs()], this function participates in `mfp2()` model
 selection. The spline degree is fixed at three and the model supplies its
-own intercept. If both packages are attached, use `mfp2::bs()` for
-selection and `splines::bs()` to construct a basis directly.
+own intercept. Inside an `mfp2()` formula, `bs()` always refers to
+`mfp2::bs()`, even when splines is attached; `splines::bs()` written
+explicitly in an `mfp2()` formula gives an error, as do other
+multi-column terms. Outside `mfp2()`, use `splines::bs()` to construct a
+basis directly.
 
 Outside the boundary knots the fitted function continues as the cubic
 polynomial of the outermost interval, as for [splines::bs()], so
@@ -69,13 +72,13 @@ knots and may be preferable when extrapolation is needed.
 }
 \examples{
 # Candidates: removal, linear, and B-splines with 4, 5, or 6 coefficients.
-fit <- mfp2(lpsa ~ mfp2::bs(age, df = 6) + fp(cavol), data = prostate,
+fit <- mfp2(lpsa ~ bs(age, df = 6) + fp(cavol), data = prostate,
             verbose = FALSE)
 fit$spline_selected_df
 fit$spline_specs$age[c("knots", "boundary_knots")]
 
 # Fixed interior knots; df is inferred as length(knots) + 3 = 5.
-fit_knots <- mfp2(lpsa ~ mfp2::bs(age, knots = c(60, 68)) + fp(cavol),
+fit_knots <- mfp2(lpsa ~ bs(age, knots = c(60, 68)) + fp(cavol),
                   data = prostate, verbose = FALSE)
 predict(fit_knots, newdata = prostate[1:3, ])
 }

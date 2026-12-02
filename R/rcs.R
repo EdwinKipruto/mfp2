@@ -4,7 +4,11 @@
 #' `df` is the maximum number of coefficients, including the linear term.
 #' Knots include both boundary knots; hence `length(knots) == df + 1`.
 #' When knots are omitted, knots follow the placement rules used by
-#' `rms::rcs()`, without requiring rms or Hmisc. Knots are placed once for
+#' `rms::rcs()`, without requiring rms or Hmisc, including its handling of
+#' frequent extreme values (`options(fractied)`). One difference: if heavily
+#' tied values force the alternative rule and it gives more knots than
+#' requested, the two outer knots and the interior knots nearest the
+#' standard quantiles are kept, so `df` is never exceeded. Knots are placed once for
 #' the maximum `df` and held fixed. Simpler candidates use subsets of those
 #' knots: both boundary knots are always kept and interior knots are added
 #' from the middle outwards, one at a time, alternating sides (lower side
@@ -22,7 +26,9 @@
 #' `catzero` only if it was explicitly set.
 #' If tied values yield fewer knots or the automatic basis is not estimable,
 #' the effective maximum `df` is reduced with a warning. Lower complexities
-#' are retried down to `df = 2`; supplied knots are never changed.
+#' are retried down to `df = 2`. Supplied knots are never changed; if they do
+#' not give an estimable spline on the fitting rows, `mfp2()` stops with an
+#' error.
 #' Automatic knots require at least five distinct values. Spline terms must
 #' appear as standalone formula terms (not in interactions) and are not
 #' supported by [mfpi()].
@@ -170,8 +176,13 @@ rcs_default_knots <- function(x, df, fitted_values = x, indicator = FALSE) {
     )
     if (is.null(knots)) next
     found_knots <- TRUE
+    # A nested basis that cannot be constructed (numerically, for nearly
+    # coincident knots) is treated like a rank-deficient design: retry with
+    # a lower maximum df.
+    terms <- tryCatch(rcs_basis_terms(knots), error = function(e) NULL)
+    if (is.null(terms)) next
     design <- cbind(1, rcs_basis(
-      fitted_values, knots, indicator = indicator, terms = rcs_basis_terms(knots)
+      fitted_values, knots, indicator = indicator, terms = terms
     ))
     if (qr(design)$rank == ncol(design)) {
       # Report placement warnings only for the knots that will actually be

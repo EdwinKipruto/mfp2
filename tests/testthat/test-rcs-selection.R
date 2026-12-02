@@ -112,7 +112,7 @@ test_that("rcs compares the maximum spline with linear and removal", {
   expect_equal(unname(linear$rcs_selected_df[["x"]]), 1L)
   expect_length(linear$term_to_columns$x, 1L)
   if (requireNamespace("ggplot2", quietly = TRUE)) {
-    expect_equal(plot(linear, terms = "x", partial_only = TRUE)$x$labels$title,
+    expect_equal(plot(linear, terms = "x", partial_only = TRUE)$labels$title,
                  "x: linear")
   }
 
@@ -225,7 +225,7 @@ test_that("RCS zero indicator remains separate in term prediction and plots", {
   expect_equal(nrow(values), 12L)
   expect_true(all(values$variable[-1L] > 0))
   if (requireNamespace("ggplot2", quietly = TRUE)) {
-    graph <- plot(fit, terms = "x", partial_only = TRUE)$x
+    graph <- plot(fit, terms = "x", partial_only = TRUE)
     expect_s3_class(graph, "ggplot")
     expect_equal(graph$labels$title, "x: rcs(df=3) + zero indicator")
   }
@@ -262,7 +262,7 @@ test_that("RCS spike indicator-only terms use the original zero scale", {
                       ref = list(x = 0))$x
   expect_equal(contrast$value[[1L]], 0, tolerance = 1e-7)
   if (requireNamespace("ggplot2", quietly = TRUE)) {
-    graph <- plot(fit, terms = "x", partial_only = TRUE)$x
+    graph <- plot(fit, terms = "x", partial_only = TRUE)
     expect_s3_class(graph, "ggplot")
     expect_true(any(vapply(graph$layers, function(layer) {
       inherits(layer$geom, "GeomErrorbar")

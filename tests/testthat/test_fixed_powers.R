@@ -142,7 +142,7 @@ test_that("print, summary, predict and plot handle fixed terms", {
   expect_equal(unname(predict(f, newdata = nd)),
                unname(predict(lm(y ~ log(x) + x + z, data = d), newdata = nd)),
                tolerance = 1e-8)
-  expect_s3_class(suppressWarnings(fracplot(f, terms = "x"))[[1]], "ggplot")
+  expect_s3_class(suppressWarnings(fracplot(f, terms = "x")), "ggplot")
 })
 
 test_that("verbose header shows the coefficient df of fixed terms", {

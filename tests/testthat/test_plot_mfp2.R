@@ -92,7 +92,7 @@ test_that("plot() displays numeric binary terms as two point estimates", {
     terms = "binary",
     partial_only = TRUE,
     terms_seq = "equidistant"
-  )[["binary"]]
+  )
 
   geom_classes <- vapply(
     p$layers,
@@ -143,7 +143,7 @@ test_that("plot() displays two-level factors as binary effects", {
     terms = "group",
     partial_only = TRUE,
     terms_seq = "equidistant"
-  )[["group"]]
+  )
 
   geom_classes <- vapply(
     p$layers,
@@ -199,7 +199,7 @@ test_that("plot() labels SAZ binary-only groups on the original scale", {
     fit,
     terms = "pgg45",
     partial_only = TRUE
-  )[["pgg45"]]
+  )
 
   expected_labels <- c("pgg45 = 0", "pgg45 > 0")
   x_scale <- p$scales$get_scales("x")
@@ -263,7 +263,7 @@ test_that("plot() separates the zero endpoint from a positive-part ACD curve", {
     terms_seq = "equidistant",
     color_line = "navy",
     color_line_spike = "orange"
-  )[["exposure"]]
+  )
 
   geom_classes <- vapply(
     p$layers,

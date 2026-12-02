@@ -99,9 +99,11 @@ to `1` (opaque).}
 an error; other arguments are ignored with a warning.}
 }
 \value{
-A named list of `ggplot2` objects, one per plotted variable.
-  Individual plots can be printed by name or position and modified using
-  `ggplot2`.
+A `ggplot2` object when one variable is plotted, or a named list
+  of `ggplot2` objects when two or more variables are plotted. If no
+  variables are plotted, an empty list is returned.
+  Plots in a list can be extracted by name or position. Every returned plot
+  can be modified using `ggplot2`.
 }
 \description{
 Shows how selected variables contribute to the fitted model, with confidence
@@ -152,7 +154,7 @@ For example, for a model containing age, cancer volume, and the factor race:
 ```r
 # Plot age only.
 age_plots <- plot(fit, terms = "age")
-age_plots[["age"]]
+age_plots
 
 # Create separate plots and combine them using patchwork, if installed.
 plots <- plot(fit, terms = c("age", "cavol"))
@@ -160,7 +162,7 @@ patchwork::wrap_plots(plots, ncol = 2)
 
 # Show all fitted race levels together.
 race_plots <- plot(fit, terms = "race")
-race_plots[["race"]]
+race_plots
 ```
 }
 
@@ -185,7 +187,7 @@ plots <- plot(fit, terms = "age", terms_seq = "data")
 curves <- plot(
   fit, terms = "age", terms_seq = "equidistant", partial_only = TRUE
 )
-curves[["age"]]
+curves
 ```
 
 See **Binary and categorical predictors** for discrete variables.
@@ -206,7 +208,7 @@ For example, compare each age with age 50:
 plots <- plot(
   fit, terms = "age", type = "contrasts", ref = list(age = 50)
 )
-plots[["age"]]
+plots
 ```
 
 The contrast is zero at age 50. Above zero, the fitted contribution is
@@ -233,7 +235,7 @@ For example, if race has categories A, B, and C, compare each with race A:
 plots <- plot(
   fit, terms = "race", type = "contrasts", ref = list(race = "A")
 )
-plots[["race"]]
+plots
 ```
 
 If a reference is omitted, the function uses:
@@ -282,7 +284,7 @@ Set `partial_only = TRUE` to hide the component-plus-residual points:
 
 ```r
 curves <- plot(fit, terms = "age", partial_only = TRUE)
-curves[["age"]]
+curves
 ```
 
 Contrast plots always omit component-plus-residual points.
@@ -376,7 +378,7 @@ if (requireNamespace("ggplot2", quietly = TRUE)) {
 
   # Show only the fitted contribution and its confidence band.
   curves <- plot(fit_gaussian, terms = "age", partial_only = TRUE)
-  print(curves[["age"]])
+  print(curves)
 
   # Compare each plotted age with age 50, on the original age scale.
   contrasts <- plot(
@@ -385,10 +387,10 @@ if (requireNamespace("ggplot2", quietly = TRUE)) {
     type = "contrasts",
     ref = list(age = 50)
   )
-  print(contrasts[["age"]])
+  print(contrasts)
 
-  # Each element is a ggplot2 object and can be modified.
-  print(curves[["age"]] + ggplot2::labs(x = "Age (years)"))
+  # A single plot can be modified directly.
+  print(curves + ggplot2::labs(x = "Age (years)"))
 }
 
 ## Categorical predictors: use the factor name
@@ -399,7 +401,7 @@ fit_factor <- mfp2(
   verbose = FALSE
 )
 if (requireNamespace("ggplot2", quietly = TRUE)) {
-  plot(fit_factor, terms = "Species", partial_only = TRUE)[["Species"]]
+  plot(fit_factor, terms = "Species", partial_only = TRUE)
 }
 
 ## A predictor with a spike at zero
@@ -415,7 +417,7 @@ fit_spike <- mfp2(
 )
 # Zero is shown separately from the curve for positive values.
 if (requireNamespace("ggplot2", quietly = TRUE)) {
-  plot(fit_spike, terms = "exposure", partial_only = TRUE)[["exposure"]]
+  plot(fit_spike, terms = "exposure", partial_only = TRUE)
 }
 
 ## Cox models: contributions to the log relative hazard
@@ -428,7 +430,7 @@ fit_cox <- mfp2(
 )
 # Points add martingale residuals to the fitted contribution.
 if (requireNamespace("ggplot2", quietly = TRUE)) {
-  plot(fit_cox, terms = "nodes")[["nodes"]]
+  plot(fit_cox, terms = "nodes")
 }
 
 

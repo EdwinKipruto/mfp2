@@ -114,14 +114,15 @@ predict(fit_pgg45, newdata = newdat, type = "link")
 The prediction is about 1.74 at zero and about 2.90 at every positive
 value.
 
-`plot()` returns a list of ggplot objects, one per covariate.
+`plot()` returns a ggplot object for one plotted covariate, or a named
+list of ggplot objects for two or more plotted covariates.
 `partial_only = TRUE` plots only the fitted effect, without
 partial residuals. A `binary only` effect shows as two points with
 confidence intervals. The intervals do not account for model selection.
 
 ```{r univariable-saz-plot, eval=has_ggplot2, fig.cap="Binary-only SAZ model for pgg45 (paper, Figure 1)."}
 p1 <- plot(fit_pgg45, terms = "pgg45", partial_only = TRUE)
-p1[["pgg45"]]
+p1
 ```
 
 ## Forcing inclusion or the full SAZ model
@@ -235,7 +236,7 @@ predict(fit_pgg45_aic, newdata = newdat, type = "link")
 ```{r aic-saz-plot, eval=has_ggplot2, fig.height=5, fig.cap="Continuous-only SAZ model for pgg45 selected by AIC (paper, Figure 2)."}
 p2 <- plot(fit_pgg45_aic, terms = "pgg45", partial_only = TRUE,
            show_grid = TRUE)
-p2[["pgg45"]]
+p2
 ```
 
 BIC penalises extra parameters more than AIC does, and selects
@@ -297,7 +298,7 @@ predict(fit_bincont, newdata = data.frame(x_saz = c(0, 1, 5, 7, 12)))
 
 p3 <- plot(fit_bincont, terms = "x_saz", partial_only = TRUE,
            show_grid = TRUE)
-p3[["x_saz"]]
+p3
 ```
 
 Results reported in the paper:

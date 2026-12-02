@@ -75,7 +75,7 @@ test_that("bare and namespaced bs() select the same nested models in mixed FP fo
   expect_equal(fit$fp_terms["z", "df_initial"],
                legacy$fp_terms["z", "df_initial"])
   if (requireNamespace("ggplot2", quietly = TRUE)) {
-    expect_equal(plot(fit, terms = "x", partial_only = TRUE)$x$labels$title,
+    expect_equal(plot(fit, terms = "x", partial_only = TRUE)$labels$title,
                  "x: bs(df=6)")
   }
 
@@ -125,7 +125,7 @@ test_that("bs selects the nested six-column form and reuses fitted knots", {
                       ref = list(x = 0.4))$x
   expect_equal(contrast$value, 0, tolerance = 1e-7)
   if (requireNamespace("ggplot2", quietly = TRUE)) {
-    graph <- plot(fit, terms = "x", partial_only = TRUE)$x
+    graph <- plot(fit, terms = "x", partial_only = TRUE)
     expect_s3_class(graph, "ggplot")
     expect_equal(graph$labels$title, "x: bs(df=6)")
   }
@@ -139,7 +139,7 @@ test_that("bs compares exclusion and linearity without a knotless cubic", {
   expect_equal(linear$bspline_selected_df[["x"]], 1L)
   expect_length(linear$term_to_columns$x, 1L)
   if (requireNamespace("ggplot2", quietly = TRUE)) {
-    expect_equal(plot(linear, terms = "x", partial_only = TRUE)$x$labels$title,
+    expect_equal(plot(linear, terms = "x", partial_only = TRUE)$labels$title,
                  "x: linear")
   }
 

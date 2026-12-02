@@ -226,7 +226,7 @@ test_that("multinomial spike plots keep zero components separate in every logit"
     .package = "mfp2"
   )
 
-  p <- plot(mock, terms = "x", partial_only = TRUE)$x
+  p <- plot(mock, terms = "x", partial_only = TRUE)
   geoms <- vapply(p$layers, function(layer) class(layer$geom)[1L], character(1L))
   expect_false("GeomLine" %in% geoms)
   expect_false("GeomRibbon" %in% geoms)
@@ -238,7 +238,7 @@ test_that("multinomial spike plots keep zero components separate in every logit"
   mock$fp_terms["x", "acd"] <- TRUE
   predicted <- make_predictions(c(0, 0.5, 1))
   p <- plot(mock, terms = "x", partial_only = TRUE,
-            color_line_spike = "orange")$x
+            color_line_spike = "orange")
   geoms <- vapply(p$layers, function(layer) class(layer$geom)[1L], character(1L))
   line <- p$layers[[which(geoms == "GeomLine")]]$data
   zero_layer <- p$layers[[which(geoms == "GeomPoint")]]
@@ -252,7 +252,7 @@ test_that("multinomial spike plots keep zero components separate in every logit"
   mock$spike <- c(x = FALSE)
   mock$zero <- c(x = TRUE)
   p <- plot(mock, terms = "x", partial_only = TRUE,
-            color_line = "navy", color_line_spike = "orange")$x
+            color_line = "navy", color_line_spike = "orange")
   zero_layer <- p$layers[[which(vapply(p$layers, function(layer) {
     identical(class(layer$geom)[1L], "GeomPoint")
   }, logical(1L)))]]

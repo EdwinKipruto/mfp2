@@ -8,7 +8,7 @@ test_that("plot.mfp2() hides grid lines by default and shows them with show_grid
   set.seed(11)
   d <- data.frame(x1 = runif(150, 1, 5), x2 = runif(150, 1, 5))
   d$y <- log(d$x1) + d$x2 + rnorm(150)
-  fit <- mfp2(y ~ fp(x1, df = 2) + fp(x2, df = 2, select = 1), data = d, verbose = FALSE)
+  fit <- mfp2(y ~ fp(x1, df = 2, select = 1) + fp(x2, df = 2, select = 1), data = d, verbose = FALSE)
 
   default_plots <- plot(fit)
   grid_plots <- plot(fit, show_grid = TRUE)
@@ -26,8 +26,8 @@ test_that("multinomial plots honour show_grid", {
   fit <- mfp2(y ~ fp(x1, df = 2, select = 1), data = d,
               family = multinomial_family(), verbose = FALSE)
 
-  expect_true(grid_is_blank(plot(fit)[[1]]))
-  expect_false(grid_is_blank(plot(fit, show_grid = TRUE)[[1]]))
+  expect_true(grid_is_blank(plot(fit)))
+  expect_false(grid_is_blank(plot(fit, show_grid = TRUE)))
 })
 
 test_that("show_grid must be a single non-missing logical value", {
@@ -46,5 +46,5 @@ test_that("deprecated fracplot() forwards show_grid", {
   d <- data.frame(x1 = runif(80, 1, 5)); d$y <- log(d$x1) + rnorm(80)
   fit <- mfp2(y ~ fp(x1, df = 2, select = 1), data = d, verbose = FALSE)
   p <- suppressWarnings(fracplot(fit, show_grid = TRUE))
-  expect_false(grid_is_blank(p[[1]]))
+  expect_false(grid_is_blank(p))
 })

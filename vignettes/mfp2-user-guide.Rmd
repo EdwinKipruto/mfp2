@@ -669,12 +669,12 @@ that the figures appear in the rendered vignette.
 
 ```{r spline-rcs-plot, fig.cap="Restricted cubic spline: selected age effect adjusted for size."}
 rcs_plots <- plot(fit_rcs, terms = "age", partial_only = TRUE)
-print(rcs_plots[["age"]])
+print(rcs_plots)
 ```
 
 ```{r spline-bs-plot, fig.cap="Cubic B-spline: selected age effect adjusted for size."}
 bs_plots <- plot(fit_bs, terms = "age", partial_only = TRUE)
-print(bs_plots[["age"]])
+print(bs_plots)
 ```
 
 Supply raw predictors for prediction. The knots and basis representation
@@ -721,7 +721,7 @@ predict(fit_matrix_spline, newdata = as.matrix(new_patients))
 
 ```{r matrix-spline-plot, fig.cap="Matrix interface: B-spline age effect with uncentered basis columns."}
 matrix_spline_plots <- plot(fit_matrix_spline, terms = "age", partial_only = TRUE)
-print(matrix_spline_plots[["age"]])
+print(matrix_spline_plots)
 ```
 
 For specified knots, use `splines = list(age = bs_spec(knots = c(45, 55, 65),
@@ -1375,7 +1375,8 @@ understanding a fitted FP function, particularly when the relationship
 is nonlinear (Royston and Sauerbrei, 2008).
 
 Use `plot()` to display fitted functions from an `mfp2` model. It returns
-a named list of `ggplot2` objects, one for each requested predictor.
+a `ggplot2` object for one plotted predictor, or a named list of `ggplot2`
+objects for two or more plotted predictors.
 The `terms` argument selects predictors by their original names;
 the default, `terms = NULL`, includes all retained predictors.
 
@@ -1393,7 +1394,7 @@ For example, plot the selected function for `cavol`:
 
 ```{r plot-cavol, eval=TRUE, fig.cap="Prostate data. Fitted function for cavol with pointwise 95% confidence intervals and component-plus-residual points.", fig.width=7, fig.height=5, out.width="100%", fig.align="center"}
 plots <- plot(fit, terms = "cavol")
-plots[["cavol"]]
+plots
 ```
 
 The vertical scale depends on the model. For Gaussian identity-link
@@ -1414,7 +1415,7 @@ confidence interval, set `partial_only = TRUE`:
 
 ```{r plot-cavol-function-only, eval=TRUE}
 curves <- plot(fit, terms = "cavol", partial_only = TRUE)
-curves[["cavol"]]
+curves
 ```
 
 The confidence intervals describe uncertainty in the fitted function,
@@ -1439,7 +1440,7 @@ contrasts <- plot(
   ref = list(cavol = 30)
 )
 
-contrasts[["cavol"]]
+contrasts
 ```
 
 The contrast is zero at the reference value. A positive value indicates
@@ -1486,8 +1487,8 @@ observed <- plot(fit2, terms = "x5", terms_seq = "data")
 equidistant <- plot(fit2, terms = "x5", terms_seq = "equidistant")
 
 patchwork::wrap_plots(
-  equidistant[["x5"]] + ggplot2::ggtitle("Equally spaced values"),
-  observed[["x5"]] + ggplot2::ggtitle("Observed values"),
+  equidistant + ggplot2::ggtitle("Equally spaced values"),
+  observed + ggplot2::ggtitle("Observed values"),
   ncol = 2
 )
 ```
@@ -1881,7 +1882,7 @@ points.
 
 ```{r multinomial-plot}
 multinom_plots <- plot(fit_multinom, terms = "x", partial_only = TRUE)
-print(multinom_plots[[1]])
+print(multinom_plots)
 ```
 
 ## Ordinal regression
@@ -1953,7 +1954,7 @@ the cumulative log-odds scale. Residual points are hidden by
 
 ```{r ordinal-plot, eval=has_rms}
 ordinal_plots <- plot(fit_ordinal, terms = "x", partial_only = TRUE)
-print(ordinal_plots[[1]])
+print(ordinal_plots)
 ```
 
 ## Generalized estimating equations
@@ -2033,7 +2034,7 @@ hides the residual points.
 
 ```{r gee-plot}
 gee_plots <- plot(fit_gee, terms = "x", partial_only = TRUE)
-print(gee_plots[[1]])
+print(gee_plots)
 ```
 
 # References

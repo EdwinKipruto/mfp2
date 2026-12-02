@@ -422,11 +422,11 @@ one predictor and an identity link, the fitted curve includes the
 intercept and the points correspond to the observed outcomes.
 
 ```{r plot-acd, eval=has_patchwork && has_ggplot2, fig.cap="ACD model compared with a standard MFP model.", fig.width=8, fig.height=4}
-p1 <- plot(fit_acd_matrix, terms = "x")[[1]] +
+p1 <- plot(fit_acd_matrix, terms = "x") +
   ggplot2::ylab("Partial predictor + residuals") +
   ggplot2::ggtitle("ACD model")
 
-p2 <- plot(fit_standard, terms = "x")[[1]] +
+p2 <- plot(fit_standard, terms = "x") +
   ggplot2::ylab("Partial predictor + residuals") +
   ggplot2::ggtitle("Standard MFP model")
 

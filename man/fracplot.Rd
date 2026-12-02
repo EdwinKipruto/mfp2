@@ -95,9 +95,9 @@ See [ggplot2::geom_line()].}
 to `1` (opaque).}
 }
 \value{
-A named list of `ggplot2` objects, one for each plotted term, identical to
-the result returned by [plot.mfp2()] called with the same arguments
-(including the colours).
+A `ggplot2` object for one plotted term, or a named list for two or more
+plotted terms. An empty list is returned when there are no plots. This is
+identical to [plot.mfp2()] called with the same arguments (including colours).
 }
 \description{
 `fracplot()` is retained temporarily for compatibility with code written

@@ -96,7 +96,7 @@
 #' ```r
 #' # Plot age only.
 #' age_plots <- plot(fit, terms = "age")
-#' age_plots[["age"]]
+#' age_plots
 #'
 #' # Create separate plots and combine them using patchwork, if installed.
 #' plots <- plot(fit, terms = c("age", "cavol"))
@@ -104,7 +104,7 @@
 #'
 #' # Show all fitted race levels together.
 #' race_plots <- plot(fit, terms = "race")
-#' race_plots[["race"]]
+#' race_plots
 #' ```
 #'
 #' @section Evaluation values:
@@ -127,7 +127,7 @@
 #' curves <- plot(
 #'   fit, terms = "age", terms_seq = "equidistant", partial_only = TRUE
 #' )
-#' curves[["age"]]
+#' curves
 #' ```
 #'
 #' See **Binary and categorical predictors** for discrete variables.
@@ -146,7 +146,7 @@
 #' plots <- plot(
 #'   fit, terms = "age", type = "contrasts", ref = list(age = 50)
 #' )
-#' plots[["age"]]
+#' plots
 #' ```
 #'
 #' The contrast is zero at age 50. Above zero, the fitted contribution is
@@ -173,7 +173,7 @@
 #' plots <- plot(
 #'   fit, terms = "race", type = "contrasts", ref = list(race = "A")
 #' )
-#' plots[["race"]]
+#' plots
 #' ```
 #'
 #' If a reference is omitted, the function uses:
@@ -220,7 +220,7 @@
 #'
 #' ```r
 #' curves <- plot(fit, terms = "age", partial_only = TRUE)
-#' curves[["age"]]
+#' curves
 #' ```
 #'
 #' Contrast plots always omit component-plus-residual points.
@@ -287,9 +287,11 @@
 #' A binary-only spike term uses labels such as `"exposure = 0"` and
 #' `"exposure > 0"`, with fitted points in `color_line`.
 #'
-#' @return A named list of `ggplot2` objects, one per plotted variable.
-#'   Individual plots can be printed by name or position and modified using
-#'   `ggplot2`.
+#' @return A `ggplot2` object when one variable is plotted, or a named list
+#'   of `ggplot2` objects when two or more variables are plotted. If no
+#'   variables are plotted, an empty list is returned.
+#'   Plots in a list can be extracted by name or position. Every returned plot
+#'   can be modified using `ggplot2`.
 #'
 #' @examples
 #' ## Gaussian models: terms and contrasts
@@ -309,7 +311,7 @@
 #'
 #'   # Show only the fitted contribution and its confidence band.
 #'   curves <- plot(fit_gaussian, terms = "age", partial_only = TRUE)
-#'   print(curves[["age"]])
+#'   print(curves)
 #'
 #'   # Compare each plotted age with age 50, on the original age scale.
 #'   contrasts <- plot(
@@ -318,10 +320,10 @@
 #'     type = "contrasts",
 #'     ref = list(age = 50)
 #'   )
-#'   print(contrasts[["age"]])
+#'   print(contrasts)
 #'
-#'   # Each element is a ggplot2 object and can be modified.
-#'   print(curves[["age"]] + ggplot2::labs(x = "Age (years)"))
+#'   # A single plot can be modified directly.
+#'   print(curves + ggplot2::labs(x = "Age (years)"))
 #' }
 #'
 #' ## Categorical predictors: use the factor name
@@ -332,7 +334,7 @@
 #'   verbose = FALSE
 #' )
 #' if (requireNamespace("ggplot2", quietly = TRUE)) {
-#'   plot(fit_factor, terms = "Species", partial_only = TRUE)[["Species"]]
+#'   plot(fit_factor, terms = "Species", partial_only = TRUE)
 #' }
 #'
 #' ## A predictor with a spike at zero
@@ -348,7 +350,7 @@
 #' )
 #' # Zero is shown separately from the curve for positive values.
 #' if (requireNamespace("ggplot2", quietly = TRUE)) {
-#'   plot(fit_spike, terms = "exposure", partial_only = TRUE)[["exposure"]]
+#'   plot(fit_spike, terms = "exposure", partial_only = TRUE)
 #' }
 #'
 #' ## Cox models: contributions to the log relative hazard
@@ -361,7 +363,7 @@
 #' )
 #' # Points add martingale residuals to the fitted contribution.
 #' if (requireNamespace("ggplot2", quietly = TRUE)) {
-#'   plot(fit_cox, terms = "nodes")[["nodes"]]
+#'   plot(fit_cox, terms = "nodes")
 #' }
 #'
 #'
@@ -414,7 +416,7 @@ plot.mfp2 <- function(x,
     )
   }
 
-  plot_mfp2_impl(
+  plots <- plot_mfp2_impl(
     model = x,
     terms = terms,
     partial_only = partial_only,
@@ -436,6 +438,7 @@ plot.mfp2 <- function(x,
     alpha_fill = alpha_fill,
     terms_seq_missing = terms_seq_missing
   )
+  if (length(plots) == 1L) plots[[1L]] else plots
 }
 
 #' Choose a Scale Label for a Fitted-Only Term Plot
@@ -1585,9 +1588,9 @@ mfp2_plot_multinomial_impl <- function(model,
 #' @param model A fitted object of class `"mfp2"`.
 #'
 #' @return
-#' A named list of `ggplot2` objects, one for each plotted term, identical to
-#' the result returned by [plot.mfp2()] called with the same arguments
-#' (including the colours).
+#' A `ggplot2` object for one plotted term, or a named list for two or more
+#' plotted terms. An empty list is returned when there are no plots. This is
+#' identical to [plot.mfp2()] called with the same arguments (including colours).
 #'
 #' @seealso [plot.mfp2()]
 #'

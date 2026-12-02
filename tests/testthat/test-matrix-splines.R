@@ -33,7 +33,7 @@ test_that("matrix spline specifications retain fitted knots and reuse them for p
   expect_match(summary(fit)$function_table$Function[
     summary(fit)$function_table$Variable == "age"], "B-spline")
   if (requireNamespace("ggplot2", quietly = TRUE)) {
-    expect_equal(plot(fit, terms = "age", partial_only = TRUE)$age$labels$title,
+    expect_equal(plot(fit, terms = "age", partial_only = TRUE)$labels$title,
                  "age: bs(df=6)")
   }
 })
@@ -64,7 +64,7 @@ test_that("matrix spline constructors accept fixed knots and coexist with FP", {
                       ref = list(age = 0.5))$age
   expect_equal(nrow(contrast), 2L)
   if (requireNamespace("ggplot2", quietly = TRUE)) {
-    expect_equal(plot(fit, terms = "bmi", partial_only = TRUE)$bmi$labels$title,
+    expect_equal(plot(fit, terms = "bmi", partial_only = TRUE)$labels$title,
                  "bmi: rcs(df=3)")
   }
   expect_error(mfp2(x, y, splines = list(age = bs_spec(df = 5,

@@ -86,7 +86,7 @@ test_that("ordinal term uncertainty and residual plots use every cutoff", {
   expect_error(predict(fit, type = "terms", ordinal_cutoff = 3L),
                "ordinal_cutoff")
 
-  p <- plot(fit, terms = "age")$age
+  p <- plot(fit, terms = "age")
   expect_s3_class(p, "ggplot")
   expect_equal(levels(p$data$logit), c("1", "2"))
   for (j in seq_len(2L)) {

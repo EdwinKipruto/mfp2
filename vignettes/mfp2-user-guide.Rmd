@@ -629,9 +629,11 @@ nested models; `splines::bs()` constructs a basis directly. When supplied,
 `Boundary.knots` uses the familiar `splines::bs()` argument spelling.
 
 For a six-coefficient B-spline, the selection compares exclusion, a linear
-effect, a four-coefficient spline with one interior knot, and a
-six-coefficient spline with three interior knots. The one-knot model uses
-the middle knot of the full model. Both models use the same boundaries;
+effect, a four-coefficient spline with one interior knot, a
+five-coefficient spline with two interior knots, and a six-coefficient
+spline with three interior knots. The one-knot model uses the middle
+knot of the full model; the two-knot model adds its lower neighbour.
+All spline candidates use the same boundaries;
 knots are chosen from the fitting rows and saved for prediction. There is
 no candidate that is a single cubic polynomial without an interior knot.
 

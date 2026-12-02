@@ -376,7 +376,10 @@ fits, `waves` is looked up first in `data`, then in the formula environment.}
 
 \item{formula}{For `mfp2.formula()`, a model formula. Use [fp()] or [fp2()]
 to set variable-specific FP, ACD, zero, catzero, or SAZ options, and
-[rcs()] or [bs()] for spline terms. See **Spline terms**.}
+[rcs()] or [bs()] for spline terms. See **Spline terms**.
+Families that estimate an intercept do not support formulas containing
+`0` or `-1` to omit it; these formulas are rejected. Cox and Fine--Gray
+formulas are exempt because those models have no ordinary intercept.}
 
 \item{data}{For `mfp2.formula()`, a data frame containing the variables in
 `formula`.}

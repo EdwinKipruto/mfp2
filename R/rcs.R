@@ -20,7 +20,9 @@
 #' knots are calculated from positive fitting observations. Spike eligibility
 #' follows `min_saz_prop` in `mfp2()`; an ineligible spike request retains
 #' `catzero` only if it was explicitly set.
-#' If tied values yield fewer knots, the effective maximum `df` is reduced.
+#' If tied values yield fewer knots or the automatic basis is not estimable,
+#' the effective maximum `df` is reduced with a warning. Lower complexities
+#' are retried down to `df = 2`; supplied knots are never changed.
 #' Automatic knots require at least five distinct values. Spline terms must
 #' appear as standalone formula terms (not in interactions) and are not
 #' supported by [mfpi()].
@@ -139,13 +141,61 @@ rcs_validate_knots <- function(knots, df) {
   invisible(knots)
 }
 
-#' Choose automatic restricted cubic spline knots
+#' Resolve estimable automatic restricted cubic spline knots
+#'
+#' Retains the usual knot-placement rules when the resulting fitted design is
+#' estimable. Otherwise, retries lower maximum degrees of freedom down to two.
+#' The rank check uses the same nested basis as fitting, together with the
+#' intercept and any zero indicator, and depends only on predictor values.
+#' @param x Observations eligible to place knots.
+#' @param df Requested maximum number of spline basis columns.
+#' @param fitted_values All fitting values, including zeros when an indicator
+#'   is used. Defaults to the knot-placement observations.
+#' @param indicator Whether to include an exact-zero indicator in the check.
+#' @return A strictly increasing numeric knot vector, including boundaries.
+#' @keywords internal
+#' @noRd
+rcs_default_knots <- function(x, df, fitted_values = x, indicator = FALSE) {
+  fitted_values <- as.numeric(fitted_values)
+  fitted_values <- fitted_values[is.finite(fitted_values)]
+  found_knots <- FALSE
+  for (candidate_df in seq.int(df, 2L)) {
+    placement_warnings <- character(0L)
+    knots <- withCallingHandlers(
+      rcs_knot_locations(x, candidate_df),
+      warning = function(w) {
+        placement_warnings <<- c(placement_warnings, conditionMessage(w))
+        invokeRestart("muffleWarning")
+      }
+    )
+    if (is.null(knots)) next
+    found_knots <- TRUE
+    design <- cbind(1, rcs_basis(
+      fitted_values, knots, indicator = indicator, terms = rcs_basis_terms(knots)
+    ))
+    if (qr(design)$rank == ncol(design)) {
+      # Report placement warnings only for the knots that will actually be
+      # fitted. Callers report any reduction in the effective maximum df.
+      for (text in placement_warnings) warning(text, call. = FALSE)
+      return(knots)
+    }
+  }
+  if (!found_knots) {
+    stop("Automatic knots yielded fewer than three distinct locations.",
+         call. = FALSE)
+  }
+  stop("Automatic RCS knots do not yield an estimable spline on the fitting rows. ",
+       "Use a linear or categorical term, or supply different knots.", call. = FALSE)
+}
+
+#' Choose restricted cubic spline knot locations
 #'
 #' Uses finite observations and follows the knot-placement rules used by
 #' `rms::rcs()`: choose inner distinct values when there are few, otherwise
 #' use quantiles. The `fractied` option controls special handling of frequent
 #' extreme values. After duplicate knots are removed, there may be fewer than
-#' the requested `df + 1` knots; fewer than three is an error. If heavy ties
+#' the requested `df + 1` knots; fewer than three returns `NULL` for retry.
+#' If heavy ties
 #' force Hmisc's alternative rule, a warning is issued; when that rule yields
 #' more than `df + 1` knots, the outer knots and the interior knots nearest
 #' the standard quantile positions are kept, so `df` is never exceeded.
@@ -153,10 +203,11 @@ rcs_validate_knots <- function(knots, df) {
 #' @param x Observations used to place knots; callers exclude zero when a
 #'   separate zero indicator is requested.
 #' @param df Requested maximum number of spline basis columns.
-#' @return A strictly increasing numeric knot vector, including boundaries.
+#' @return A strictly increasing numeric knot vector, including boundaries,
+#'   or `NULL` when fewer than three distinct locations can be placed.
 #' @keywords internal
 #' @noRd
-rcs_default_knots <- function(x, df) {
+rcs_knot_locations <- function(x, df) {
   placement_observations <- x[is.finite(x)]
   observation_count <- length(placement_observations)
   requested_knot_count <- df + 1L
@@ -267,8 +318,7 @@ rcs_default_knots <- function(x, df) {
   # Ties can lower the effective df; validation uses the number that remains.
   knots <- sort(unique(as.numeric(knots)))
   if (length(knots) < 3L) {
-    stop("Automatic knots yielded fewer than three distinct locations.",
-         call. = FALSE)
+    return(NULL)
   }
   if (length(knots) > df + 1L) {
     # Hmisc's tie fallback can return more knots than requested; Hmisc then

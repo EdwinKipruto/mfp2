@@ -1522,7 +1522,7 @@ predict.mfp2 <- function(object,
           reference_block <- if (is.null(spline_spec)) {
             resolve_grouped_reference(object, term = t,
                                       reference = reference_value, block = source_block)
-          } else prediction_spline_reference(object, t, reference_value, spline_data$variable)
+          } else prediction_spline_reference(object, t, reference_value, spline_data$reference_values)
           x_ref_trafo <- as.matrix(prepare_newdata_for_predict(
             object,
             reference_block,
@@ -2427,7 +2427,7 @@ mfp2_predict_multinomial_terms <- function(object,
         reference_block <- if (is.null(spline_spec)) {
           resolve_grouped_reference(object, term = t,
                                     reference = reference_value, block = source_block)
-        } else prediction_spline_reference(object, t, reference_value, spline_data$variable)
+        } else prediction_spline_reference(object, t, reference_value, spline_data$reference_values)
         x_ref_trafo <- as.matrix(prepare_newdata_for_predict(
           object, reference_block, terms = t, apply_pre = TRUE,
           allow_missing_predictors = TRUE, check_binary = FALSE
@@ -3240,7 +3240,8 @@ prediction_term_to_columns <- function(object, terms = NULL) {
 #' @param block Selected raw design columns for the evaluation rows.
 #' @param terms_seq Either `"data"` or `"equidistant"`.
 #' @param nseq Number of grid values.
-#' @return A list with the evaluation block and its original-scale values.
+#' @return A list with the evaluation block, its original-scale values, and
+#'   the original observations used to choose a default contrast reference.
 #' @keywords internal
 #' @noRd
 prediction_spline_term_block <- function(object, term, block, terms_seq, nseq) {
@@ -3252,6 +3253,7 @@ prediction_spline_term_block <- function(object, term, block, terms_seq, nseq) {
   } else {
     as.numeric(block[, 1L]) # The linear spline column is the original x.
   }
+  reference_values <- values
   if (terms_seq == "equidistant" && !binary_only) {
     positive <- values[is.finite(values) & values > 0]
     grid <- if (isTRUE(spec$indicator) && length(positive)) {
@@ -3266,7 +3268,7 @@ prediction_spline_term_block <- function(object, term, block, terms_seq, nseq) {
     colnames(basis) <- full_columns
     block <- basis[, colnames(block), drop = FALSE]
   }
-  list(block = block, variable = values)
+  list(block = block, variable = values, reference_values = reference_values)
 }
 
 #' Build a spline reference row from a raw x value
@@ -3274,7 +3276,7 @@ prediction_spline_term_block <- function(object, term, block, terms_seq, nseq) {
 #' @param object A fitted `mfp2` model.
 #' @param term The conceptual spline term name.
 #' @param reference Optional original-scale numeric reference.
-#' @param values Evaluation values in the plotted scale.
+#' @param values Original observations, before constructing an evaluation grid.
 #' @return A one-row matrix of the selected spline columns.
 #' @keywords internal
 #' @noRd
@@ -3416,6 +3418,15 @@ expand_prediction_metadata <- function(object, raw_columns) {
   } else {
     object$fp_terms[, "spike"]
   }
+  catzero_source <- object$catzero
+  # Spline blocks already contain the selected zero indicator. Public flags
+  # describe that fitted representation; do not generate another FP indicator,
+  # including when a matrix spline has simplified to an identity singleton.
+  spline_terms <- names(spline_specs_from_fit(object))
+  if (length(spline_terms)) {
+    catzero_source[spline_terms] <- FALSE
+    spike_source[spline_terms] <- FALSE
+  }
 
   expanded <- expand_term_metadata_to_columns(
     term_to_columns = lookup,
@@ -3423,7 +3434,7 @@ expand_prediction_metadata <- function(object, raw_columns) {
     raw_columns = raw_columns,
     acdx = object$acd,
     zero = object$zero,
-    catzero = object$catzero,
+    catzero = catzero_source,
     spike = spike_source,
     spike_decision = object$spike_dec,
     acd_parameter = object$acd_parameter
@@ -3871,6 +3882,21 @@ reconstruct_formula_newdata <- function(object, newdata, terms = NULL) {
 
   newdata_df <- as.data.frame(newdata)
   active_formula_terms <- prediction_formula_terms(object, terms)
+  fitted_splines <- if (is.null(object$formula_spline_specs)) {
+    object$formula_rcs_specs
+  } else object$formula_spline_specs
+  active_splines <- fitted_splines[vapply(fitted_splines, function(spec) {
+    spec$label %in% attr(active_formula_terms, "term.labels")
+  }, logical(1L))]
+  frame_terms <- active_formula_terms
+  if (length(active_splines)) {
+    spline_labels <- vapply(active_splines, function(spec) spec$label, character(1L))
+    # Evaluate ordinary formula terms separately. Replaying a spline call would
+    # unnecessarily require its original knot/df objects and provisional flags.
+    # model.matrix() below still uses the original complete terms and labels.
+    frame_terms <- frame_terms[-match(spline_labels, attr(frame_terms, "term.labels"))]
+  }
+  source_variables <- unique(c(all.vars(frame_terms), names(active_splines)))
   active_factors <- attr(active_formula_terms, "factors")
   active_frame_variables <- if (is.null(active_factors)) {
     character(0L)
@@ -3887,7 +3913,7 @@ reconstruct_formula_newdata <- function(object, newdata, terms = NULL) {
   # constant used inside an expression) are still accepted.
   formula_env <- environment(active_formula_terms)
   if (is.null(formula_env)) formula_env <- parent.frame()
-  missing_vars <- setdiff(all.vars(active_formula_terms), names(newdata_df))
+  missing_vars <- setdiff(source_variables, names(newdata_df))
   missing_vars <- missing_vars[
     !vapply(missing_vars, exists, logical(1L), envir = formula_env)
   ]
@@ -3903,13 +3929,13 @@ reconstruct_formula_newdata <- function(object, newdata, terms = NULL) {
 
   # Validate only the inputs to the active formula. Checking the resulting
   # model matrix alone would miss inputs masked by an expression, e.g. 1 / Inf.
-  source_columns <- intersect(all.vars(active_formula_terms), names(newdata_df))
+  source_columns <- intersect(source_variables, names(newdata_df))
   mfp2_validate_prediction_newdata(newdata_df[, source_columns, drop = FALSE])
 
   # model.frame() evaluates only active formula expressions and enforces their
   # fitted factor levels; model.matrix() recreates the fitted contrast coding.
   mf <- stats::model.frame(
-    active_formula_terms,
+    frame_terms,
     data = newdata_df,
     na.action = stats::na.pass,
     xlev = active_xlevels
@@ -3917,15 +3943,17 @@ reconstruct_formula_newdata <- function(object, newdata, terms = NULL) {
   active_contrasts <- object$formula_contrasts[
     intersect(names(object$formula_contrasts), names(mf))
   ]
-  fitted_splines <- if (is.null(object$formula_spline_specs)) {
-    object$formula_rcs_specs
-  } else object$formula_spline_specs
-  if (length(fitted_splines) > 0L) {
-    for (spec in fitted_splines) {
-      if (spec$label %in% names(mf)) {
-        mf[[spec$label]] <- spline_basis_from_spec(mf[[spec$label]][, 1L], spec)
-      }
+  for (term in names(active_splines)) {
+    spec <- active_splines[[term]]
+    values <- eval(as.name(term), newdata_df, formula_env)
+    if (!is.numeric(values) || !is.null(dim(values)) || is.factor(values)) {
+      stop("Spline `", term, "` requires a numeric vector in newdata.", call. = FALSE)
     }
+    if (isTRUE(spec$indicator) && any(values < 0, na.rm = TRUE)) {
+      stop("Spline `", term, "` with zero handling requires nonnegative newdata.",
+           call. = FALSE)
+    }
+    mf[[spec$label]] <- spline_basis_from_spec(values, spec)
   }
   mm <- stats::model.matrix(
     active_formula_terms,

@@ -457,6 +457,9 @@
 #' @param formula For `mfp2.formula()`, a model formula. Use [fp()] or [fp2()]
 #'   to set variable-specific FP, ACD, zero, catzero, or SAZ options, and
 #'   [rcs()] or [bs()] for spline terms. See **Spline terms**.
+#'   Families that estimate an intercept do not support formulas containing
+#'   `0` or `-1` to omit it; these formulas are rejected. Cox and Fine--Gray
+#'   formulas are exempt because those models have no ordinary intercept.
 #' @param data For `mfp2.formula()`, a data frame containing the variables in
 #' `formula`.
 #' @param weights Optional numeric observation weights. All weights must
@@ -3709,6 +3712,15 @@ mfp2.formula <- function(formula,
     data = data
   )
 
+  # The shared fitters estimate an intercept for these families. Reject an
+  # unsupported request before model.matrix() chooses no-intercept contrasts
+  # and the fitting path silently adds an intercept back.
+  if (mfp2_family_has_intercept(family_string) &&
+      identical(attr(terms_formula, "intercept"), 0L)) {
+    stop("Formulas without an intercept (`0` or `-1`) are not supported for family = '",
+         family_string, "'. Omit `0` or `-1` from the formula.", call. = FALSE)
+  }
+
   has_formula_strata <- !is.null(attr(terms_formula, "specials")$strata)
 
   # If strata() is not used inside the formula, the `strata` argument (if any)
@@ -4058,7 +4070,9 @@ mfp2.formula <- function(formula,
       bspline_validate_boundaries(boundaries)
       warn_bspline_outside_boundaries(values, boundaries, term_call)
       knots <- if (is.null(supplied)) {
-        with_spline_label(bspline_default_knots(knot_observations, max_df, boundaries),
+        with_spline_label(bspline_default_knots(
+          knot_observations, max_df, boundaries,
+          fitted_values = values, indicator = use_indicator),
                           term_call)
       } else supplied
       bspline_validate_knots(knots, length(knots) + 3L, boundaries)
@@ -4072,7 +4086,9 @@ mfp2.formula <- function(formula,
                                         indicator = use_indicator, terms = basis_terms)
     } else {
       knots <- if (is.null(supplied)) {
-        with_spline_label(rcs_default_knots(knot_observations, max_df), term_call)
+        with_spline_label(rcs_default_knots(
+          knot_observations, max_df, fitted_values = values,
+          indicator = use_indicator), term_call)
       } else supplied
       effective_df <- length(knots) - 1L
       boundaries <- NULL

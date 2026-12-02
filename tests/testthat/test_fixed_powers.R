@@ -144,3 +144,28 @@ test_that("print, summary, predict and plot handle fixed terms", {
                tolerance = 1e-8)
   expect_s3_class(suppressWarnings(fracplot(f, terms = "x"))[[1]], "ggplot")
 })
+
+test_that("verbose header shows the coefficient df of fixed terms", {
+  d <- fixed_powers_data()
+  msgs <- character(0)
+  withCallingHandlers(
+    utils::capture.output(
+      fit <- mfp2(y ~ fp(x, powers = 0, fixed_powers = TRUE) +
+                    fp(w, powers = c(0, 1), fixed_powers = TRUE, spike = TRUE) +
+                    fp(z), data = d, verbose = TRUE)
+    ),
+    message = function(m) {
+      msgs <<- c(msgs, conditionMessage(m))
+      invokeRestart("muffleMessage")
+    }
+  )
+  header <- msgs[grepl("Initial degrees of freedom", msgs)]
+  df_line <- strsplit(trimws(sub(".*\ndf", "", header)), "[[:space:]]+")[[1]]
+  vars <- strsplit(trimws(sub("\n.*", "", sub(".*freedom:\n", "", header))),
+                   "[[:space:]]+")[[1]]
+  shown <- stats::setNames(as.numeric(df_line), vars)
+  expect_equal(shown[["x"]], 1)
+  expect_equal(shown[["w"]], 3)
+  expect_equal(shown[["z"]], 4)
+  expect_equal(fit$fp_terms["x", "df_initial"], 1)
+})

@@ -168,7 +168,8 @@ prepare_matrix_splines <- function(x, splines, subset, df, df_missing,
       bspline_validate_boundaries(boundaries)
       warn_bspline_outside_boundaries(fitted, boundaries, paste0("bs(", term, ")"))
       knots <- if (is.null(supplied)) with_spline_label(
-        bspline_default_knots(knot_values, user_df, boundaries),
+        bspline_default_knots(knot_values, user_df, boundaries,
+                              fitted_values = fitted, indicator = use_indicator),
         paste0("bs(", term, ")")) else supplied
       bspline_validate_knots(knots, length(knots) + 3L, boundaries)
       effective_df <- length(knots) + 3L
@@ -179,7 +180,8 @@ prepare_matrix_splines <- function(x, splines, subset, df, df_missing,
                    candidate_df = candidate_df)
     } else {
       knots <- if (is.null(supplied)) with_spline_label(
-        rcs_default_knots(knot_values, user_df), paste0("rcs(", term, ")")) else supplied
+        rcs_default_knots(knot_values, user_df, fitted_values = fitted,
+                           indicator = use_indicator), paste0("rcs(", term, ")")) else supplied
       rcs_validate_knots(knots, length(knots) - 1L)
       effective_df <- length(knots) - 1L
       spec <- list(type = type, df = effective_df, knots = knots,

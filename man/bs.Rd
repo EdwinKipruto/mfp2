@@ -52,8 +52,8 @@ the 25th and 50th (five), and all three (six). Each set contains the
 previous one, so the candidates are nested. There is no knotless cubic
 candidate. Automatic knots are equally spaced quantiles of the fitting
 observations inside the boundary knots; the maximum `df` is reduced, with
-a warning, when the predictor has too few distinct values, and at least
-five distinct values are required.
+a warning, when the predictor has too few distinct values or the automatic
+basis is not estimable. At least five distinct values are required.
 }
 \details{
 Unlike [splines::bs()], this function participates in `mfp2()` model

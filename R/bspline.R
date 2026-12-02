@@ -88,8 +88,8 @@ bspline_term <- function(x, df = 6L, knots = NULL, boundary_knots = NULL,
 #' previous one, so the candidates are nested. There is no knotless cubic
 #' candidate. Automatic knots are equally spaced quantiles of the fitting
 #' observations inside the boundary knots; the maximum `df` is reduced, with
-#' a warning, when the predictor has too few distinct values, and at least
-#' five distinct values are required.
+#' a warning, when the predictor has too few distinct values or the automatic
+#' basis is not estimable. At least five distinct values are required.
 #'
 #' Unlike [splines::bs()], this function participates in `mfp2()` model
 #' selection. The spline degree is fixed at three and the model supplies its
@@ -187,14 +187,24 @@ bspline_validate_knots <- function(knots, df, boundaries = NULL) {
 #' boundary knots; duplicate and boundary locations are dropped. A cubic
 #' spline with `df` coefficients plus an intercept needs at least `df + 1`
 #' distinct values, so the number of knots is reduced when the predictor has
-#' few distinct values; fewer than five distinct values is an error.
+#' few distinct values; fewer than five distinct values is an error. If the
+#' resulting basis is rank-deficient on the fitting rows, retry equally spaced
+#' quantiles with fewer interior knots. The intercept and any zero indicator
+#' are included in this check. Supplied knots do not use this function.
 #' @param x Finite observations eligible to place interior knots.
 #' @param df Requested maximum number of spline coefficients.
 #' @param boundaries Boundary knot pair, based on all fitting values.
+#' @param fitted_values All fitting values, including exact zeros when an
+#'   indicator is used. Defaults to the knot-placement observations.
+#' @param indicator Whether the fitted design includes an exact-zero indicator.
 #' @return Sorted, distinct interior knots (possibly fewer than requested).
 #' @keywords internal
 #' @noRd
-bspline_default_knots <- function(x, df, boundaries) {
+bspline_default_knots <- function(x, df, boundaries, fitted_values = x,
+                                  indicator = FALSE) {
+  # Force before filtering x: fitted_values must retain observations outside
+  # the boundaries, since their extrapolated values also contribute to rank.
+  fitted_values <- as.numeric(fitted_values)
   bspline_validate_boundaries(boundaries)
   x <- x[is.finite(x) & x >= boundaries[[1L]] & x <= boundaries[[2L]]]
   if (length(x) < 6L) {
@@ -208,16 +218,24 @@ bspline_default_knots <- function(x, df, boundaries) {
          call. = FALSE)
   }
   df <- min(df, distinct_count - 1L)
-  n <- df - 3L
-  probs <- seq_len(n) / (n + 1L)
-  knots <- sort(unique(as.numeric(stats::quantile(x, probs, names = FALSE))))
-  knots <- knots[knots > boundaries[[1L]] & knots < boundaries[[2L]]]
-  if (!length(knots)) {
+  found_interior <- FALSE
+  for (n in seq.int(df - 3L, 1L)) {
+    probs <- seq_len(n) / (n + 1L)
+    knots <- sort(unique(as.numeric(stats::quantile(x, probs, names = FALSE))))
+    knots <- knots[knots > boundaries[[1L]] & knots < boundaries[[2L]]]
+    if (!length(knots)) next
+    found_interior <- TRUE
+    bspline_validate_knots(knots, length(knots) + 3L, boundaries)
+    design <- cbind(1, bspline_basis(fitted_values, knots, boundaries,
+                                    indicator = indicator))
+    if (qr(design)$rank == ncol(design)) return(knots)
+  }
+  if (!found_interior) {
     stop("Automatic B-spline knots yielded no distinct interior location.",
          call. = FALSE)
   }
-  bspline_validate_knots(knots, length(knots) + 3L, boundaries)
-  knots
+  stop("Automatic B-spline knots do not yield an estimable spline on the fitting rows. ",
+       "Use a linear or categorical term, or supply different knots.", call. = FALSE)
 }
 
 #' Specify the nested interior-knot sets

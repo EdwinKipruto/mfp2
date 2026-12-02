@@ -221,9 +221,13 @@ For `rcs(x, df = 4)` it runs as follows:
 Step 1 is a test of the overall association of the outcome with $x$.
 Step 2 examines the evidence for nonlinearity. Steps 3 and 4 choose
 between simpler and more complex nonlinear functions. Each test
-compares a candidate with the most complex spline, so the procedure
-keeps the overall type I error at the chosen level (Marcus et al.,
-1976).
+compares a candidate with the most complex spline. For a prespecified
+term with fixed adjustment terms and valid component tests, this forms
+a closed testing sequence (Marcus et al., 1976). The inclusion test uses
+`select` and the functional-form tests use `alpha`. This does not provide
+a global type I error guarantee across predictors and backfitting
+cycles. Final-model p-values, standard errors and confidence intervals
+do not account for selecting predictors or their functional forms.
 
 For `bs(x, df = 6)` the steps are the same, with the most complex
 model BS(6) tested against the null model (6 df), a straight line
@@ -335,9 +339,12 @@ and Becher, 2010). Two options are available for spline terms:
 - `catzero = TRUE` adds the indicator whenever the term is retained;
 - `spike = TRUE` selects the spline and the indicator separately.
 
-In both cases, the knots are computed from the positive values only,
-and the spline is set to zero at $x = 0$. With `spike = TRUE` and
-p-value selection, the procedure has two stages, as for FP terms:
+When zero handling is active, automatic knots are computed from the
+positive fitting values only. The spline itself is evaluated at all
+values, including zero; a separate exact-zero indicator is added when
+selected. With user-supplied knots, the continuous basis need not be
+zero at $x = 0$. With `spike = TRUE` and p-value selection, the procedure
+has two stages, as for FP terms:
 
 1. Stage 1 runs the closed test above with the indicator included in
    every non-null model. The spline with indicator is first tested
@@ -410,9 +417,10 @@ columns.
 Knots can be supplied with the `knots` argument of `rcs()`, `bs()`,
 `rcs_spec()` and `bs_spec()`. For RCS terms, the knots include both
 boundary knots, and the df is the number of knots minus one. For
-B-spline terms, `knots` gives the interior knots and `boundary_knots`
-the two boundary knots, and the df is the number of interior knots
-plus three. If `df` is omitted, it is inferred from the knots. Nested
+B-spline terms, `knots` gives the interior knots; the two boundary knots
+are supplied as `Boundary.knots` in `bs()` or `boundary_knots` in
+`bs_spec()`. The df is the number of interior knots plus three.
+If `df` is omitted, it is inferred from the knots. Nested
 candidates are then formed from subsets of the supplied knots as
 described above.
 

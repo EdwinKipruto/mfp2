@@ -565,6 +565,13 @@ fit_mfp <- function(x,
       ) * n_logits
     }
 
+    # Fixed-power terms estimate no powers: show their coefficient count.
+    for (v in intersect(names(powers), variables_ordered)) {
+      if (isTRUE(attr(powers[[v]], "mfp2_fixed", exact = TRUE))) {
+        df_initial_display[[v]] <- length(powers[[v]]) * n_logits
+      }
+    }
+
     if (any(spike)) {
       df_initial_display[spike] <- df_initial_display[spike] + n_logits
     }
@@ -885,6 +892,7 @@ fit_mfp <- function(x,
   # Retain only the selected prefix of each nested spline basis. Keep the
   # selected spline count separate from the named FP df settings: those
   # settings are still needed when assembling the final fit's metadata.
+  spline_full_columns <- term_to_columns[names(spline_specs)]
   if (length(spline_specs) > 0L) {
     for (term in names(spline_specs)) {
       state <- powers_current[[term]]
@@ -1155,10 +1163,17 @@ fit_mfp <- function(x,
       fit$fp_terms[term, "df_initial"] <-
         (spline_specs[[term]]$df + as.integer(spline_specs[[term]]$indicator)) * fit$n_logits
       fit$fp_terms[term, "spline_df"] <- fit$spline_selected_df[[term]]
-      # Report spline zero handling in the same columns as FP terms. These
-      # fields are descriptive; prediction and plotting use the spline spec.
-      fit$fp_terms[term, "catzero"] <- isTRUE(spline_specs[[term]]$indicator)
-      fit$fp_terms[term, "spike"] <- isTRUE(spline_specs[[term]]$spike)
+      # Public zero-indicator metadata describes the selected design, while
+      # the spline spec retains the eligible candidate components. Record spike
+      # eligibility separately, as for FP terms, even if a component was dropped.
+      spec <- spline_specs[[term]]
+      indicator_selected <- isTRUE(fit$fp_terms[term, "selected"]) &&
+        isTRUE(spec$indicator) &&
+        spline_full_columns[[term]][[spec$df + 1L]] %in% term_to_columns[[term]]
+      fit$fp_terms[term, "catzero"] <- indicator_selected
+      fit$catzero[[term]] <- indicator_selected
+      fit$fp_terms[term, "spike"] <- isTRUE(spec$spike)
+      fit$spike[[term]] <- isTRUE(spec$spike)
       if ("prop_zero" %in% names(fit$fp_terms)) {
         fit$fp_terms[term, "prop_zero"] <- if (isTRUE(spline_specs[[term]]$spike) &&
                                                !is.null(spline_specs[[term]]$prop_zero)) {

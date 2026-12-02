@@ -49,7 +49,9 @@ For `catzero` or `spike`, the predictor must be nonnegative and automatic
 knots are calculated from positive fitting observations. Spike eligibility
 follows `min_saz_prop` in `mfp2()`; an ineligible spike request retains
 `catzero` only if it was explicitly set.
-If tied values yield fewer knots, the effective maximum `df` is reduced.
+If tied values yield fewer knots or the automatic basis is not estimable,
+the effective maximum `df` is reduced with a warning. Lower complexities
+are retried down to `df = 2`; supplied knots are never changed.
 Automatic knots require at least five distinct values. Spline terms must
 appear as standalone formula terms (not in interactions) and are not
 supported by [mfpi()].

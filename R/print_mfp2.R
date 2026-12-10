@@ -1248,13 +1248,12 @@ mfp2_print_fit <- function(x, digits, notes, ctx) {
   })
 }
 
-#' Print a Fitted MFP Model
-#'
+#' @rdname mfp2-methods
+#' @section Printing:
 #' Displays the choices made by [mfp2()] and the resulting fitted model.
 #' Use `print(fit)` for the full report, or set `detailed_settings = FALSE`
 #' for a shorter view.
 #'
-#' @details
 #' The report shows the original call and model details, selected and excluded
 #' variables, preprocessing, selected functions, final coefficients with
 #' standard errors, and model-fit statistics.
@@ -1280,8 +1279,6 @@ mfp2_print_fit <- function(x, digits, notes, ctx) {
 #' report minus twice the partial log likelihood, and other families display
 #' their applicable statistics. Multinomial fits show one coefficient block
 #' per non-reference outcome. Ordinal fits may include threshold intercepts.
-#'
-#' @param x A fitted `mfp2` object.
 #' @param detailed_settings Show the Detailed Settings table. Default `TRUE`;
 #'   set to `FALSE` for a shorter report.
 #' @param notes Show explanatory notes beneath the settings and model-fit
@@ -1289,11 +1286,7 @@ mfp2_print_fit <- function(x, digits, notes, ctx) {
 #' @param intercepts Show ordinal threshold intercepts. By default (`NULL`),
 #'   they are shown when there are fewer than 10 thresholds; use `TRUE` or
 #'   `FALSE` to override this. Has no effect for other model families.
-#' @param ... Additional print arguments. Use `digits` to choose the number
-#'   of decimal places for displayed values (default 3); FP powers and
-#'   degrees of freedom retain their own formatting.
-#'
-#' @return Invisibly returns `x`, allowing the fitted object to be reused.
+#' @return For \code{print()}: Invisibly returns `x`, allowing the fitted object to be reused.
 #'
 #' @examples
 #' data("prostate")

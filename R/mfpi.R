@@ -189,7 +189,7 @@
 #' @param fitter The GLM fitting method: `"base"` (default) or `"fastglm"`.
 #' The latter requires the optional `fastglm` package. Ordinary GLMs warn
 #' and retry with the base fitter if `fastglm` is unavailable or fitting
-#' fails. Negative-binomial models require `fastglm` and select it
+#' fails. Negative-binomial models require `fastglm` (0.1.5 or later) and select it
 #' automatically. Survival models are unaffected by this argument.
 #' @param criterion The selection criterion for the adjustment model and
 #' interactions: `"pvalue"` (default), `"aic"`, or `"bic"`.
@@ -459,6 +459,11 @@
 #'
 #' @export
 mfpi <- function(x, ...) {
+  # Support a formula supplied by name, e.g. mfpi(formula = y ~ ..., ...),
+  # as produced by update() and match.call().
+  if (missing(x) && "formula" %in% ...names()) {
+    return(mfpi.formula(...))
+  }
   UseMethod("mfpi", x)
 }
 

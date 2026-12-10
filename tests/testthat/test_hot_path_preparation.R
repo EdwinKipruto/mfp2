@@ -254,9 +254,9 @@ test_that("multinomial fast fits can omit discarded coefficient output", {
 })
 
 
-test_that("offset-aware negative-binomial null fitting stays out of candidates", {
-  skip_if_not_installed("fastglm")
-
+test_that("offset-aware negative-binomial null deviance matches MASS::glm.nb()", {
+  skip_if_not_installed("fastglm", minimum_version = "0.1.5")
+  skip_if_not_installed("MASS")
   set.seed(5202)
   n <- 96L
   x <- cbind(
@@ -268,31 +268,7 @@ test_that("offset-aware negative-binomial null fitting stays out of candidates",
   mu <- exp(0.2 + 0.35 * x[, "x1"] - 0.15 * x[, "x2"] + offset)
   y <- stats::rnbinom(n, mu = mu, size = 2.8)
 
-  original_null_deviance <- mfp2:::mfp2_negbin_offset_null_deviance
-  null_fit_calls <- 0L
-  testthat::local_mocked_bindings(
-    mfp2_negbin_offset_null_deviance = function(...) {
-      null_fit_calls <<- null_fit_calls + 1L
-      original_null_deviance(...)
-    },
-    .package = "mfp2"
-  )
-
-  fit_model(
-    x = x,
-    y = y,
-    family = "negbin",
-    family_string = "negbin",
-    fitter = "fastglm",
-    weights = weights,
-    offset = offset,
-    control = stats::glm.control(),
-    fast = TRUE,
-    calculate_fit_statistics = FALSE
-  )
-  expect_identical(null_fit_calls, 0L)
-
-  fit_model(
+  stats_fit <- fit_model(
     x = x,
     y = y,
     family = "negbin",
@@ -304,5 +280,11 @@ test_that("offset-aware negative-binomial null fitting stays out of candidates",
     fast = TRUE,
     calculate_fit_statistics = TRUE
   )
-  expect_identical(null_fit_calls, 1L)
+  dat <- data.frame(y = y, x1 = x[, "x1"], x2 = x[, "x2"], off = offset)
+  mass_fit <- MASS::glm.nb(y ~ x1 + x2 + offset(off), data = dat,
+                           weights = weights)
+  expect_equal(stats_fit$null_deviance, mass_fit$null.deviance,
+               tolerance = 1e-5)
+  expect_equal(stats_fit$model_deviance, mass_fit$deviance,
+               tolerance = 1e-5)
 })

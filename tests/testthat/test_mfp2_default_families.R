@@ -28,11 +28,11 @@ test_that("mfp2.default() returns an mfp2 object for Gaussian family", {
 # Test purpose: Fits a binomial model with a numeric binary response and checks
 #  the returned object metadata.
 test_that("mfp2.default() returns correct object for binomial family", {
-  data("pima", package = "mfp2")
-  x_pima <- as.matrix(pima[, c("glucose", "bmi", "age", "pregnant")])
-  y_pima <- pima$y
+  data("gbsg", package = "mfp2")
+  x_bin <- as.matrix(gbsg[, c("age", "size", "pgr", "er")])
+  y_bin <- as.integer(gbsg$nodes > 3)
 
-  fit <- mfp2(x_pima, y_pima, family = "binomial", verbose = FALSE)
+  fit <- mfp2(x_bin, y_bin, family = "binomial", verbose = FALSE)
 
   expect_s3_class(fit, "mfp2")
   expect_s3_class(fit, "glm")
@@ -44,11 +44,12 @@ test_that("mfp2.default() returns correct object for binomial family", {
 # Test purpose: Checks that a two-level factor response is accepted for binomial
 #  models.
 test_that("mfp2.default() works with two-level factor binomial response", {
-  data("pima", package = "mfp2")
-  x_pima <- as.matrix(pima[, c("glucose", "bmi", "age")])
-  y_factor <- factor(pima$y, levels = c(0, 1), labels = c("no", "yes"))
+  data("gbsg", package = "mfp2")
+  x_bin <- as.matrix(gbsg[, c("age", "size", "pgr")])
+  y_factor <- factor(as.integer(gbsg$nodes > 3), levels = c(0, 1),
+                     labels = c("no", "yes"))
 
-  fit <- mfp2(x_pima, y_factor, family = "binomial", verbose = FALSE)
+  fit <- mfp2(x_bin, y_factor, family = "binomial", verbose = FALSE)
 
   expect_s3_class(fit, "mfp2")
   expect_equal(fit$family_string, "binomial")

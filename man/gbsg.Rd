@@ -3,7 +3,7 @@
 \docType{data}
 \name{gbsg}
 \alias{gbsg}
-\title{Breast cancer dataset used in Royston and Sauerbrei (2008) book.}
+\title{German Breast Cancer Study Group Data}
 \format{
 A dataset with 686 observations and 12 variables.
 \describe{
@@ -25,7 +25,8 @@ A dataset with 686 observations and 12 variables.
 data(gbsg)
 }
 \description{
-Breast cancer dataset used in Royston and Sauerbrei (2008) book.
+Dataset analysed in Royston and Sauerbrei (2008), *Multivariable Model-Building*,
+Wiley.
 }
 \examples{
 data(gbsg)

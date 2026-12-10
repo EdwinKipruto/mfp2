@@ -3951,6 +3951,7 @@ reconstruct_formula_newdata <- function(object, newdata, terms = NULL) {
       stop("Spline `", term, "` with zero handling requires nonnegative newdata.",
            call. = FALSE)
     }
+    warn_bspline_prediction_outside(values, spec, term)
     mf[[spec$label]] <- spline_basis_from_spec(values, spec)
   }
   mm <- stats::model.matrix(

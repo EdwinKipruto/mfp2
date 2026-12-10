@@ -1,5 +1,5 @@
-#' Restricted cubic spline term
-#'
+#' @rdname spline_terms
+#' @section Restricted cubic spline terms:
 #' `rcs()` specifies a nested restricted cubic spline in an `mfp2()` formula.
 #' `df` is the maximum number of coefficients, including the linear term.
 #' Knots include both boundary knots; hence `length(knots) == df + 1`.
@@ -11,8 +11,10 @@
 #' standard quantiles are kept, so `df` is never exceeded. Knots are placed once for
 #' the maximum `df` and held fixed. Simpler candidates use subsets of those
 #' knots: both boundary knots are always kept and interior knots are added
-#' from the middle outwards, one at a time, alternating sides (lower side
-#' first). For `df = 4` with knots at the 5th, 27.5th, 50th, 72.5th and 95th
+#' from the middle outwards, one at a time, alternating sides. With an even
+#' number of interior knots, the first set is the lower of the two middle
+#' knots and the next adds the upper one. For `df = 4` with knots at the
+#' 5th, 27.5th, 50th, 72.5th and 95th
 #' percentiles, the `df = 2` candidate uses the 5th, 50th and 95th, and the
 #' `df = 3` candidate adds the 27.5th. Each candidate's knots are a subset of
 #' the next larger candidate's, so the candidate models are nested and the
@@ -25,7 +27,11 @@
 #' follows `min_saz_prop` in `mfp2()`; an ineligible spike request retains
 #' `catzero` only if it was explicitly set.
 #' If tied values yield fewer knots or the automatic basis is not estimable,
-#' the effective maximum `df` is reduced with a warning. Lower complexities
+#' the effective maximum `df` is reduced with a warning, so the fitted `df`
+#' can be lower than requested. Tied quantile knots are merged; this is
+#' common when many observations share one value, such as many exact zeros.
+#' For a predictor with many exact zeros, `catzero = TRUE` or `spike = TRUE`
+#' places the knots on the positive values instead. Lower complexities
 #' are retried down to `df = 2`. Supplied knots are never changed; if they do
 #' not give an estimable spline on the fitting rows, `mfp2()` stops with an
 #' error.
@@ -35,7 +41,6 @@
 #' The returned matrix also stores the predictor expression, requested `df`,
 #' original knot argument, and zero-handling options as attributes so `mfp2()`
 #' can resolve the fitted representation.
-#'
 #' @param x A numeric predictor.
 #' @param df Maximum spline degrees of freedom, at least 2. Defaults to 4,
 #'   or to `length(knots) - 1` when `knots` are supplied.
@@ -46,7 +51,7 @@
 #'   Centering changes the intercept, not fitted values.
 #' @param catzero Add an exact-zero indicator whenever the term is retained.
 #' @param spike Select the spline and zero-indicator components separately.
-#' @return A matrix with one row per observation, a linear column followed by
+#' @return For \code{rcs()}: A matrix with one row per observation, a linear column followed by
 #'   nonlinear columns (up to `df - 1`), and an optional `catzero` column. The
 #'   formula interface may rebuild it using the knots selected for the fit.
 #' @references

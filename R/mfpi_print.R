@@ -1191,8 +1191,8 @@ mfpi_print_model_label <- function(x) {
 }
 
 
-#' Print an \code{"mfpi"} Object
-#'
+#' @rdname mfpi-methods
+#' @section Printing:
 #' Displays the adjustment model, criterion-specific interaction model metrics,
 #' detailed group-level interaction FP powers, and the final interaction
 #' decision summary. The printed candidate table shows the metrics relevant
@@ -1220,15 +1220,7 @@ mfpi_print_model_label <- function(x) {
 #' metrics stored in
 #' the \code{"mfpi"} object are not modified, and model-selection decisions are
 #' based on the unrounded values computed during fitting.
-#'
-#' @param x An object of class \code{"mfpi"}, as returned by \code{mfpi()}.
-#' @param digits Optional non-negative integer controlling the number of decimal
-#'   places used when printing numeric output other than FP powers and degrees
-#'   of freedom. If \code{NULL}, \code{x$digits} is used when available;
-#'   otherwise 3 is used.
-#' @param ... Currently unused.
-#'
-#' @return \code{x} invisibly.
+#' @return For \code{print()}: \code{x} invisibly.
 #'
 #' @seealso [mfpi()], [summary.mfpi()]
 #'
@@ -1379,8 +1371,8 @@ print_mfpi_prediction_header <- function(title, term, detail = NULL) {
 }
 
 
-#' Print an MFPI Prediction
-#'
+#' @rdname mfpi-methods
+#' @section Printing predictions:
 #' Prints the user-facing prediction results from an \code{"mfpi_prediction"}
 #' object without exposing internal prediction metadata by default.
 #'
@@ -1395,14 +1387,7 @@ print_mfpi_prediction_header <- function(title, term, detail = NULL) {
 #' \code{SE}, and the actual term name (for example, \code{age}) only for
 #' readability. Internal components such as \code{metadata} remain accessible
 #' explicitly from the returned object.
-#'
-#' @param x An object of class \code{"mfpi_prediction"}, as returned by
-#'   \code{predict.mfpi()}.
-#' @param digits Optional non-negative integer controlling printed numeric
-#'   precision. If \code{NULL}, 3 digits are used.
-#' @param ... Currently unused.
-#'
-#' @return \code{x} invisibly.
+#' @return For \code{print.mfpi_prediction()}: \code{x} invisibly.
 #'
 #' @method print mfpi_prediction
 #' @export
@@ -1498,17 +1483,11 @@ print.mfpi_prediction <- function(x, digits = NULL, ...) {
 }
 
 
-#' Print a List of MFPI Predictions
-#'
+#' @rdname mfpi-methods
+#' @section Printing several predictions:
 #' Prints each term-specific \code{"mfpi_prediction"} in an
 #' \code{"mfpi_prediction_list"} using the compact prediction print method.
-#'
-#' @param x An object of class \code{"mfpi_prediction_list"}.
-#' @param digits Optional non-negative integer controlling printed numeric
-#'   precision. If \code{NULL}, 3 digits are used.
-#' @param ... Currently unused.
-#'
-#' @return \code{x} invisibly.
+#' @return For \code{print.mfpi_prediction_list()}: \code{x} invisibly.
 #'
 #' @method print mfpi_prediction_list
 #' @export

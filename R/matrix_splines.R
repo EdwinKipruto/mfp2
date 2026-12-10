@@ -1,5 +1,5 @@
-#' Specify splines for the matrix interface
-#'
+#' @rdname spline_terms
+#' @section Splines in the matrix interface:
 #' These constructors describe a raw numeric column in `mfp2(x, y, splines = ...)`.
 #' They do not evaluate a basis. Knots omitted here are chosen from the rows
 #' used for fitting, then held fixed during selection and prediction. The
@@ -9,7 +9,6 @@
 #' and `keep` settings, but not in `df`, `shift`, `scale`, `powers`,
 #' `zero_vars`, `acd_vars`, `force_max_fp_vars`, `fixed_powers_vars`, or
 #' `term_groups`.
-#'
 #' @param df Maximum number of spline columns. If omitted, inferred from
 #'   supplied knots, or defaults to 6 for `bs_spec()` and 4 for `rcs_spec()`.
 #'   This is the only way to set a matrix spline's maximum df; the `df`
@@ -18,7 +17,7 @@
 #'   `rcs_spec()`, the entire knot vector including its two boundary knots.
 #' @param boundary_knots Optional pair of B-spline boundary knots; defaults
 #'   to the range of the fitted predictor.
-#' @return A specification for one entry of `splines` in `mfp2.default()`.
+#' @return For \code{bs_spec() and rcs_spec()}: A specification for one entry of `splines` in `mfp2.default()`.
 #' @seealso [bs()], [rcs()], [mfp2()]
 #' @examples
 #' x <- as.matrix(prostate[c("age", "cavol", "weight")])
@@ -37,7 +36,7 @@ bs_spec <- function(df = NULL, knots = NULL, boundary_knots = NULL) {
                  boundary_knots = boundary_knots), class = "mfp2_spline_spec")
 }
 
-#' @rdname bs_spec
+#' @rdname spline_terms
 #' @export
 rcs_spec <- function(df = NULL, knots = NULL) {
   structure(list(type = "rcs", df = df, knots = knots,
@@ -323,6 +322,7 @@ reconstruct_matrix_spline_newdata <- function(object, newdata, terms) {
       stop("Spline `", term, "` with a zero indicator requires nonnegative newdata.",
            call. = FALSE)
     }
+    warn_bspline_prediction_outside(values, spec, term)
     basis <- spline_basis_from_spec(values, spec)
     colnames(basis) <- object$formula_term_to_columns[[term]]
     result[[term]] <- as.data.frame(basis[, columns, drop = FALSE], check.names = FALSE)

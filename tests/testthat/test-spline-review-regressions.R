@@ -145,8 +145,9 @@ test_that("B-spline predictions reuse training metadata beyond boundaries", {
                        Boundary.knots = c(0, 1)), data = dat)
   nd <- data.frame(x = c(-1, -0.1, 0, 0.3, 1, 1.1, 2))
   expected <- suppressWarnings(predict(ref, nd))
-  actual <- predict(fit, nd)
+  expect_warning(actual <- predict(fit, nd),
+                 "4 newdata value\\(s\\) lie outside the fitted boundary knots")
   expect_equal(as.numeric(actual), as.numeric(expected), tolerance = 1e-6)
-  expect_equal(as.numeric(predict(fit, nd[1, , drop = FALSE])),
+  expect_equal(as.numeric(suppressWarnings(predict(fit, nd[1, , drop = FALSE]))),
                as.numeric(actual)[1], tolerance = 1e-7)
 })

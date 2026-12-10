@@ -19,7 +19,7 @@ estimating equations (GEE). Multinomial fitting uses `nnet`; one FP
 transformation is selected per predictor and shared across logits, with
 logit-specific coefficients. Negative-binomial models, specified with
 `negbin_family()` and a log, square-root, or identity link, require the
-suggested `fastglm` package. Ordinal models require the suggested `rms` package (version 7.0-0 or later). GEE models use `geepack` and
+suggested `fastglm` package (version 0.1.5 or later). Ordinal models require the suggested `rms` package (version 7.0-0 or later). GEE models use `geepack` and
 require a cluster identifier supplied through `id` (with optional `waves`).
 
 In addition to standard MFP modelling, `mfp2` provides:
@@ -123,6 +123,13 @@ plots <- plot(fit)
 plots[[1]]
 ```
 
+Other standard methods include `confint()`, `logLik()`, `anova()`, `drop1()`,
+`add1()`, and `update()`; see `?"mfp2-methods"`.
+
+To keep a known functional form instead of selecting one, give the powers
+and set `fixed_powers = TRUE`, for example `fp(age, powers = c(0, 1),
+fixed_powers = TRUE)`. The term is then only tested for inclusion.
+
 ### Restricted cubic splines
 
 Splines can be mixed with fractional polynomials in one model:
@@ -159,7 +166,7 @@ fit_rcs <- mfp2(
 )
 predict(fit_rcs, newdata = prostate[1:3, ], type = "response")
 predict(fit_rcs, type = "terms", terms = "age", nseq = 50)
-plot(fit_rcs, terms = "age")
+plot(fit_rcs, terms = "age", show_knots = TRUE)
 ```
 
 For `spike = TRUE`, selection can retain the spline, the zero indicator,
@@ -303,7 +310,9 @@ fit_inverse_gaussian <- mfp2(
 
 ### Fit a negative-binomial model
 
-Negative-binomial models require the suggested `fastglm` package. Use
+Negative-binomial models require the suggested `fastglm` package (version
+0.1.5 or later). When the data show no overdispersion, the fit is the Poisson
+limit and theta is reported as `Inf`. Use
 `negbin_family()` to choose the link: `"log"` (the default), `"sqrt"`, or
 `"identity"`. `family = "negbin"` is shorthand for
 `negbin_family(link = "log")` and gives the same model.
@@ -316,7 +325,8 @@ this are skipped with a warning; the link is never changed and fitted
 values are never adjusted to make a fit succeed.
 
 ```r
-if (requireNamespace("fastglm", quietly = TRUE)) {
+if (requireNamespace("fastglm", quietly = TRUE) &&
+    packageVersion("fastglm") >= "0.1.5") {
   family_data$overdispersed_count <- rnbinom(n_family, mu = mu, size = 2)
 
   # Log link: these two specifications are equivalent.
@@ -582,6 +592,9 @@ vignette("acd-transformations", package = "mfp2")
 # Spike-at-zero modelling
 vignette("spike-at-zero", package = "mfp2")
 
+# Restricted cubic and B-spline terms
+vignette("splines", package = "mfp2")
+
 # MFPI interaction analysis
 vignette("interactions", package = "mfp2")
 ```
@@ -591,7 +604,10 @@ Function-level help is available through:
 ```r
 ?mfp2
 ?fp
+?spline_terms
 ?mfpi
+?"mfp2-methods"
+?mfp2_families
 ?multinomial_family
 ?ordinal_family
 ?survreg_family

@@ -2,15 +2,14 @@
 # Coefficient and covariance accessors for MFPI models -------------------------
 # -----------------------------------------------------------------------------
 
-#' Extract Coefficients from MFPI Interaction Models
-#'
+#' @rdname mfpi-methods
+#' @section Coefficients:
 #' Extracts regression coefficients from the term-specific interaction models
 #' stored in an [mfpi()] fit. Because MFPI evaluates each continuous variable in
 #' a separate interaction model, the method returns one coefficient vector when
 #' a single interaction is requested and a named collection when several
 #' interactions are requested.
 #'
-#' @details
 #' `mfpi()` does not fit all selected interactions together in one joint final
 #' model. Each variable in `interaction_vars` has its own term-specific interaction
 #' model. Consequently, `coef.mfpi()` reports coefficients from those stored
@@ -59,8 +58,6 @@
 #' transformations. Repeated FP powers use the standard repeated-power form;
 #' for example, powers `c(-2, -2)` are displayed as `x^-2` and
 #' `x^-2 * log(x)` (with any fitted shift included in `x`).
-#'
-#' @param object A fitted [mfpi()] object.
 #' @param term Optional character vector naming continuous variables whose
 #'   term-specific interaction models should be extracted. When `NULL`, all
 #'   available terms in the requested `model` scope are returned.
@@ -68,9 +65,7 @@
 #'   eligible. `"best"` (the default) uses interactions retained by the MFPI
 #'   selection criterion; `"all"` uses every evaluated term-specific winner,
 #'   whether retained or not.
-#' @param ... Not used. Supplying additional arguments produces an error.
-#'
-#' @return
+#' @return For \code{coef()}:
 #' If one interaction model is requested, a named numeric vector of regression
 #' coefficients with class `"mfpi_coef"`. If several interaction models are
 #' requested, a named list with class `"mfpi_coef_list"`, with one coefficient
@@ -132,14 +127,13 @@ coef.mfpi <- function(object,
 }
 
 
-#' Extract Variance-Covariance Matrices from MFPI Interaction Models
-#'
+#' @rdname mfpi-methods
+#' @section Variance-covariance matrices:
 #' Extracts estimated variance-covariance matrices from the term-specific
 #' interaction models stored in an [mfpi()] fit. The method uses the same model
 #' scope, term selection, coefficient order, and user-facing labels as
 #' [coef.mfpi()].
 #'
-#' @details
 #' Each continuous variable evaluated by `mfpi()` has a separate interaction
 #' model. There is therefore no single covariance matrix spanning coefficients
 #' from different MFPI interactions. When one term is requested, `vcov.mfpi()`
@@ -158,9 +152,7 @@ coef.mfpi <- function(object,
 #' selected by MFPI. They do not incorporate the additional uncertainty caused
 #' by FP power selection, adjustment-model selection, or interaction selection.
 #'
-#' @inheritParams coef.mfpi
-#'
-#' @return
+#' @return For \code{vcov()}:
 #' If one interaction model is requested, a numeric square matrix with row and
 #' column names matching [coef.mfpi()]. If several interaction models are
 #' requested, a named list with class `"mfpi_vcov_list"`, containing one matrix
@@ -235,19 +227,14 @@ vcov.mfpi <- function(object,
 }
 
 
-#' Print MFPI Coefficients
-#'
+#' @rdname mfpi-methods
+#' @section Printing coefficients:
 #' Prints coefficients returned by [coef.mfpi()] in a user-facing form. For
 #' each interaction model, the selected interaction powers are shown for every
 #' group level, followed by separate tables for group-specific FP terms,
 #' group-variable coefficients, and adjustment coefficients. These methods are
 #' called automatically and are not normally invoked directly.
-#'
-#' @param x An object returned by [coef.mfpi()].
-#' @param digits Number of significant digits used for coefficient estimates.
-#' @param ... Not used.
-#'
-#' @return Invisibly returns `x`.
+#' @return For \code{print.mfpi_coef()}: Invisibly returns `x`.
 #'
 #' @method print mfpi_coef
 #' @export
@@ -269,7 +256,7 @@ print.mfpi_coef <- function(x, digits = max(3L, getOption("digits") - 3L), ...) 
 }
 
 
-#' @rdname print.mfpi_coef
+#' @rdname mfpi-methods
 #' @method print mfpi_coef_list
 #' @export
 print.mfpi_coef_list <- function(x,
@@ -296,16 +283,12 @@ print.mfpi_coef_list <- function(x,
 }
 
 
-#' Print a Collection of MFPI Variance-Covariance Matrices
-#'
+#' @rdname mfpi-methods
+#' @section Printing several covariance matrices:
 #' Prints a compact index when [vcov.mfpi()] returns covariance matrices for
 #' several term-specific interaction models. Individual matrices can be
 #' displayed by requesting a single `term`.
-#'
-#' @param x A multi-model object returned by [vcov.mfpi()].
-#' @param ... Not used.
-#'
-#' @return Invisibly returns `x`.
+#' @return For \code{print.mfpi_vcov_list()}: Invisibly returns `x`.
 #'
 #' @method print mfpi_vcov_list
 #' @export

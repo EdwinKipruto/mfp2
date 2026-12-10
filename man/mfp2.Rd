@@ -352,7 +352,7 @@ column counts coefficients in the complete fitted model. Default `TRUE`.}
 `"base"` (default) uses [stats::glm.fit()]; `"fastglm"` uses the
 optional `fastglm` package. If `fastglm` is unavailable, ordinary GLMs
 use the base backend with a warning. Negative-binomial models
-always use `fastglm` and require it to be installed. Survival,
+always use `fastglm` and require version 0.1.5 or later. Survival,
 multinomial, ordinal, and GEE models use their own fitters and ignore
 this setting.}
 
@@ -1053,7 +1053,7 @@ fit_acd_formula <- mfp2(
   verbose = FALSE
 )
 if (requireNamespace("ggplot2", quietly = TRUE)) {
-  plot(fit_acd_formula, terms = "cavol")[[1]]
+  plot(fit_acd_formula, terms = "cavol")
 }
 
 # Spike-at-zero modelling
@@ -1080,7 +1080,7 @@ fit_spike_formula <- mfp2(
   verbose = FALSE
 )
 if (requireNamespace("ggplot2", quietly = TRUE)) {
-  plot(fit_spike_formula, terms = "exposure")[[1]]
+  plot(fit_spike_formula, terms = "exposure")
 }
 
 # Matrix interface
@@ -1204,7 +1204,8 @@ fit_inverse_gaussian <- mfp2(
 # Negative binomial uses the optional fastglm backend. `"negbin"` is
 # shorthand for negbin_family(link = "log"); see ?negbin_family for the
 # square-root and identity links.
-if (requireNamespace("fastglm", quietly = TRUE)) {
+if (requireNamespace("fastglm", quietly = TRUE) &&
+    utils::packageVersion("fastglm") >= "0.1.5") {
   fit_negbin <- mfp2(
     y_negbin ~ x1 + x2, data = family_data,
     family = "negbin",

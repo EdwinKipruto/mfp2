@@ -1,4 +1,4 @@
-#' Plot fitted term contributions and contrasts from an mfp2 model
+#' Plot Fitted Functions and Contrasts from an `mfp2` Model
 #'
 #' Shows how selected variables contribute to the fitted model, with confidence
 #' intervals. Term plots can also include component-plus-residual points to
@@ -27,6 +27,13 @@
 #' @param show_grid Whether to show the major and minor panel grid lines of
 #'   [ggplot2::theme_bw()]. Defaults to `FALSE`, which draws plots without
 #'   grid lines.
+#' @param show_knots Whether to mark spline knots with thin grey vertical
+#'   lines on the original scale of the predictor. Defaults to `FALSE`. For
+#'   `rcs()` terms, all knots of the selected spline are drawn as dashed lines,
+#'   including the two outer knots. For `bs()` terms, the interior knots of the
+#'   selected spline are dashed and the two boundary knots are dotted and
+#'   lighter. Fractional polynomial, linear and categorical terms, and spline
+#'   terms selected as linear or excluded, have no knots and are drawn as usual.
 #' @param color_points Colour of component-plus-residual points, for example,
 #'   `"grey60"` or `"#AAAAAA"`. All colour arguments accept ggplot2 colour
 #'   names or hexadecimal codes. See [ggplot2::aes_colour_fill_alpha].
@@ -379,6 +386,7 @@ plot.mfp2 <- function(x,
                       alpha = 0.05,
                       show_titles = TRUE,
                       show_grid = FALSE,
+                      show_knots = FALSE,
                       color_points = "#AAAAAA",
                       color_line = "black",
                       color_line_spike = "black",
@@ -426,6 +434,7 @@ plot.mfp2 <- function(x,
     alpha = alpha,
     show_titles = show_titles,
     show_grid = show_grid,
+    show_knots = show_knots,
     color_points = color_points,
     color_line = color_line,
     color_line_spike = color_line_spike,
@@ -881,6 +890,7 @@ plot_mfp2_impl <- function(model,
                            alpha = 0.05,
                            show_titles = TRUE,
                            show_grid = FALSE,
+                           show_knots = FALSE,
                            color_points = "#AAAAAA",
                            color_line = "red",
                            color_line_spike = "red",
@@ -911,6 +921,9 @@ plot_mfp2_impl <- function(model,
   }
   if (!is.logical(show_grid) || length(show_grid) != 1L || is.na(show_grid)) {
     stop("show_grid must be a single non-missing logical value.", call. = FALSE)
+  }
+  if (!is.logical(show_knots) || length(show_knots) != 1L || is.na(show_knots)) {
+    stop("show_knots must be a single non-missing logical value.", call. = FALSE)
   }
 
   # set defaults depending on type
@@ -946,6 +959,7 @@ plot_mfp2_impl <- function(model,
       alpha = alpha,
       show_titles = show_titles,
       show_grid = show_grid,
+      show_knots = show_knots,
       color_points = color_points,
       color_line = color_line,
       color_line_spike = color_line_spike,
@@ -1151,6 +1165,8 @@ plot_mfp2_impl <- function(model,
     if (show_titles) {
       p <- p + ggplot2::ggtitle(plot_title)
     }
+    # Knot lines go beneath the points and the fitted curve.
+    if (show_knots) p <- mfp2_plot_add_knots(p, model, v)
 
     # Residuals go first
     if (!partial_only) {
@@ -1291,6 +1307,7 @@ mfp2_plot_multinomial_impl <- function(model,
                                        alpha,
                                        show_titles,
                                        show_grid,
+                                       show_knots = FALSE,
                                        color_points,
                                        color_line,
                                        color_line_spike,
@@ -1473,6 +1490,8 @@ mfp2_plot_multinomial_impl <- function(model,
     if (show_titles) {
       p <- p + ggplot2::ggtitle(plot_title)
     }
+    # Knot lines go beneath the points and the fitted curve.
+    if (show_knots) p <- mfp2_plot_add_knots(p, model, v)
 
     # Residual points first, so the fitted curve is drawn on top.
     if (!partial_only && !is.null(resid_matrix)) {
@@ -1572,7 +1591,7 @@ mfp2_plot_multinomial_impl <- function(model,
   plots
 }
 
-#' Deprecated Fractional-Polynomial Plotting Interface
+#' Deprecated Fractional-Polynomial Plotting Function
 #'
 #' `fracplot()` is retained temporarily for compatibility with code written
 #' for earlier versions of `mfp2`. Use [plot.mfp2()] or `plot()` instead.

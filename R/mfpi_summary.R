@@ -775,11 +775,10 @@ mfpi_print_summary_regression_displays <- function(displays, digits) {
 # summary.mfpi() --------------------------------------------------------------
 # -----------------------------------------------------------------------------
 
-#' Summarize an \code{"mfpi"} Object
-#'
+#' @rdname mfpi-methods
+#' @section Summary:
 #' Produces a structured summary of an \code{"mfpi"} fit.
 #'
-#' @details
 #' The printed summary has four steps. Steps 1--3 are the same model-building
 #' display produced by [print.mfpi()]: the selected adjustment model, all
 #' interaction candidates, and the final interaction-selection summary. Step 4
@@ -825,11 +824,7 @@ mfpi_print_summary_regression_displays <- function(displays, digits) {
 #' or interaction selection. They should therefore not be used for the MFPI
 #' interaction decision. The criterion reported in Step 3 is the relevant MFPI
 #' selection result.
-#'
-#' @param object An object of class \code{"mfpi"}.
-#' @param ... Currently unused.
-#'
-#' @return An object of class \code{"summary.mfpi"}. In addition to the fields
+#' @return For \code{summary()}: An object of class \code{"summary.mfpi"}. In addition to the fields
 #'   needed to reproduce the MFPI Steps 1--3 display, the object contains
 #'   \code{regression_displays}, a named list of structured coefficient displays
 #'   for retained interaction models. Each display contains readable coefficient
@@ -925,11 +920,10 @@ summary.mfpi <- function(object, ...) {
 # print.summary.mfpi() --------------------------------------------------------
 # -----------------------------------------------------------------------------
 
-#' Print a \code{"summary.mfpi"} Object
-#'
+#' @rdname mfpi-methods
+#' @section Printing a summary:
 #' Displays the four-step MFPI summary produced by [summary.mfpi()].
 #'
-#' @details
 #' Steps 1--3 are delegated to [print.mfpi()] so that \code{print(fit)} and
 #' \code{print(summary(fit))} use the same adjustment-model and interaction-
 #' selection output. Step 4 adds a compact regression display for each retained
@@ -962,15 +956,7 @@ summary.mfpi <- function(object, ...) {
 #' likelihood-ratio/Wald/score tests. Those quantities remain available from the
 #' stored fitted regression model when required, but they are not part of the
 #' MFPI interaction-selection result.
-#'
-#' @param x An object of class \code{"summary.mfpi"}.
-#' @param digits Optional non-negative integer controlling displayed decimal
-#'   places other than fractional-polynomial powers and degrees of freedom. If
-#'   \code{NULL}, \code{x$digits} is used when available; otherwise the MFPI
-#'   print-helper default is used.
-#' @param ... Currently unused.
-#'
-#' @return \code{x} invisibly.
+#' @return For \code{print.summary.mfpi()}: \code{x} invisibly.
 #'
 #' @seealso [summary.mfpi()], [print.mfpi()], [coef.mfpi()], [vcov.mfpi()]
 #'

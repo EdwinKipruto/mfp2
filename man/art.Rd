@@ -3,7 +3,7 @@
 \docType{data}
 \name{art}
 \alias{art}
-\title{Artificial dataset with continuous response}
+\title{Artificial Data with a Continuous Response}
 \format{
 The dataset has 250 observations and 11 variables (1 response and 10 covariates)
 \describe{

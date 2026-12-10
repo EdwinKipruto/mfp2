@@ -139,3 +139,110 @@ warn_bspline_outside_boundaries <- function(values, boundaries, term_call) {
   }
   invisible(NULL)
 }
+
+#' Warn when prediction values fall outside B-spline boundary knots
+#'
+#' A cubic B-spline is extrapolated beyond its boundary knots as the cubic
+#' polynomial of the outermost segment, which can change quickly. Predicted
+#' values are left unchanged; only a warning naming the term and its fitted
+#' boundary range is issued. Restricted cubic splines are linear beyond their
+#' boundary knots and are not checked.
+#' @param values Numeric predictor values in `newdata`.
+#' @param spec Fitted spline specification.
+#' @param term Predictor name used in the message.
+#' @return `NULL`, invisibly.
+#' @keywords internal
+#' @noRd
+warn_bspline_prediction_outside <- function(values, spec, term) {
+  if (!identical(spec$type, "bspline") || is.null(spec$boundary_knots)) {
+    return(invisible(NULL))
+  }
+  boundaries <- spec$boundary_knots
+  outside <- sum(values < boundaries[[1L]] | values > boundaries[[2L]],
+                 na.rm = TRUE)
+  if (outside > 0L) {
+    warning("bs(", term, "): ", outside, " newdata value(s) lie outside the ",
+            "fitted boundary knots [", format(boundaries[[1L]], digits = 6),
+            ", ", format(boundaries[[2L]], digits = 6), "]; predictions there ",
+            "are cubic extrapolations and may be unstable.", call. = FALSE)
+  }
+  invisible(NULL)
+}
+
+#' Knots of the selected spline for one term
+#'
+#' Returns the knots that define the basis of the selected spline candidate,
+#' on the original scale of the predictor. For `rcs()` these are all knots of
+#' the selected nested set, including the two outer knots. For `bs()` they are
+#' the interior knots of the selected set and the two boundary knots. Knots
+#' are stored on the original scale because spline terms are fitted with
+#' shift 0 and scale 1; the stored shift and scale are still undone here so
+#' the result stays on the original scale if that changes.
+#' @param fit A fitted `mfp2` object.
+#' @param var Name of the predictor.
+#' @return `NULL` when `var` is not a spline term, or when it was excluded or
+#'   selected as a linear or zero-indicator-only term. Otherwise a data frame
+#'   with columns `position` (knot location), `kind` (`"interior"` or
+#'   `"boundary"`) and `type` (`"rcs"` or `"bspline"`).
+#' @keywords internal
+#' @noRd
+get_knots <- function(fit, var) {
+  spec <- spline_specs_from_fit(fit)[[var]]
+  if (is.null(spec)) return(NULL)
+  selected_df <- spline_selected_df_from_fit(fit)
+  if (!var %in% names(selected_df)) return(NULL)
+  selected <- selected_df[[var]]
+  is_bspline <- identical(spec$type, "bspline")
+  minimum_df <- if (is_bspline) 4L else 2L
+  if (is.na(selected) || selected < minimum_df) return(NULL)
+  if (is_bspline) {
+    interior <- bspline_knot_sets(spec$knots)[[selected - 3L]]
+    position <- c(spec$boundary_knots[[1L]], interior, spec$boundary_knots[[2L]])
+  } else {
+    position <- rcs_knot_sets(spec$knots)[[selected - 1L]]
+  }
+  kind <- rep("interior", length(position))
+  kind[c(1L, length(position))] <- "boundary"
+  transformations <- fit$transformations
+  if (!is.null(transformations) && var %in% rownames(transformations)) {
+    shift <- as.numeric(transformations[var, "shift"])
+    scale <- as.numeric(transformations[var, "scale"])
+    if (is.finite(shift) && is.finite(scale)) position <- position * scale - shift
+  }
+  data.frame(position = as.numeric(position), kind = kind,
+             type = if (is_bspline) "bspline" else "rcs",
+             stringsAsFactors = FALSE)
+}
+
+#' Add the selected spline knots to a term plot
+#'
+#' Draws thin grey vertical lines at the knots returned by `get_knots()`,
+#' beneath the fitted curve. `rcs()` knots, and `bs()` interior knots, are
+#' dashed; `bs()` boundary knots are dotted and lighter. Terms without knots
+#' (FP, linear, factor, or spline terms selected as linear) are unchanged.
+#' @param p A ggplot object.
+#' @param model A fitted `mfp2` object.
+#' @param term Name of the predictor.
+#' @return The plot, with knot layers when the term has knots.
+#' @keywords internal
+#' @noRd
+mfp2_plot_add_knots <- function(p, model, term) {
+  knots <- get_knots(model, term)
+  if (is.null(knots)) return(p)
+  .data <- ggplot2::.data
+  dashed <- knots[knots$type == "rcs" | knots$kind == "interior", , drop = FALSE]
+  dotted <- knots[knots$type == "bspline" & knots$kind == "boundary", , drop = FALSE]
+  if (nrow(dashed)) {
+    p <- p + ggplot2::geom_vline(
+      data = dashed, ggplot2::aes(xintercept = .data$position),
+      colour = "grey55", linewidth = 0.3, linetype = "dashed"
+    )
+  }
+  if (nrow(dotted)) {
+    p <- p + ggplot2::geom_vline(
+      data = dotted, ggplot2::aes(xintercept = .data$position),
+      colour = "grey75", linewidth = 0.3, linetype = "dotted"
+    )
+  }
+  p
+}

@@ -67,7 +67,9 @@ test_that("prediction honors resolved zero handling instead of the original requ
                                     verbose = FALSE))
       expect_false(fit$spline_specs$x$indicator)
       nd <- data.frame(x = c(-0.5, 0, 2))
-      expect_equal(predict(fit, nd), predict(plain, nd), tolerance = 1e-8)
+      # bs() also warns that x = -0.5 and 0 lie outside its boundary knots.
+      expect_equal(suppressWarnings(predict(fit, nd)),
+                   suppressWarnings(predict(plain, nd)), tolerance = 1e-8)
     }
   }
 })

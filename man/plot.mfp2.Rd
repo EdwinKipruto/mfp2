@@ -2,7 +2,7 @@
 % Please edit documentation in R/fracplot.R
 \name{plot.mfp2}
 \alias{plot.mfp2}
-\title{Plot fitted term contributions and contrasts from an mfp2 model}
+\title{Plot Fitted Functions and Contrasts from an `mfp2` Model}
 \usage{
 \method{plot}{mfp2}(
   x,
@@ -14,6 +14,7 @@
   alpha = 0.05,
   show_titles = TRUE,
   show_grid = FALSE,
+  show_knots = FALSE,
   color_points = "#AAAAAA",
   color_line = "black",
   color_line_spike = "black",
@@ -55,6 +56,14 @@ transformation or variable representation. Defaults to `TRUE`.}
 \item{show_grid}{Whether to show the major and minor panel grid lines of
 [ggplot2::theme_bw()]. Defaults to `FALSE`, which draws plots without
 grid lines.}
+
+\item{show_knots}{Whether to mark spline knots with thin grey vertical
+lines on the original scale of the predictor. Defaults to `FALSE`. For
+`rcs()` terms, all knots of the selected spline are drawn as dashed lines,
+including the two outer knots. For `bs()` terms, the interior knots of the
+selected spline are dashed and the two boundary knots are dotted and
+lighter. Fractional polynomial, linear and categorical terms, and spline
+terms selected as linear or excluded, have no knots and are drawn as usual.}
 
 \item{color_points}{Colour of component-plus-residual points, for example,
 `"grey60"` or `"#AAAAAA"`. All colour arguments accept ggplot2 colour

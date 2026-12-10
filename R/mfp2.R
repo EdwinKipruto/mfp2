@@ -552,7 +552,7 @@
 #' `"base"` (default) uses [stats::glm.fit()]; `"fastglm"` uses the
 #' optional `fastglm` package. If `fastglm` is unavailable, ordinary GLMs
 #' use the base backend with a warning. Negative-binomial models
-#' always use `fastglm` and require it to be installed. Survival,
+#' always use `fastglm` and require version 0.1.5 or later. Survival,
 #' multinomial, ordinal, and GEE models use their own fitters and ignore
 #' this setting.
 #' @param criterion Model-selection criterion: `"pvalue"`, `"aic"`, or
@@ -789,7 +789,7 @@
 #'   verbose = FALSE
 #' )
 #' if (requireNamespace("ggplot2", quietly = TRUE)) {
-#'   plot(fit_acd_formula, terms = "cavol")[[1]]
+#'   plot(fit_acd_formula, terms = "cavol")
 #' }
 #'
 #' # Spike-at-zero modelling
@@ -816,7 +816,7 @@
 #'   verbose = FALSE
 #' )
 #' if (requireNamespace("ggplot2", quietly = TRUE)) {
-#'   plot(fit_spike_formula, terms = "exposure")[[1]]
+#'   plot(fit_spike_formula, terms = "exposure")
 #' }
 #'
 #' # Matrix interface
@@ -940,7 +940,8 @@
 #' # Negative binomial uses the optional fastglm backend. `"negbin"` is
 #' # shorthand for negbin_family(link = "log"); see ?negbin_family for the
 #' # square-root and identity links.
-#' if (requireNamespace("fastglm", quietly = TRUE)) {
+#' if (requireNamespace("fastglm", quietly = TRUE) &&
+#'     utils::packageVersion("fastglm") >= "0.1.5") {
 #'   fit_negbin <- mfp2(
 #'     y_negbin ~ x1 + x2, data = family_data,
 #'     family = "negbin",
@@ -1164,6 +1165,11 @@
 #'
 #' @export
 mfp2 <- function(x, ...) {
+  # Support a formula supplied by name, e.g. mfp2(formula = y ~ fp(x), ...),
+  # as produced by update() and match.call().
+  if (missing(x) && "formula" %in% ...names()) {
+    return(mfp2.formula(...))
+  }
   UseMethod("mfp2", x)
 }
 
@@ -3362,6 +3368,7 @@ mfp2.formula <- function(formula,
 
   # Step 1: Capture the call and resolve multiple-choice arguments -------------
   call <- match.call()
+  if (identical(call[[1L]], quote(mfp2.formula))) call[[1L]] <- quote(mfp2)
 
   # Match coxph-style formula usage while preserving the released mfp2 API for
   # a transition period. Formula strata remain authoritative when both forms
@@ -4742,15 +4749,11 @@ is_fp_term <- function(z) {
   grepl("^(mfp2:::?)?fp2?\\(.*\\)$", z)
 }
 
-#' Extract Coefficients from an `mfp2` Model
-#'
+#' @rdname mfp2-methods
+#' @section Coefficients:
 #' Returns coefficients from a fitted [mfp2()] model. This is a method for the
 #' generic [stats::coef()] function.
-#'
-#' @param object A fitted [mfp2()] object.
-#' @param ... Not used.
-#'
-#' @return
+#' @return For \code{coef()}:
 #' A named numeric vector for scalar-response models. For multinomial models,
 #' a matrix with one row per non-reference outcome and one column per fitted
 #' term; powers are common across rows but coefficients are outcome specific.
@@ -4784,8 +4787,8 @@ coef.mfp2 <- function(object, ...) {
 }
 
 
-#' Confidence Intervals for `mfp2` Model Parameters
-#'
+#' @rdname mfp2-methods
+#' @section Confidence intervals:
 #' Wald confidence intervals for the coefficients of a fitted [mfp2()] model,
 #' a method for the generic [stats::confint()].
 #'
@@ -4802,15 +4805,10 @@ coef.mfp2 <- function(object, ...) {
 #' the correct basis for GEE inference (and `geepack` supplies no `confint`
 #' method). Multinomial and ordinal models, whose coefficients are not a single
 #' named vector, defer to the interval method of the underlying fit.
-#'
-#' @param object A fitted [mfp2()] object.
 #' @param parm Optional character vector of parameter names, or numeric indices,
 #'   selecting which coefficients to report. Defaults to all.
 #' @param level The confidence level. Default `0.95`.
-#' @param ... Passed to the underlying interval method for multinomial/ordinal
-#'   models.
-#'
-#' @return A matrix with a row per selected parameter and two columns giving the
+#' @return For \code{confint()}: A matrix with a row per selected parameter and two columns giving the
 #'   lower and upper confidence limits.
 #'
 #' @seealso [mfp2()], [summary.mfp2()], [vcov()]
@@ -4910,13 +4908,12 @@ confint.mfp2 <- function(object, parm, level = 0.95, ...) {
   ci
 }
 
-#' Extract Residuals from an `mfp2` Model
-#'
+#' @rdname mfp2-methods
+#' @section Residuals:
 #' Returns residuals from a fitted [mfp2()] model. For GEE and multinomial
 #' models, `type` can be `"deviance"` (the default), `"pearson"`,
 #' `"working"`, or `"response"`.
 #'
-#' @details
 #' For GEE models, residuals are based on the marginal fitted means.
 #' Deviance residuals are calculated from the response family's deviance
 #' function and the model's prior weights. Pearson, working, and response
@@ -4929,15 +4926,7 @@ confint.mfp2 <- function(object, parm, level = 0.95, ...) {
 #'
 #' For other models, residual calculation is passed to the underlying fit,
 #' including its choice of default residual type.
-#'
-#' @param object A fitted [mfp2()] model.
-#' @param ... For GEE and multinomial models, use `type` to select
-#' `"deviance"` (the default), `"pearson"`, `"working"`, or `"response"`
-#' residuals. For other models, `type` and any other arguments follow
-#' the residual method for that model's family; see, for example,
-#' [stats::residuals.glm()] for GLM models.
-#'
-#' @return A numeric vector for GEE and other scalar-response models, or a
+#' @return For \code{residuals()}: A numeric vector for GEE and other scalar-response models, or a
 #' numeric matrix with one row per observation and one column per
 #' non-reference category for multinomial models.
 #'
@@ -5343,8 +5332,8 @@ fp2 <- function(...) {
   fp(...)
 }
 
-#' Extract Names of Selected Variables from an `mfp2` Model
-#'
+#' @rdname mfp2-methods
+#' @section Selected variables:
 #' Returns the names of predictors retained in the final model after MFP
 #' selection, as recorded in the `selected` column of `object$fp_terms`.
 #' Usually a selected variable has at least one fractional-polynomial power
@@ -5352,9 +5341,6 @@ fp2 <- function(...) {
 #' the binary indicator for `x = 0` is retained: it is selected although
 #' all of its powers are `NA`. Factors are reported by their variable name,
 #' not by their contrast columns.
-#'
-#' @param object A fitted [mfp2()] object.
-#'
 #' @examples
 #' # Gaussian model
 #' data("prostate")
@@ -5368,7 +5354,7 @@ fp2 <- function(...) {
 #'                     data = prostate, verbose = FALSE)
 #' get_selected_variable_names(fit_splines)
 #'
-#' @return
+#' @return For \code{get_selected_variable_names()}:
 #' Character vector of selected predictor names, ordered according to the
 #' `xorder` used in the [mfp2()] call.
 #'

@@ -1,5 +1,5 @@
-#' Survival Model Families
-#'
+#' @rdname mfp2_families
+#' @section Survival model families:
 #' Use \code{survreg_family()} to choose a parametric survival model and its
 #' distribution. Use \code{finegray_family()} to study a particular event
 #' when other event types may occur first.
@@ -11,7 +11,6 @@
 #' Both functions require a survival response. For Fine--Gray models, the
 #' response must identify the possible event types. Supply an \code{id}
 #' to \code{mfp2()} when observations use start and stop times.
-#'
 #' @param dist Survival-time distribution accepted by
 #'   [survival::survreg()]. The default is \code{"weibull"}.
 #' @param scale Scale of the chosen distribution. The default, \code{0},
@@ -25,7 +24,7 @@
 #' @param timefix Whether to correct small differences in event times caused
 #'   by rounding. The default is \code{TRUE}.
 #'
-#' @return A family specification for the \code{family} argument of
+#' @return For \code{survreg_family() and finegray_family()}: A family specification for the \code{family} argument of
 #'   [mfp2()]. The specification from \code{survreg_family()} can also be
 #'   used with [mfpi()].
 #'
@@ -77,7 +76,6 @@
 #' )
 #' }
 #' @seealso [survival::survreg()], [mfp2()], [mfpi()]
-#' @rdname survival_families
 #' @export
 survreg_family <- function(dist = "weibull", scale = 0, parms = NULL) {
   scale_supplied <- !missing(scale)
@@ -153,7 +151,7 @@ survreg_family <- function(dist = "weibull", scale = 0, parms = NULL) {
 #' for stratified data. \emph{Biometrics}, 67(2), 661--670.
 #' \doi{10.1111/j.1541-0420.2010.01493.x}
 #'
-#' @rdname survival_families
+#' @rdname mfp2_families
 #' @export
 finegray_family <- function(etype = NULL, timefix = TRUE,
                             strata_action = c("both", "censoring", "baseline")) {
@@ -185,13 +183,19 @@ finegray_family <- function(etype = NULL, timefix = TRUE,
 }
 
 
-#' GEE Family Specification
-#'
+#' @rdname mfp2_families
+#' @section GEE family:
 #' Use \code{gee_family()} with [mfp2()] to model outcomes measured more
 #' than once within independent groups, such as repeated measurements from
 #' the same person. Supply the group identifier through \code{mfp2()}'s
 #' \code{id} argument. If measurement order matters, supply \code{waves}.
 #'
+#' All three selection criteria in [mfp2()] are available for GEE models.
+#' The default is \code{criterion = "aic"}, which uses QICu. BIC selection
+#' uses a BIC-like score based on quasi-likelihood, and p-value selection
+#' uses approximate tests for GEE. Under AIC or BIC selection,
+#' \code{select = 1} does not force a predictor into the model; use the
+#' \code{keep} argument of [mfp2()] instead.
 #' @param family Response family: a family object, function, or name for
 #'   \code{gaussian}, \code{binomial}, \code{poisson}, or \code{Gamma},
 #'   with any link the family supports, for example
@@ -218,15 +222,7 @@ finegray_family <- function(etype = NULL, timefix = TRUE,
 #'   number of \code{"observations"}. This setting does not affect AIC
 #'   or p-value selection.
 #'
-#' @details
-#' All three selection criteria in [mfp2()] are available for GEE models.
-#' The default is \code{criterion = "aic"}, which uses QICu. BIC selection
-#' uses a BIC-like score based on quasi-likelihood, and p-value selection
-#' uses approximate tests for GEE. Under AIC or BIC selection,
-#' \code{select = 1} does not force a predictor into the model; use the
-#' \code{keep} argument of [mfp2()] instead.
-#'
-#' @return A family specification to supply as the \code{family} argument
+#' @return For \code{gee_family()}: A family specification to supply as the \code{family} argument
 #'   of [mfp2()].
 #'
 #' @references
@@ -339,8 +335,8 @@ gee_family <- function(family = stats::gaussian(),
 }
 
 
-#' Multinomial Logistic Family
-#'
+#' @rdname mfp2_families
+#' @section Multinomial family:
 #' Use \code{multinomial_family()} with [mfp2()] or [mfpi()] when the outcome
 #' has at least three categories with no natural order. Choose one category
 #' as the reference; the model describes each other category in relation
@@ -350,20 +346,18 @@ gee_family <- function(family = stats::gaussian(),
 #' category comparisons. The strength and direction of its association
 #' may differ between categories.
 #'
+#' The response can be a factor, a vector of character or numeric category
+#' labels, or a numeric matrix of category counts. It must contain at least
+#' three categories. Counts must be nonnegative whole numbers, every row
+#' must have at least one count, and every category must be represented in
+#' the weighted data.
 #' @param reference Optional reference category. For a factor response,
 #'   give a factor level; for a count-matrix response, give a column name
 #'   or its one-based column number. If \code{NULL}, the first factor level
 #'   or count-matrix column is used. Character and numeric category labels
 #'   are converted to factor levels before the reference is chosen.
 #'
-#' @details
-#' The response can be a factor, a vector of character or numeric category
-#' labels, or a numeric matrix of category counts. It must contain at least
-#' three categories. Counts must be nonnegative whole numbers, every row
-#' must have at least one count, and every category must be represented in
-#' the weighted data.
-#'
-#' @return A family specification to supply as the \code{family} argument
+#' @return For \code{multinomial_family()}: A family specification to supply as the \code{family} argument
 #'   of [mfp2()] or [mfpi()].
 #'
 #' @examples
@@ -422,18 +416,13 @@ multinomial_family <- function(reference = NULL) {
 }
 
 
-#' Ordinal Family
-#'
+#' @rdname mfp2_families
+#' @section Ordinal family:
 #' Use \code{ordinal_family()} with [mfp2()] or [mfpi()] when the outcome
 #' has categories with a meaningful order, such as low, medium, and high.
 #' The default \code{"logistic"} link gives a proportional-odds model.
 #' The optional \pkg{rms} package (version 7.0-0 or later) is required.
 #'
-#' @param link Relationship used to model the ordered outcome. Choose
-#'   \code{"logistic"} (default), \code{"probit"}, \code{"loglog"},
-#'   \code{"cloglog"}, or \code{"cauchit"}.
-#'
-#' @details
 #' Supply the outcome as an ordered factor to specify the category order.
 #' Numeric outcomes are ordered from smallest to largest. Character
 #' outcomes and unordered factors are ordered alphabetically; \code{mfp2()}
@@ -444,8 +433,11 @@ multinomial_family <- function(reference = NULL) {
 #' outcome categories. Optional case weights must be finite and strictly
 #' positive. They are used without normalisation in selection and final fitting.
 #' BIC uses the number of fitted rows as its sample size.
+#' @param link Relationship used to model the ordered outcome. Choose
+#'   \code{"logistic"} (default), \code{"probit"}, \code{"loglog"},
+#'   \code{"cloglog"}, or \code{"cauchit"}.
 #'
-#' @return A family specification to supply as the \code{family} argument
+#' @return For \code{ordinal_family()}: A family specification to supply as the \code{family} argument
 #'   of [mfp2()] or [mfpi()].
 #'
 #' @examples
@@ -501,24 +493,23 @@ ordinal_family <- function(link = c("logistic", "probit", "loglog",
 }
 
 
-#' Negative-Binomial Family
-#'
+#' @rdname mfp2_families
+#' @section Negative-binomial family:
 #' Use \code{negbin_family()} with [mfp2()] or [mfpi()] for overdispersed
 #' count outcomes. The regression coefficients and the negative-binomial
 #' dispersion parameter \eqn{\theta} are estimated jointly by maximum
 #' likelihood with [fastglm::fastglm_nb()], using the variance function
 #' \eqn{\mu + \mu^2 / \theta}.
 #'
+#' When the data show no overdispersion, the likelihood is highest as
+#' \eqn{\theta \to \infty}. The fit is then the Poisson limit: \eqn{\theta}
+#' is reported as `Inf`, the coefficients and log-likelihood are those of the
+#' Poisson model, and a single message is shown for the final model. Such
+#' fits are valid and are used in model selection like any other.
+#'
 #' \code{family = "negbin"} is shorthand for
 #' \code{negbin_family(link = "log")} and gives the same model.
 #'
-#' @param link Link function relating the expected count \eqn{\mu} to the
-#'   linear predictor \eqn{\eta}. One of \code{"log"} (the default,
-#'   \eqn{\log\mu = \eta}), \code{"sqrt"} (\eqn{\sqrt{\mu} = \eta}), or
-#'   \code{"identity"} (\eqn{\mu = \eta}). These are the links supported by
-#'   [fastglm::fastglm_nb()].
-#'
-#' @details
 #' The response must contain finite, nonnegative integer counts.
 #'
 #' Coefficients, fitted functions, contrasts, and \code{type = "link"}
@@ -541,10 +532,15 @@ ordinal_family <- function(link = c("logistic", "probit", "loglog",
 #' a positive \code{shift}, help keep these links valid.
 #'
 #' Negative-binomial models require the suggested \pkg{fastglm} package
-#' (version 0.1.1 or later). Generalized estimating equations via
+#' (version 0.1.5 or later). Generalized estimating equations via
 #' [gee_family()] do not support negative-binomial responses.
+#' @param link Link function relating the expected count \eqn{\mu} to the
+#'   linear predictor \eqn{\eta}. One of \code{"log"} (the default,
+#'   \eqn{\log\mu = \eta}), \code{"sqrt"} (\eqn{\sqrt{\mu} = \eta}), or
+#'   \code{"identity"} (\eqn{\mu = \eta}). These are the links supported by
+#'   [fastglm::fastglm_nb()].
 #'
-#' @return A family specification to supply as the \code{family} argument
+#' @return For \code{negbin_family()}: A family specification to supply as the \code{family} argument
 #'   of [mfp2()] or [mfpi()].
 #'
 #' @examples
@@ -552,7 +548,7 @@ ordinal_family <- function(link = c("logistic", "probit", "loglog",
 #' negbin_family(link = "sqrt")
 #'
 #' if (requireNamespace("fastglm", quietly = TRUE) &&
-#'     "fastglm_nb" %in% getNamespaceExports("fastglm")) {
+#'     utils::packageVersion("fastglm") >= "0.1.5") {
 #'   set.seed(45)
 #'   n <- 200
 #'   count_data <- data.frame(x = stats::runif(n, 1, 4))

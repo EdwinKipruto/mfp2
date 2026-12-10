@@ -458,7 +458,7 @@ automatically.}
 \item{fitter}{The GLM fitting method: `"base"` (default) or `"fastglm"`.
 The latter requires the optional `fastglm` package. Ordinary GLMs warn
 and retry with the base fitter if `fastglm` is unavailable or fitting
-fails. Negative-binomial models require `fastglm` and select it
+fails. Negative-binomial models require `fastglm` (0.1.5 or later) and select it
 automatically. Survival models are unaffected by this argument.}
 
 \item{formula}{A model formula containing the response, grouping variable,

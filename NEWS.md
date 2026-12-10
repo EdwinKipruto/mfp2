@@ -7,119 +7,47 @@ the selected design or reject affected non-unit scales.
 The simplest safe solution is to require scale = 1 for zero-handled predictors
 that can use log terms without a retained zero indicator
 
-# mfp2 (development)
+# mfp2 1.1.2
 
-* Spike-at-zero FP terms now enter the backfitting cycles as a linear term
-  plus the zero indicator, the form used to determine the visiting order,
-  until their first spike decision. Previously they started without the
-  indicator, unlike spike spline terms. This can change the results of
-  multivariable fits with `spike` terms that are not visited first.
+## New features
 
-* A spike spline term eliminated under p-value selection now records the
-  spike decision "continuous only", as FP terms and AIC/BIC selection do.
-  Only the stored `spike_dec` metadata changes, not the fitted model.
+* Spline terms: restricted cubic splines (`rcs()`) and cubic B-splines
+  (`bs()`) in formulas, and `rcs_spec()`/`bs_spec()` with the new `splines`
+  argument in the matrix interface. Nested candidates are selected alongside
+  FP terms and support `catzero` and `spike`. See `vignette("splines")`.
+* Fixed FP powers: `fp(x, powers = c(0, 1), fixed_powers = TRUE)` (or
+  `fixed_powers_vars`) keeps a given function and tests it for inclusion only.
+* `plot(show_knots = TRUE)` marks the selected spline knots.
+* `update()` now reruns the full selection for `mfp2` and `mfpi` objects.
+* New `confint()`, `anova()`, and `family()` methods for `mfpi` objects, and
+  a `print()` method for family specifications.
 
-* Formula terms that create several columns, other than factors, `rcs()`
-  and `bs()` (for example `poly(x, 3)`, `splines::bs(x)` or
-  `splines::ns(x)`), now give an error. Previously each basis column was
-  silently treated as a separate predictor and FP-transformed and selected
-  on its own, which has no meaning as a function of `x`.
+## Negative-binomial models
 
-* Automatic spline knots: a nested basis that cannot be constructed
-  numerically now leads to a retry with a lower maximum df instead of an
-  error.
+* Negative-binomial models now require fastglm 0.1.5 or later.
+* Data without overdispersion no longer stop the run: the Poisson-limit fit
+  (`theta = Inf`) is accepted, reported once, and printed as `Theta: Inf`.
 
-* New vignette `vignette("splines")` describing the spline methodology:
-  spline types, nested candidate models, the function selection
-  procedure, spike-at-zero handling, and user-supplied knots.
+## Changes in behaviour
 
-* Added user-specified fixed FP powers: `fp(x, powers = c(0, 1),
-  fixed_powers = TRUE)` in formulas and `fixed_powers_vars` with `powers`
-  in `mfp2.default()`. The given function is only tested for inclusion and
-  counts one df per coefficient (no power df). Works with `zero`,
-  `catzero` and `spike`; not with `acd`, splines or `term_groups`. In
-  `mfpi()`, adjustment variables can use fixed powers (also via
-  `fixed_powers_vars`); the group and interaction variables cannot.
-  `fp_terms` gains a `fixed_powers` column and labels show "FP(...) fixed".
+* `logLik()` for `mfp2` objects counts the estimated FP powers in its df, so
+  `AIC()` and `BIC()` penalise them.
+* `anova()`, `drop1()`, and `add1()` for `mfp2` objects, and single-model
+  methods such as `fitted()` and `residuals()` for `mfpi` objects, now give
+  an informative error instead of misleading results.
+* Formulas without an intercept, multi-column terms such as `poly(x, 3)`,
+  and spline terms in `mfpi()` now give a clear error.
+* Spike-at-zero FP terms start the backfitting cycles with their zero
+  indicator, which can change results when they are not visited first.
+* The default multinomial `control$maxit` is raised from 300 to 1000.
 
-* Added RCS and nested cubic B-splines to the numeric matrix interface, so
-  spline terms can be selected alongside fractional polynomials. Use the new
-  `splines` argument with named spline types for automatic knots or `bs_spec()`
-  and `rcs_spec()` for user-supplied knots. Existing `catzero_vars` and
-  `spike_vars` apply; prediction and plotting use the fitted knots.
-* Added cubic B-spline formula terms with fixed boundary knots and nested
-  interior-knot subsets. Selection compares exclusion and linearity with
-  spline candidates; fitted knots are reused for prediction.
-* Added B-spline support to term predictions, plots, printed results, and
-  summaries, including separate exact-zero indicators and spike selection.
-* Added per-cycle RCS and B-spline progress tables for verbose fitting, with
-  total model DF, deviance, and the active selection criterion. Spline plot
-  titles now identify the variable and selected form.
-* Expanded RCS and spline documentation, examples, and tests.
-* Simpler RCS candidates now use evenly spread subsets of the fixed knots:
-  both boundary knots are kept and interior knots are added from the middle
-  outwards, one at a time (for `df = 4`, the `df = 2` candidate uses the 5th,
-  50th and 95th percentile knots instead of the 5th, 72.5th and 95th). The
-  candidates remain nested, so the closed tests are unchanged in validity,
-  but selected RCS models can differ from earlier development versions.
-  Individual RCS coefficients are a reparameterisation of the `rms::rcs()`
-  basis; fitted values and predictions are unaffected. Fits saved before this
-  change still predict with their original basis.
-* B-spline candidates now use the same middle-out rule, adding one interior
-  knot at a time instead of two, so every coefficient count from 4 to the
-  maximum is a candidate (for `df = 6`: the 50th-percentile knot, then the
-  25th and 50th, then all three). Selected B-spline models can differ from
-  earlier development versions.
-* Fixed formula `rcs()` and `bs()` terms in multinomial models, which failed
-  with "coefficient metadata for grouped term ... is missing".
-* Spline models no longer need an extra backfitting cycle to converge, and
-  `cycles = 1` no longer reports non-convergence when nothing changed.
-* In the matrix interface, `df` now sets FP degrees of freedom only. A spline's
-  maximum df is set with `bs_spec(df = )` or `rcs_spec(df = )`; a named `df`
-  entry for a spline column is an error.
-* Automatic RCS knots never exceed the requested `df`: when heavy ties force
-  the alternative Hmisc rule and it yields extra knots, the outer knots and
-  the interior knots nearest the standard quantiles are kept, with a warning.
-* `print()` now lists spline terms with a zero indicator as nonlinear when
-  more than one spline column is selected, and `fp_terms` reports `catzero`,
-  `spike`, and `prop_zero` for spline terms.
-* The default multinomial iteration cap (`control$maxit`) is raised from 300
-  to 1000, so slow but well-behaved candidate fits converge instead of
-  stopping p-value selection. Fits that already converged are unchanged;
-  under AIC/BIC, candidates that previously failed to converge may now be
-  compared.
-* `mfpi()` now stops with a clear error for `rcs()` and `bs()`
-  terms. Previously their basis columns were silently selected as unrelated
-  FP terms, which did not give a spline model.
-* Automatic B-spline knots are limited by the number of distinct values (a
-  spline with `df` coefficients needs at least `df + 1`), with a warning when
-  `df` is reduced. Predictors with fewer than five distinct values now give a
-  clear error for both spline types instead of a rank-deficiency error.
-* With `Boundary.knots` narrower than the data, automatic B-spline knots are
-  placed from observations inside the boundaries, and a warning reports
-  fitting values outside them.
-* `rcs()` and `bs()` infer `df` from supplied `knots` when `df`
-  is not given, as the matrix interface already did.
-* Spline terms accept non-syntactic variable names, such as `` rcs(`my x`) ``.
-* Spline calls inside interactions or other expressions (for example
-  `rcs(x):z` or `I(rcs(x))`) now give a clear error.
-* In the matrix interface, a named `shift` or `scale` entry for a spline column
-  is an error; a single value applies to FP columns only.
-* Fixed `plot()` and `predict()` without `newdata` for multinomial models with
-  spline terms.
-* Spline selection is faster. Under p-value selection, candidate spline models
-  are fitted only when a test needs them, and a spline step whose adjustment
-  model is unchanged since its previous visit (for example in the cycle that
-  confirms convergence) reuses its earlier result. Selected models are
-  unchanged; with `verbose = TRUE`, p-value candidate tables list only the
-  fitted candidates. Multinomial models, whose fits use random starting
-  weights, fit every candidate as before. Set
-  `options(mfp2.spline_lazy_fits = FALSE)` or
-  `options(mfp2.spline_step_memo = FALSE)` to turn either off.
-* The convergence message now reads "MFP algorithm converged after N
-  cycle(s)".
-* Documented that `bs()` extrapolates as a cubic polynomial
-  beyond the boundary knots.
+## Fixes, documentation, and data
+
+* `sigma()`, `cooks.distance()`, and `rstandard()` now work for binomial,
+  Poisson, and negative-binomial models.
+* Help pages are consolidated in `?"mfp2-methods"`, `?"mfpi-methods"`,
+  `?mfp2_families`, and `?spline_terms`.
+* The `pima` dataset has been removed at the request of the data collectors.
 
 # mfp2 1.1.1
 

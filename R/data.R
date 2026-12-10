@@ -1,4 +1,4 @@
-#' Artificial dataset with continuous response
+#' Artificial Data with a Continuous Response
 #'
 #' The ART data set mimics the GBSG breast cancer study in terms of the
 #' distribution of predictors and correlation structure.
@@ -21,7 +21,10 @@
 #' str(art)
 "art"
 
-#' Breast cancer dataset used in Royston and Sauerbrei (2008) book.
+#' German Breast Cancer Study Group Data
+#'
+#' Dataset analysed in Royston and Sauerbrei (2008), *Multivariable Model-Building*,
+#' Wiley.
 #'
 #' @name gbsg
 #' @docType data
@@ -48,37 +51,10 @@
 "gbsg"
 
 
-#' Pima Indians dataset used in Royston and Sauerbrei (2008) book.
+#' Prostate Cancer Data
 #'
-#' The dataset arises from an investigation of potential predictors of
-#' the onset of diabetes in a cohort of 768 female Pima Indians of whom 268
-#' developed diabetes. Missing values were imputed using the ice procedure
-#' for Stata.
-#'
-#' @name pima
-#' @docType data
-#' @usage data(pima)
-#' @keywords data
-#' @format A dataset with 768 observations and 10 variables.
-#' \describe{
-#'   \item{id}{Patient identifier.}
-#'   \item{pregnant}{Number of times pregnant.}
-#'   \item{glucose}{Plasma glucose concentration at 2h in an oral glucose tolerance test.}
-#'   \item{diastolic}{Diastolic blood pressure in mmHg.}
-#'   \item{triceps}{Triceps skin fold thickness in mm.}
-#'   \item{insulin}{2-h serum insulin.}
-#'   \item{bmi}{Body mass index.}
-#'   \item{diabetes}{Diabetes pedigree function.}
-#'   \item{age}{Age in years.}
-#'   \item{y}{Binary outcome variable (diabetes, yes/no).}
-#' }
-#' @examples
-#' data(pima)
-#' str(pima)
-"pima"
-
-
-#' Prostate cancer dataset used in Royston and Sauerbrei (2008) book.
+#' Dataset analysed in Royston and Sauerbrei (2008), *Multivariable Model-Building*,
+#' Wiley.
 #'
 #' @name prostate
 #' @docType data
@@ -101,7 +77,10 @@
 #' str(prostate)
 "prostate"
 
-#' Advanced prostate cancer dataset used in Royston and Sauerbrei (2008) book.
+#' Advanced Prostate Cancer Trial Data
+#'
+#' Dataset analysed in Royston and Sauerbrei (2008), *Multivariable Model-Building*,
+#' Wiley.
 #'
 #' @name advanced_prostate_cancer
 #' @docType data

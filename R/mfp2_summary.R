@@ -18,8 +18,8 @@
 #                                     two methods stay in exact agreement.
 #
 # =============================================================================
-#' Summarize an `mfp2` Model Fit
-#'
+#' @rdname mfp2-methods
+#' @section Summary:
 #' Produces a structured, MFP-aware summary of a fitted [mfp2()] model. Unlike
 #' the raw model-specific summary output, this
 #' method separates interpretable linear terms from fractional-polynomial (FP)
@@ -31,7 +31,6 @@
 #' estimate, standard error, z statistic, and p-value for each non-reference
 #' logit. Model-fit values are reported as minus twice the log likelihood.
 #'
-#' @details
 #' The summary is organised into the following sections:
 #' \itemize{
 #'   \item \strong{Selection Overview}: a compact overview of the selected
@@ -78,10 +77,10 @@
 #' It also reports interpretation-critical nuisance parameters: the
 #' distribution, fixed or estimated scale, scale strata, and censoring pattern
 #' for `survreg` models; estimated or fixed dispersion for Gaussian, Gamma, and
-#' inverse-Gaussian GLMs; and the estimated theta for negative-binomial models.
+#' inverse-Gaussian GLMs; and the estimated theta for negative-binomial models
+#' (`Inf` at the Poisson limit).
 #' Ordinal and multinomial headers additionally report unweighted frequencies
 #' of the responses used for fitting.
-#'
 #' @section Coefficient statistics:
 #' The linear-terms table reports the coefficient statistics from the applicable
 #' GLM, Cox, or `survreg` summary. For a robust Cox fit, it uses the robust
@@ -90,7 +89,6 @@
 #' model summary, they are calculated from the fitted coefficients and
 #' [stats::vcov()] when possible.
 #'
-#' @param object A fitted [mfp2()] object.
 #' @param formulas Logical. If \code{TRUE}, append the fitted-function formula
 #'   for each nonlinear variable. Default \code{FALSE}.
 #' @param basis Logical. If \code{TRUE}, append a table of the individual fitted
@@ -101,13 +99,7 @@
 #'   \code{FALSE}.
 #' @param notes Logical. If \code{FALSE}, suppress the explanatory model-df note
 #'   when the structured summary is printed. Default \code{TRUE}.
-#' @param digits Number of decimal places used when printing numeric output
-#'   other than fractional-polynomial powers and degrees of freedom. Defaults
-#'   to 3.
-#' @param ... Further arguments. When \code{raw = TRUE}, passed to the
-#'   underlying summary method; otherwise ignored.
-#'
-#' @return
+#' @return For \code{summary()}:
 #' When \code{raw = FALSE}, an object of class \code{"summary.mfp2"}: a list
 #' with components \code{call}, \code{family}, \code{criterion},
 #' \code{converged}, \code{n}, \code{nevents}, model-specific components
@@ -572,7 +564,7 @@ mfp2_summary_model_metadata <- function(object,
       out$link <- "log"
     }
     if (is.numeric(object$theta) && length(object$theta) == 1L &&
-        is.finite(object$theta) && object$theta > 0) {
+        !is.na(object$theta) && object$theta > 0) {
       out$theta <- unname(object$theta)
     }
   }
@@ -637,6 +629,16 @@ mfp2_summary_model_metadata <- function(object,
         out$dispersion_fixed <- FALSE
       }
     }
+  }
+
+  # Binomial, Poisson, and negative-binomial GLMs have a fixed unit GLM
+  # dispersion. Record it, as stats::summary.glm() does, so that methods
+  # inherited from "glm" that read summary(object)$dispersion (sigma(),
+  # cooks.distance(), rstandard(), influence.measures()) work. The printed
+  # summary does not display it for these families.
+  if (isTRUE(family_string %in% c("binomial", "poisson", "negbin"))) {
+    out$dispersion <- 1
+    out$dispersion_fixed <- TRUE
   }
 
   if (mfp2_family_is_ordinal(family_string)) {
@@ -1158,7 +1160,11 @@ mfp2_print_model_specific_parameters <- function(family_string, metadata,
   }
 
   if (identical(family_string, "negbin") && length(metadata$theta) == 1L) {
-    cat(sprintf("Theta: %s (estimated)\n", fmt(metadata$theta)))
+    if (is.infinite(metadata$theta)) {
+      cat("Theta: Inf (estimated; Poisson limit, no overdispersion)\n")
+    } else {
+      cat(sprintf("Theta: %s (estimated)\n", fmt(metadata$theta)))
+    }
   }
 
   if (isTRUE(family_string %in% c(
@@ -3729,16 +3735,10 @@ mfp2_format_model_fit_block <- function(values, digits, heading_printer,
   }
 }
 
-#' Print a Summary of an `mfp2` Model Fit
-#'
+#' @rdname mfp2-methods
+#' @section Printing a summary:
 #' Renders the structured summary produced by [summary.mfp2()].
-#'
-#' @param x An object of class \code{"summary.mfp2"}.
-#' @param notes Logical. If \code{FALSE}, suppress the explanatory model-df
-#'   note. Defaults to the value stored by [summary.mfp2()].
-#' @param ... Not used.
-#'
-#' @return Invisibly returns \code{x}.
+#' @return For \code{print.summary.mfp2()}: Invisibly returns \code{x}.
 #'
 #' @seealso [summary.mfp2()], [print.mfp2()]
 #'

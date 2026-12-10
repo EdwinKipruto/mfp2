@@ -23,7 +23,8 @@ procedure.
   variable and continuous, binary, or categorical variables.
 
 Fitted models can be examined using `print()`, `summary()`, and `coef()`,
-used for prediction with `predict()`, and visualised with `plot()`.
+used for prediction with `predict()`, and visualised with `plot()`. These
+and the other methods are documented in [mfp2-methods] and [mfpi-methods].
 }
 
 \section{Supported models}{
@@ -32,7 +33,8 @@ used for prediction with `predict()`, and visualised with `plot()`.
 [stats::glm()]: Gaussian, binomial, Poisson, Gamma, and inverse-Gaussian
 regression, including the links accepted by their family objects. Quasi
 families are not supported because MFP selection requires a likelihood.
-Optional negative-binomial fitting requires the `fastglm` package.
+Optional negative-binomial fitting requires the `fastglm` package
+(version 0.1.5 or later).
 Multinomial logistic models use [multinomial_family()] and the `nnet`
 package. Their selected FP transformations are common across logits and
 their regression coefficients are logit specific.

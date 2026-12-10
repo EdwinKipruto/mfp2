@@ -3,7 +3,7 @@
 \docType{data}
 \name{prostate}
 \alias{prostate}
-\title{Prostate cancer dataset used in Royston and Sauerbrei (2008) book.}
+\title{Prostate Cancer Data}
 \format{
 A dataset with 97 observations and 9 variables.
 \describe{
@@ -22,7 +22,8 @@ A dataset with 97 observations and 9 variables.
 data(prostate)
 }
 \description{
-Prostate cancer dataset used in Royston and Sauerbrei (2008) book.
+Dataset analysed in Royston and Sauerbrei (2008), *Multivariable Model-Building*,
+Wiley.
 }
 \examples{
 data(prostate)

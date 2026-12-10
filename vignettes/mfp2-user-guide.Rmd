@@ -191,7 +191,9 @@ For example, `binomial(link = "probit")` changes the binomial link.
 corresponding family constructors. Quasi-likelihood GLM families are not
 supported.
 
-Negative-binomial models require `fastglm` package. Ordinal models require the
+Negative-binomial models require the `fastglm` package, version 0.1.5 or
+later. If the data show no overdispersion, the negative-binomial fit is the
+Poisson limit and theta is reported as `Inf`. Ordinal models require the
 optional `rms` package, version 7.0-0 or later. GEE models use `geepack`;
 their cluster identifiers are supplied through `id` and measurement order,
 when needed, through `waves`. Rows belonging to each cluster must be
@@ -1604,71 +1606,6 @@ The formula interface creates and groups factor contrasts automatically
 and is therefore simpler for most users. See
 [Subsetting and analysis populations](#subsetting-analysis-populations)
 for the rules applied when subsetting factors and grouped matrix terms.
-
-# Logistic regression
-
-To fit logistic regression with `mfp2()`, use `family = binomial()`,
-which uses the logit link by default. The equivalent shorthand is
-`family = "binomial"`.
-
-We illustrate this using the `pima` dataset, available from the
-[MFP website](https://mfp.imbi.uni-freiburg.de/book/). It contains
-768 women, including 268 with diabetes, and eight candidate predictors.
-The outcome `y` is coded `1` for diabetes and `0` otherwise. The
-predictor named `diabetes` is the diabetes pedigree function.
-
-Missing values in the packaged dataset have already been imputed.
-Further details are given in `?pima` and Royston and Sauerbrei
-(2008, Section 9.7).
-
-A binomial response can be supplied as a binary 0/1 vector, a two-level
-factor, or grouped counts using `cbind(successes, failures)`. For a
-factor response, the first level represents failure and the second
-represents success.
-
-```{r logistic-fit, eval=TRUE}
-data("pima")
-head(pima)
-
-fit <- mfp2(
-  y ~ fp(pregnant) + fp(glucose) + fp(diastolic) + fp(triceps) +
-    fp(insulin) + fp(bmi) + fp(diabetes) + fp(age),
-  data = pima,
-  family = binomial(),
-  verbose = FALSE
-)
-
-fit
-```
-
-The example selects four predictors:
-
-- `glucose` and the diabetes pedigree function (`diabetes`), each
-  with power `1`.
-- `bmi`, with power `-2`.
-- `age`, with FP2 powers `0` and `3`.
-
-These effects describe changes in the log-odds of diabetes. For
-nonlinear functions, the shape is more informative than the individual
-coefficients.
-
-The following plots show the selected functions with pointwise
-95% confidence intervals and component-plus-residual points.
-The vertical axis is on the log-odds scale, not the probability scale.
-
-```{r logistic-functions, eval=has_patchwork, fig.cap="Pima data. Selected predictor contributions on the log-odds scale, with pointwise 95% confidence intervals and component-plus-residual points.", fig.width=7, fig.height=6, out.width="100%", fig.align="center"}
-plots <- plot(fit)
-patchwork::wrap_plots(plots, ncol = 2)
-```
-
-The following code displays the predicted probability of diabetes for
-each of the first five observations in `pima`:
-
-```{r logistic-probabilities, eval=TRUE}
-new_observations <- pima[1:5, , drop = FALSE]
-
-predict(fit, newdata = new_observations, type = "response")
-```
 
 # Survival data
 

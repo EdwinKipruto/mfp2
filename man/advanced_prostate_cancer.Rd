@@ -3,7 +3,7 @@
 \docType{data}
 \name{advanced_prostate_cancer}
 \alias{advanced_prostate_cancer}
-\title{Advanced prostate cancer dataset used in Royston and Sauerbrei (2008) book.}
+\title{Advanced Prostate Cancer Trial Data}
 \format{
 A dataset with 475 observations (338 deaths) and 17 variables.
 \describe{
@@ -30,7 +30,8 @@ A dataset with 475 observations (338 deaths) and 17 variables.
 data(advanced_prostate_cancer)
 }
 \description{
-Advanced prostate cancer dataset used in Royston and Sauerbrei (2008) book.
+Dataset analysed in Royston and Sauerbrei (2008), *Multivariable Model-Building*,
+Wiley.
 }
 \examples{
 data(advanced_prostate_cancer)

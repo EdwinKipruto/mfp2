@@ -460,13 +460,14 @@ test_that("predict.mfp2() works for Cox models", {
 # Test purpose: Ensures factor binomial responses do not break inherited
 # predict.glm(se.fit = TRUE) behavior.
 test_that("predict.mfp2() with se.fit = TRUE works for factor binomial response", {
-  data("pima", package = "mfp2")
+  data("gbsg", package = "mfp2")
 
-  x_pima <- as.matrix(pima[, c("glucose", "bmi", "age")])
-  y_factor <- factor(pima$y, levels = c(0, 1), labels = c("no", "yes"))
+  x_bin <- as.matrix(gbsg[, c("age", "size", "pgr")])
+  y_factor <- factor(as.integer(gbsg$nodes > 3), levels = c(0, 1),
+                     labels = c("no", "yes"))
 
   fit <- mfp2(
-    x_pima,
+    x_bin,
     y_factor,
     family = "binomial",
     verbose = FALSE
@@ -477,8 +478,8 @@ test_that("predict.mfp2() with se.fit = TRUE works for factor binomial response"
   expect_true(is.list(result))
   expect_true("fit" %in% names(result))
   expect_true("se.fit" %in% names(result))
-  expect_length(result$fit, nrow(x_pima))
-  expect_length(result$se.fit, nrow(x_pima))
+  expect_length(result$fit, nrow(x_bin))
+  expect_length(result$se.fit, nrow(x_bin))
   expect_identical(fit$y_original, y_factor)
 })
 

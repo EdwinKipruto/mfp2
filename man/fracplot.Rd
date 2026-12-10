@@ -2,7 +2,7 @@
 % Please edit documentation in R/fracplot.R
 \name{fracplot}
 \alias{fracplot}
-\title{Deprecated Fractional-Polynomial Plotting Interface}
+\title{Deprecated Fractional-Polynomial Plotting Function}
 \usage{
 fracplot(
   model,

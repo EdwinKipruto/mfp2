@@ -8,10 +8,12 @@
 #' @param fit Result returned by `select_spline_step()`.
 #' @param spec Fitted RCS or cubic B-spline specification.
 #' @param family_string Family identifier, used for GEE progress labels.
+#' @param keep Whether the term is in `keep`; shown in the heading.
 #' @return Invisibly returns `NULL` after printing the candidate table.
 #' @keywords internal
 #' @noRd
-print_spline_step <- function(xi, criterion, fit, spec, family_string) {
+print_spline_step <- function(xi, criterion, fit, spec, family_string,
+                              keep = FALSE) {
   criterion <- tolower(criterion)
   is_gee <- mfp2_family_is_gee(family_string)
   form <- if (identical(spec$type, "bspline")) "bs" else "rcs"
@@ -99,7 +101,18 @@ print_spline_step <- function(xi, criterion, fit, spec, family_string) {
       format_metric(metric[, criterion])
   }
 
-  cat(sprintf("\nVariable: %s\n", xi))
+  # Flag the same active settings in the heading as FP terms do
+  # (print_mfp_step()).
+  active_flags <- c(
+    if (isTRUE(keep)) "keep = TRUE",
+    if (isTRUE(spec$spike)) "spike = TRUE"
+  )
+  flag_suffix <- if (length(active_flags)) {
+    sprintf(" (%s)", paste(active_flags, collapse = ", "))
+  } else {
+    ""
+  }
+  cat(sprintf("\nVariable: %s%s\n", xi, flag_suffix))
   # Keep model labels in the unheaded first column and align all fields.
   columns <- c(list(c("", vapply(keys, label, character(1L)))),
                lapply(names(output), function(name) c(name, output[[name]])))

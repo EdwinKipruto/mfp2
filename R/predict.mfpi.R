@@ -2380,6 +2380,7 @@ mfpi_build_ordinary_design <- function(object, term, fit_result, newdata,
   required_input_columns <- unique(c(
     term, focal_input_columns, object$group_var, raw_adj_cols
   ))
+  stop_if_duplicated_prediction_columns(colnames(newdata), required_input_columns)
 
   if (!isTRUE(newdata_is_training_internal) &&
       isTRUE(object$formula_interface) &&
@@ -2545,7 +2546,19 @@ mfpi_build_ordinary_design <- function(object, term, fit_result, newdata,
     orig <- object$group_levels_original
     new <- object$group_levels_new
     if (!is.null(orig) && !is.null(new) && length(orig) == length(new)) {
-      hit <- match(as.character(group_raw), as.character(orig))
+      level_map <- object$group_level_map
+      numeric_levels <- is.numeric(group_raw) && is.data.frame(level_map) &&
+        is.numeric(level_map$input) && nrow(level_map) == length(orig) &&
+        identical(as.character(level_map$original), as.character(orig)) &&
+        identical(as.character(level_map$original), as.character(level_map$input))
+      hit <- if (numeric_levels) {
+        # Numeric groups are matched on their exact values. Their character
+        # labels keep only 15 significant digits, so distinct values such as
+        # 1 and 1 + .Machine$double.eps can share a label.
+        match(as.numeric(group_raw), level_map$input)
+      } else {
+        match(as.character(group_raw), as.character(orig))
+      }
       if (anyNA(hit)) {
         bad <- unique(group_raw[is.na(hit)])
         stop(

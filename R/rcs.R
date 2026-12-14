@@ -3,12 +3,19 @@
 #' `rcs()` specifies a nested restricted cubic spline in an `mfp2()` formula.
 #' `df` is the maximum number of coefficients, including the linear term.
 #' Knots include both boundary knots; hence `length(knots) == df + 1`.
+#' `df = 1` is the linear term without knots: as for `fp(x, df = 1)`, only
+#' its inclusion is tested, and `catzero`, `spike`, `select`, `alpha` and
+#' `force_max` apply as for larger `df`.
 #' When knots are omitted, knots follow the placement rules used by
 #' `rms::rcs()`, without requiring rms or Hmisc, including its handling of
 #' frequent extreme values (`options(fractied)`). One difference: if heavily
 #' tied values force the alternative rule and it gives more knots than
 #' requested, the two outer knots and the interior knots nearest the
-#' standard quantiles are kept, so `df` is never exceeded. Knots are placed once for
+#' standard quantiles are kept, so `df` is never exceeded. As in `rms`, with
+#' fewer than 100 observations the outer knots move to the fifth smallest
+#' and fifth largest values; when a frequent extreme value leaves fewer than
+#' five other observations, `rms` stops with an error, whereas `mfp2()`
+#' keeps the quantile knots. Knots are placed once for
 #' the maximum `df` and held fixed. Simpler candidates use subsets of those
 #' knots: both boundary knots are always kept and interior knots are added
 #' from the middle outwards, one at a time, alternating sides. With an even
@@ -22,8 +29,21 @@
 #' Because the design columns are arranged so each candidate is a column
 #' prefix, individual spline coefficients are a reparameterisation of the
 #' `rms::rcs()` basis; fitted values and predictions are unaffected.
-#' For `catzero` or `spike`, the predictor must be nonnegative and automatic
-#' knots are calculated from positive fitting observations. Spike eligibility
+#' Beyond the boundary knots the fitted function is a straight line, and
+#' predictions there stay exactly linear however far they are from the data.
+#' For `catzero` or `spike`, the predictor must be nonnegative and, as for
+#' FP terms, the spline describes the positive values only: automatic knots
+#' are calculated from positive fitting observations, and every spline column
+#' is zero at exact-zero rows (before centering), whatever the knots, so the
+#' zero group is described by the indicator alone.
+#' With `spike = TRUE`, the candidate without the indicator gives the zero
+#' group the value at which every spline column is zero, as for FP
+#' spike-at-zero terms. For a restricted cubic spline this is the linear
+#' lower tail of the curve extended to zero; for a B-spline it is generally
+#' not a point on the curve. The comparison with that candidate therefore
+#' depends on the spline type, whereas the model with the indicator treats
+#' the zeros and the positive values as two separate subpopulations.
+#' Spike eligibility
 #' follows `min_saz_prop` in `mfp2()`; an ineligible spike request retains
 #' `catzero` only if it was explicitly set.
 #' If tied values yield fewer knots or the automatic basis is not estimable,
@@ -35,22 +55,54 @@
 #' are retried down to `df = 2`. Supplied knots are never changed; if they do
 #' not give an estimable spline on the fitting rows, `mfp2()` stops with an
 #' error.
-#' Automatic knots require at least five distinct values. Spline terms must
+#' Automatic knots require at least five distinct values. Spline terms are
+#' not shifted or scaled, so a predictor whose values are very large relative
+#' to their spread (such as dates stored as seconds) cannot be separated from
+#' the intercept; subtract a constant, such as the minimum, before modelling.
+#' The predictor can be given by name in any position, as in
+#' `rcs(df = 3, x = age)`. Spline terms must
 #' appear as standalone formula terms (not in interactions) and are not
 #' supported by [mfpi()].
 #' The returned matrix also stores the predictor expression, requested `df`,
 #' original knot argument, and zero-handling options as attributes so `mfp2()`
 #' can resolve the fitted representation.
 #' @param x A numeric predictor.
-#' @param df Maximum spline degrees of freedom, at least 2. Defaults to 4,
-#'   or to `length(knots) - 1` when `knots` are supplied.
-#' @param knots Optional strictly increasing knot locations, including boundaries.
+#' @param df Maximum number of spline coefficients.
+#'   For `rcs()` and `rcs_spec()`: at least 1; defaults to 4, or to
+#'   `length(knots) - 1` when `knots` are supplied. `df = 1` is linear in `x`
+#'   (one column, no knots), so only inclusion is tested, as for
+#'   `fp(x, df = 1)`.
+#'   For `bs()` and `bs_spec()`: at least 4; defaults to 6, or to
+#'   `length(knots) + 3` when `knots` are supplied.
+#'   In the matrix interface this is the only way to set a spline's maximum
+#'   df; the `df` argument of `mfp2()` applies to FP columns only.
+#' @param knots Optional knots.
+#'   For `rcs()` and `rcs_spec()`: the strictly increasing knot vector,
+#'   including both boundary knots (`df + 1` knots); not used with `df = 1`.
+#'   For `bs()` and `bs_spec()`: `df - 3` strictly increasing interior knots.
+#'   A one-row or one-column matrix is used as a vector (its values are not
+#'   sorted); a matrix with several rows and columns is an error.
 #' @param center Center retained spline basis columns using the fitted-sample
 #'   mean for continuous columns and the minimum for binary columns. Defaults
 #'   to `TRUE`, as for `fp()`. Set to `FALSE` to leave the basis uncentered.
 #'   Centering changes the intercept, not fitted values.
 #' @param catzero Add an exact-zero indicator whenever the term is retained.
+#'   The spline columns are then zero at exact zeros.
 #' @param spike Select the spline and zero-indicator components separately.
+#' @param alpha Significance level for comparisons between spline forms
+#'   under p-value selection, as in [fp()]. Default `0.05`. For eligible
+#'   spike-at-zero terms, also controls tests that remove components. As in
+#'   [fp()], this term-level value takes precedence over the global `alpha`
+#'   of `mfp2()`.
+#' @param select Significance level for variable inclusion under p-value
+#'   selection, as in [fp()]. Default `0.05`; use `1` to force inclusion.
+#'   As in [fp()], this term-level value takes precedence over the global
+#'   `select` of `mfp2()`. It does not control inclusion under AIC or BIC
+#'   selection.
+#' @param force_max If `TRUE`, keep the maximum spline (`df` columns), and
+#'   its zero indicator with `catzero` or an eligible `spike`, under every
+#'   selection criterion, as `fp(x, force_max_fp = TRUE)` does for FP terms.
+#'   In the matrix interface, name the column in `force_max_fp_vars`.
 #' @return For \code{rcs()}: A matrix with one row per observation, a linear column followed by
 #'   nonlinear columns (up to `df - 1`), and an optional `catzero` column. The
 #'   formula interface may rebuild it using the knots selected for the fit.
@@ -77,20 +129,23 @@
 #'              ref = list(age = 65))$age[, c("variable", "value", "lower", "upper")])
 #' @export
 rcs <- function(x, df = 4L, knots = NULL, catzero = FALSE, spike = FALSE,
-                center = TRUE) {
+                center = TRUE, alpha = 0.05, select = 0.05,
+                force_max = FALSE) {
   predictor_expr <- substitute(x)
   # A symbol keeps its exact name, including non-syntactic names such as
   # `my x`; any other expression is recorded as text and rejected by mfp2().
   predictor_name <- if (is.symbol(predictor_expr)) as.character(predictor_expr) else
     paste(deparse(predictor_expr), collapse = " ")
+  where <- paste0("rcs(", predictor_name, ")")
+  knots <- spline_knots_vector(knots, where)
   if (missing(df) && !is.null(knots)) df <- length(knots) - 1L
   if (!is.numeric(x) || !is.null(dim(x)) || is.factor(x)) {
     stop("`rcs()` requires a numeric vector.", call. = FALSE)
   }
-  if (length(df) != 1L || !is.numeric(df) || is.na(df) ||
-      !is.finite(df) || df < 2L || df > .Machine$integer.max - 1L ||
-      df != as.integer(df)) {
-    stop("`rcs()` requires an integer `df` of at least 2.", call. = FALSE)
+  df <- validate_spline_df(df, 1L, where)
+  if (df == 1L && !is.null(knots)) {
+    stop("`rcs()` with `df = 1` is linear in `", predictor_name,
+         "` and takes no `knots`.", call. = FALSE)
   }
   if (!is.logical(catzero) || length(catzero) != 1L || is.na(catzero) ||
       !is.logical(spike) || length(spike) != 1L || is.na(spike)) {
@@ -99,6 +154,11 @@ rcs <- function(x, df = 4L, knots = NULL, catzero = FALSE, spike = FALSE,
   if (!is.logical(center) || length(center) != 1L || is.na(center)) {
     stop("`center` must be TRUE or FALSE.", call. = FALSE)
   }
+  # As in fp(), the term-level levels are always stored and take precedence
+  # over the global mfp2() values.
+  alpha <- validate_spline_level(alpha, "alpha", "rcs", predictor_name)
+  select <- validate_spline_level(select, "select", "rcs", predictor_name)
+  validate_spline_force_max(force_max, "rcs", predictor_name)
   if ((catzero || spike) && any(x < 0, na.rm = TRUE)) {
     stop("`catzero` and `spike` require a nonnegative predictor.", call. = FALSE)
   }
@@ -106,7 +166,10 @@ rcs <- function(x, df = 4L, knots = NULL, catzero = FALSE, spike = FALSE,
   # Zero is handled by its own indicator, so it does not influence the
   # automatically chosen spline knots when either zero option is requested.
   knot_observations <- if (catzero || spike) x[x > 0 & !is.na(x)] else x
-  if (is.null(knots)) {
+  if (df == 1L) {
+    # df = 1 is the linear term, as fp(x, df = 1): one column and no knots.
+    knots <- NULL
+  } else if (is.null(knots)) {
     # model.frame() evaluates this wrapper on prediction rows too. If those
     # rows cannot support automatic knots, make a provisional valid basis;
     # predict.mfp2() replaces its columns using the knots saved at fitting.
@@ -129,7 +192,47 @@ rcs <- function(x, df = 4L, knots = NULL, catzero = FALSE, spike = FALSE,
   attr(basis, "rcs_catzero") <- catzero
   attr(basis, "rcs_spike") <- spike
   attr(basis, "rcs_center") <- center
+  attr(basis, "rcs_alpha") <- alpha
+  attr(basis, "rcs_select") <- select
+  attr(basis, "rcs_force_max") <- force_max
   basis
+}
+
+#' Validate the force_max argument of rcs() or bs()
+#'
+#' @param value Supplied `force_max`.
+#' @param display Constructor name used in the error hint.
+#' @param var_name Predictor name used in the error hint.
+#' @return `value`, invisibly.
+#' @keywords internal
+#' @noRd
+validate_spline_force_max <- function(value, display, var_name) {
+  validate_logical_vector(
+    arg = value, name = "force_max", allowed_lengths = 1L, allow_null = FALSE,
+    hint = sprintf("i This is the `force_max` argument inside %s(%s).",
+                   display, var_name)
+  )
+  invisible(value)
+}
+
+#' Validate a term-level significance level of rcs() or bs()
+#'
+#' Mirrors the shape check that fp() applies to its `alpha` and `select`
+#' (validate_scalar_fp()); the range is checked later by mfp2.default(), as
+#' for fp() terms.
+#' @param value Supplied `alpha` or `select`.
+#' @param name Argument name.
+#' @param display Constructor name used in the error hint.
+#' @param var_name Predictor name used in the error hint.
+#' @return `value`, invisibly validated.
+#' @keywords internal
+#' @noRd
+validate_spline_level <- function(value, name, display, var_name) {
+  validate_numeric_vector(
+    arg = value, name = name, nvars = 1L, allow_null = FALSE, allow_na = FALSE,
+    hint = sprintf("i This is the `%s` argument inside %s(%s).", name, display, var_name)
+  )
+  value
 }
 
 #' Check knot count, ordering, and finiteness
@@ -143,7 +246,7 @@ rcs <- function(x, df = 4L, knots = NULL, catzero = FALSE, spike = FALSE,
 #' @keywords internal
 #' @noRd
 rcs_validate_knots <- function(knots, df) {
-  if (!is.numeric(knots) || length(knots) != df + 1L ||
+  if (!is.numeric(knots) || !is.null(dim(knots)) || length(knots) != df + 1L ||
       anyNA(knots) || any(!is.finite(knots)) ||
       any(diff(knots) <= 0)) {
     stop("`rcs()` needs `df + 1` finite, strictly increasing knots, including boundaries.",
@@ -200,6 +303,7 @@ rcs_default_knots <- function(x, df, fitted_values = x, indicator = FALSE) {
     stop("Automatic knots yielded fewer than three distinct locations.",
          call. = FALSE)
   }
+  stop_if_spline_offset_too_large(fitted_values, indicator, "RCS")
   stop("Automatic RCS knots do not yield an estimable spline on the fitting rows. ",
        "Use a linear or categorical term, or supply different knots.", call. = FALSE)
 }
@@ -319,7 +423,11 @@ rcs_knot_locations <- function(x, df) {
       }
       # For fewer than 100 remaining observations, use the
       # fifth values from the ends unless an extreme-tie knot was reserved.
-      if (length(placement_observations) < 100L) {
+      # Hmisc applies this rule without a lower limit and fails when an
+      # extreme-tie knot leaves fewer than five values; keep the quantile
+      # knots in that case.
+      if (length(placement_observations) >= 5L &&
+          length(placement_observations) < 100L) {
         sorted_observations <- sort(placement_observations)
         if (!length(lower_reserved_knot)) knots[[1L]] <- sorted_observations[[5L]]
         if (!length(upper_reserved_knot)) {
@@ -388,6 +496,12 @@ rcs_knot_locations <- function(x, df) {
 #' @keywords internal
 #' @noRd
 rcs_basis <- function(x, knots, indicator = FALSE, terms = NULL) {
+  if (!length(knots)) {
+    # df = 1: the linear column only.
+    basis <- matrix(x, ncol = 1L, dimnames = list(NULL, "linear"))
+    if (indicator) basis <- spline_add_zero_indicator(basis, x)
+    return(basis)
+  }
   df <- length(knots) - 1L
   rcs_validate_knots(knots, df)
   if (!is.null(terms)) {
@@ -401,7 +515,7 @@ rcs_basis <- function(x, knots, indicator = FALSE, terms = NULL) {
       basis[, j + 1L] <- evaluated[, terms[[j]]$column + 1L]
     }
     colnames(basis) <- c("linear", paste0("nonlinear", seq_len(df - 1L)))
-    if (indicator) basis <- cbind(basis, catzero = as.integer(x == 0))
+    if (indicator) basis <- spline_add_zero_indicator(basis, x)
     return(basis)
   }
   # The last two knots anchor the correction that makes each nonlinear
@@ -409,19 +523,36 @@ rcs_basis <- function(x, knots, indicator = FALSE, terms = NULL) {
   # cubed distances to match the rms/Hmisc basis.
   last_knot <- knots[[length(knots)]]
   penultimate_knot <- knots[[length(knots) - 1L]]
-  knot_scale <- (last_knot - knots[[1L]])^(2 / 3)
+  knot_width <- last_knot - knots[[1L]]
+  knot_scale <- knot_width^(2 / 3)
+  last_gap <- last_knot - penultimate_knot
   basis <- matrix(NA_real_, length(x), df)
   basis[, 1L] <- x
-  # Add one nonlinear column for each knot before the last two. The same
-  # columns remain in place when a candidate model uses fewer of them.
+
+  beyond <- !is.na(x) & x > last_knot
+  inside <- !is.na(x) & !beyond
+  x_inside <- x[inside]
+  tail_distance <- x[beyond] - last_knot
   for (j in seq_len(df - 1L)) {
-    basis[, j + 1L] <- pmax((x - knots[[j]]) / knot_scale, 0)^3 +
-      ((penultimate_knot - knots[[j]]) * pmax((x - last_knot) / knot_scale, 0)^3 -
-       (last_knot - knots[[j]]) * pmax((x - penultimate_knot) / knot_scale, 0)^3) /
-      (last_knot - penultimate_knot)
+    basis[inside, j + 1L] <- pmax((x_inside - knots[[j]]) / knot_scale, 0)^3 +
+      ((penultimate_knot - knots[[j]]) * pmax((x_inside - last_knot) / knot_scale, 0)^3 -
+       (last_knot - knots[[j]]) * pmax((x_inside - penultimate_knot) / knot_scale, 0)^3) /
+      last_gap
+
+    if (length(tail_distance)) {
+      # Normalize distances before multiplying. The cubic normalization is
+      # knot_width^2, so the boundary value keeps one factor of knot_width
+      # and the derivative is already on the original x scale.
+      to_last <- (last_knot - knots[[j]]) / knot_width
+      to_penultimate <- (penultimate_knot - knots[[j]]) / knot_width
+      relative_gap <- last_gap / knot_width
+      value_at_last <- knot_width * (to_last * to_penultimate * (to_last + relative_gap))
+      slope_at_last <- 3 * to_last * to_penultimate
+      basis[beyond, j + 1L] <- value_at_last + slope_at_last * tail_distance
+    }
   }
   colnames(basis) <- c("linear", paste0("nonlinear", seq_len(df - 1L)))
-  if (indicator) basis <- cbind(basis, catzero = as.integer(x == 0))
+  if (indicator) basis <- spline_add_zero_indicator(basis, x)
   basis
 }
 
@@ -458,6 +589,7 @@ rcs_knot_sets <- function(knots) {
 #' @keywords internal
 #' @noRd
 rcs_basis_terms <- function(knots) {
+  if (!length(knots)) return(list())
   rcs_validate_knots(knots, length(knots) - 1L)
   lower <- knots[[1L]]
   upper <- knots[[length(knots)]]
@@ -546,7 +678,8 @@ rcs_form_label <- function(df, indicator = FALSE) {
 #' @keywords internal
 #' @noRd
 rcs_column_label <- function(term, position, knots, terms = NULL) {
-  if (position == length(knots)) return(sprintf("I(%s = 0)", term))
+  # The indicator follows the df spline columns; df = 1 has no knots.
+  if (position == max(length(knots), 2L)) return(sprintf("I(%s = 0)", term))
   if (position == 1L) return(term)
   column_knots <- if (is.null(terms)) knots else terms[[position - 1L]]$knots
   sprintf("RCS_%d(%s; knots = c(%s))", position - 1L, term,

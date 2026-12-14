@@ -468,7 +468,8 @@ terms. Use `fp()` or `fp2()` to specify variable-specific adjustment-model
 and preprocessing settings. These settings override the corresponding
 global defaults but do not determine the interaction form, which is set
 by `interaction_forms`. Include offsets using `offset(...)` and survival
-strata using `strata(...)`. See *Formula interface*.}
+strata using `strata(...)`. Formulas take no interaction terms; request
+interactions with `group_var` through `interaction_vars`. See *Formula interface*.}
 
 \item{data}{A data frame containing the variables used in `formula`.
 Formula expressions, weights, and subsetting expressions are evaluated

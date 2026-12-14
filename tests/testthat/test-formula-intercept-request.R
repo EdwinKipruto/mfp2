@@ -19,9 +19,9 @@ test_that("formula intercept omission is rejected before fitting", {
 test_that("an intercept explicitly restored in the formula is accepted", {
   dat <- data.frame(x = seq(1, 5, length.out = 80))
   dat$y <- sin(dat$x) + 0.1 * cos(seq_len(nrow(dat)))
-  standard <- mfp2(y ~ rcs(x), data = dat, select = 1, alpha = 1,
+  standard <- mfp2(y ~ rcs(x, select = 1, alpha = 1), data = dat, select = 1, alpha = 1,
                    verbose = FALSE)
-  restored <- mfp2(y ~ 0 + rcs(x) + 1, data = dat, select = 1, alpha = 1,
+  restored <- mfp2(y ~ 0 + rcs(x, select = 1, alpha = 1) + 1, data = dat, select = 1, alpha = 1,
                    verbose = FALSE)
   expect_equal(as.numeric(predict(restored)), as.numeric(predict(standard)),
                tolerance = 1e-8)
@@ -32,9 +32,9 @@ test_that("Cox formulas may still omit their unused ordinary intercept", {
   dat <- data.frame(x = seq(1, 5, length.out = 100))
   dat$time <- stats::rexp(nrow(dat), rate = exp(0.2 * dat$x))
   dat$status <- stats::rbinom(nrow(dat), 1, 0.8)
-  standard <- mfp2(survival::Surv(time, status) ~ rcs(x), data = dat,
+  standard <- mfp2(survival::Surv(time, status) ~ rcs(x, select = 1, alpha = 1), data = dat,
                    family = "cox", select = 1, alpha = 1, verbose = FALSE)
-  omitted <- mfp2(survival::Surv(time, status) ~ rcs(x) - 1, data = dat,
+  omitted <- mfp2(survival::Surv(time, status) ~ rcs(x, select = 1, alpha = 1) - 1, data = dat,
                   family = "cox", select = 1, alpha = 1, verbose = FALSE)
   expect_equal(as.numeric(predict(omitted)), as.numeric(predict(standard)),
                tolerance = 1e-8)

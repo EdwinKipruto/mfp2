@@ -10,9 +10,9 @@ test_that("estimable automatic RCS knots retain the existing placement rules", {
   expect_error(mfp2:::rcs_default_knots(rep(1:4, 2), 4L), "5 distinct values")
   dat <- data.frame(x = x, y = sin(x) + 0.1 * cos(seq_along(x)))
   knots <- mfp2:::rcs_knot_locations(x, 4L)
-  automatic <- mfp2(y ~ rcs(x), data = dat, select = 1, alpha = 1,
+  automatic <- mfp2(y ~ rcs(x, select = 1, alpha = 1), data = dat, select = 1, alpha = 1,
                     verbose = FALSE)
-  supplied <- mfp2(y ~ rcs(x, knots = knots), data = dat,
+  supplied <- mfp2(y ~ rcs(x, knots = knots, select = 1, alpha = 1), data = dat,
                    select = 1, alpha = 1, verbose = FALSE)
   query <- data.frame(x = c(-1, 0, 2, 4, 6, 7))
   expect_equal(automatic$rcs_specs$x$knots, knots)
@@ -52,7 +52,7 @@ test_that("formula and matrix RCS adaptation uses fitting rows and saved knots",
     .package = "mfp2"
   )
   expect_warning(
-    formula_fit <- mfp2(y ~ rcs(x, center = FALSE), data = dat, subset = rows,
+    formula_fit <- mfp2(y ~ rcs(x, center = FALSE, select = 1, alpha = 1), data = dat, subset = rows,
          select = 1, alpha = 1, verbose = FALSE),
     "maximum df reduced from 4 to 3"
   )
@@ -104,7 +104,7 @@ test_that("RCS rank checks include a retained zero indicator", {
   expect_equal(mfp2:::rcs_default_knots(x[x > 0], 4L, fitted_values = x,
                                       indicator = TRUE), good)
   expect_warning(
-    formula_fit <- mfp2(y ~ rcs(x, catzero = TRUE, center = FALSE), data = dat,
+    formula_fit <- mfp2(y ~ rcs(x, catzero = TRUE, center = FALSE, select = 1, alpha = 1), data = dat,
          select = 1, alpha = 1, verbose = FALSE),
     "maximum df reduced from 4 to 3"
   )
@@ -159,7 +159,7 @@ test_that("supplied RCS knots bypass automatic adaptation", {
     rcs_knot_locations = function(...) stop("unexpected automatic placement"),
     .package = "mfp2"
   )
-  fit <- mfp2(y ~ rcs(x, knots = c(0, 2, 4, 6)), data = dat,
+  fit <- mfp2(y ~ rcs(x, knots = c(0, 2, 4, 6), select = 1, alpha = 1), data = dat,
                select = 1, alpha = 1, verbose = FALSE)
   expect_equal(fit$rcs_specs$x$knots, c(0, 2, 4, 6))
   expect_error(

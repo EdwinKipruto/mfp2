@@ -101,12 +101,12 @@ test_that("plot() displays numeric binary terms as two point estimates", {
   )
 
   expect_true("GeomPoint" %in% geom_classes)
-  expect_true("GeomErrorbar" %in% geom_classes)
+  expect_true("GeomLinerange" %in% geom_classes)
   expect_false("GeomLine" %in% geom_classes)
   expect_false("GeomRibbon" %in% geom_classes)
 
   point_layer <- p$layers[[which(geom_classes == "GeomPoint")[[1L]]]]
-  errorbar_layer <- p$layers[[which(geom_classes == "GeomErrorbar")[[1L]]]]
+  errorbar_layer <- p$layers[[which(geom_classes == "GeomLinerange")[[1L]]]]
 
   expect_equal(nrow(point_layer$data), 2L)
   expect_equal(nrow(errorbar_layer$data), 2L)
@@ -274,12 +274,12 @@ test_that("plot() separates the zero endpoint from a positive-part ACD curve", {
   expect_equal(sum(geom_classes == "GeomLine"), 1L)
   expect_equal(sum(geom_classes == "GeomRibbon"), 1L)
   expect_equal(sum(geom_classes == "GeomPoint"), 1L)
-  expect_equal(sum(geom_classes == "GeomErrorbar"), 1L)
+  expect_equal(sum(geom_classes == "GeomLinerange"), 1L)
 
   line_layer <- p$layers[[which(geom_classes == "GeomLine")[[1L]]]]
   ribbon_layer <- p$layers[[which(geom_classes == "GeomRibbon")[[1L]]]]
   point_layer <- p$layers[[which(geom_classes == "GeomPoint")[[1L]]]]
-  errorbar_layer <- p$layers[[which(geom_classes == "GeomErrorbar")[[1L]]]]
+  errorbar_layer <- p$layers[[which(geom_classes == "GeomLinerange")[[1L]]]]
 
   expect_true(all(line_layer$data$variable > 0))
   expect_true(all(ribbon_layer$data$variable > 0))

@@ -1,17 +1,21 @@
 test_that("multi-column formula terms other than factors and splines are rejected", {
+  expect_error(mfp2(lpsa ~ poly(age, 3) + cavol, data = prostate,
+                    verbose = FALSE), "creates several columns")
+  # Bases from the splines package are rejected in any form, pointing to
+  # mfp2's own bs().
   for (form in list(
     lpsa ~ splines::bs(age, df = 4) + cavol,
-    lpsa ~ poly(age, 3) + cavol,
-    lpsa ~ splines::ns(age, df = 3) + cavol
+    lpsa ~ splines::ns(age, df = 3) + cavol,
+    lpsa ~ splines::bs(age, degree = 1) + cavol
   )) {
     expect_error(mfp2(form, data = prostate, verbose = FALSE),
-                 "creates several columns")
+                 "cannot be used in an `mfp2\\(\\)` formula")
   }
   # All offending terms are named together.
   expect_error(
-    mfp2(lpsa ~ poly(age, 2) + splines::ns(cavol, df = 3), data = prostate,
+    mfp2(lpsa ~ poly(age, 2) + poly(cavol, 2), data = prostate,
          verbose = FALSE),
-    "`poly\\(age, 2\\)`, `splines::ns\\(cavol, df = 3\\)` create several columns"
+    "`poly\\(age, 2\\)`, `poly\\(cavol, 2\\)` create several columns"
   )
   # A matrix-valued data column is rejected in the same way.
   dat <- prostate

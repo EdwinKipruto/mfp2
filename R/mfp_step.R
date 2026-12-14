@@ -261,7 +261,8 @@ find_best_fp_step <- function(x,
       }
     }
     if (verbose) {
-      print_spline_step(xi, criterion, fit_spline, spec, family_string)
+      print_spline_step(xi, criterion, fit_spline, spec, family_string,
+                        keep = xi %in% keep)
     }
     return(fit_spline)
   }
@@ -2486,6 +2487,23 @@ select_fixed_fp <- function(x,
     prev_adj_params = prev_adj_params, transform_cache = transform_cache,
     term_to_columns = term_to_columns
   )
+  # The input rank check sees untransformed columns only: a fixed power can
+  # still reproduce an adjustment column (for example x^2 beside z = x^2).
+  # Such a term cannot be estimated, so stop with a clear message before any
+  # test compares it with the null model.
+  fixed_design <- transform_data_step(
+    x = x, xi = xi, df = 2 * degree, powers_current = powers_current,
+    powers = powers, acdx = acdx, zero = zero, catzero = catzero,
+    spike = spike, spike_decision = spike_decision,
+    acd_parameter = acd_parameter, prev_adj_params = prev_adj_params,
+    precomputed_adj = precomputed_adj, term_to_columns = term_to_columns
+  )
+  stop_if_fixed_power_aliased(
+    xi,
+    fixed_design[["data_fp", exact = TRUE]][[1L]],
+    fixed_design[["data_adj", exact = TRUE]],
+    term_to_columns
+  )
   fit_fixed <- find_best_fpm_step(
     x = x, xi = xi, degree = degree, y = y,
     powers_current = powers_current, powers = powers, acdx = acdx,
@@ -4310,4 +4328,58 @@ ensure_length <- function(x, size, fill = NA) {
   x_new <- rep(fill, size)
   x_new[seq_along(x)] <- x
   x_new
+}
+
+#' Stop when a fixed-power term duplicates other columns
+#'
+#' @param xi Name of the fixed-power term.
+#' @param xi_block Its transformed columns (including any zero indicator).
+#' @param data_adj Adjustment columns, or `NULL`.
+#' @param term_to_columns Optional map from term names to design columns.
+#' @return Invisibly `NULL`; stops with an informative error otherwise.
+#' @keywords internal
+#' @noRd
+stop_if_fixed_power_aliased <- function(xi, xi_block, data_adj,
+                                        term_to_columns = NULL) {
+  if (is.null(xi_block)) return(invisible(NULL))
+  xi_block <- as.matrix(xi_block)
+  adj <- if (is.null(data_adj) || NCOL(data_adj) == 0L) NULL else
+    as.matrix(data_adj)
+  base <- cbind(rep(1, nrow(xi_block)), adj)
+  rank_full <- qr(cbind(base, xi_block))$rank
+  if (rank_full == qr(base)$rank + ncol(xi_block)) return(invisible(NULL))
+
+  # Name the adjustment columns that reproduce the fixed-power columns.
+  duplicated_cols <- character(0L)
+  if (!is.null(adj)) {
+    fit <- stats::lm.fit(base, xi_block)
+    coefs <- as.matrix(fit$coefficients)[-1L, , drop = FALSE]
+    coefs[is.na(coefs)] <- 0
+    scale <- pmax(abs(colMeans(xi_block)), 1)
+    used <- rowSums(abs(sweep(coefs, 2L, scale, "/")) > 1e-8) > 0L
+    adj_names <- colnames(adj)
+    if (is.null(adj_names)) adj_names <- paste0("column ", seq_len(ncol(adj)))
+    # Adjustment columns are named after their term with an `_adj<k>` suffix.
+    duplicated_cols <- unique(sub("_adj[0-9]+$", "", adj_names[used]))
+    if (length(term_to_columns)) {
+      owner <- vapply(duplicated_cols, function(col) {
+        hit <- names(term_to_columns)[vapply(term_to_columns, function(cols)
+          col %in% cols, logical(1L))]
+        if (length(hit)) hit[[1L]] else col
+      }, character(1L))
+      duplicated_cols <- unique(owner)
+    }
+  }
+  stop(
+    "! The fixed powers for `", xi, "` give a column that duplicates ",
+    if (length(duplicated_cols)) {
+      paste0("a combination of ", paste0("`", duplicated_cols, "`", collapse = ", "),
+             " (with the intercept)")
+    } else {
+      "the intercept"
+    },
+    ", so its coefficient cannot be estimated.\n",
+    "i Remove the duplicated variable or choose other powers for `", xi, "`.",
+    call. = FALSE
+  )
 }

@@ -49,7 +49,8 @@
 #' and preprocessing settings. These settings override the corresponding
 #' global defaults but do not determine the interaction form, which is set
 #' by `interaction_forms`. Include offsets using `offset(...)` and survival
-#' strata using `strata(...)`. See *Formula interface*.
+#' strata using `strata(...)`. Formulas take no interaction terms; request
+#' interactions with `group_var` through `interaction_vars`. See *Formula interface*.
 #' @param data A data frame containing the variables used in `formula`.
 #' Formula expressions, weights, and subsetting expressions are evaluated
 #' using these data.
@@ -822,6 +823,35 @@ mfpi.default <- function(
     )
   }
 
+  # Each requested variable is one planned interaction test. A repeated name
+  # would add a second, identical test and inflate the multiplicity adjustment.
+  duplicated_interaction_vars <- unique(interaction_vars[duplicated(interaction_vars)])
+  if (length(duplicated_interaction_vars) > 0L) {
+    stop(
+      paste0("! `interaction_vars` must not repeat a variable.\n",
+             "i Repeated: ", paste(duplicated_interaction_vars, collapse = ", "), "."),
+      call. = FALSE
+    )
+  }
+
+  # Each entry names one variable to test against `group_var`. A product such
+  # as "z:w" would be tested as an extra variable, which is in effect a
+  # three-way interaction without its lower-order terms.
+  is_product_name <- vapply(interaction_vars, function(name) {
+    expr <- tryCatch(str2lang(name), error = function(e) NULL)
+    (is.call(expr) && is.symbol(expr[[1L]]) &&
+       as.character(expr[[1L]]) %in% c(":", "*", "^")) ||
+      (is.null(expr) && grepl(":", name, fixed = TRUE))
+  }, logical(1L))
+  if (any(is_product_name)) {
+    stop(
+      paste0("! `interaction_vars` takes single variables, not interaction terms.\n",
+             "i Found: ", paste(interaction_vars[is_product_name], collapse = ", "), ".\n",
+             "i Name each variable to test against `group_var` separately."),
+      call. = FALSE
+    )
+  }
+
   valid_interaction_terms <- unique(c(vnames, names(term_to_columns)))
   missing_cont <- setdiff(interaction_vars, valid_interaction_terms)
   if (length(missing_cont) > 0L) {
@@ -959,7 +989,9 @@ mfpi.default <- function(
     }
     if (identical(family_string, "multinomial")) {
       c_classes <- mfp2_multinomial_n_classes(y)
-      if (!is.matrix(offset) || !ncol(offset) %in% c(c_classes - 1L, c_classes)) {
+      if (!is.matrix(offset) ||
+          (is.null(colnames(offset)) &&
+           !ncol(offset) %in% c(c_classes - 1L, c_classes))) {
         stop("! Multinomial `offset` must have C or C - 1 columns.", call. = FALSE)
       }
     } else if (is.matrix(offset)) {
@@ -2348,9 +2380,25 @@ mfpi.formula <- function(formula,
     )
   }
 
+  # mfpi() tests interactions with `group_var` through `interaction_vars`. A
+  # product written in the formula would be fitted as an unrelated adjustment
+  # column, outside the interaction tests.
+  formula_terms_check <- stats::terms(formula_internal)
+  interaction_labels <- attr(formula_terms_check, "term.labels")[
+    attr(formula_terms_check, "order") > 1L
+  ]
+  if (length(interaction_labels) > 0L) {
+    stop(
+      "! `mfpi()` formulas take no interaction terms.\n",
+      "i Found: ", paste(interaction_labels, collapse = ", "), ".\n",
+      "i Use `interaction_vars` to test interactions with `group_var`.",
+      call. = FALSE
+    )
+  }
+
   # Spline terms are not supported by mfpi(): without mfp2()'s spline
   # resolution their basis columns would be selected as unrelated FP terms.
-  spline_term_labels <- attr(stats::terms(formula_internal), "term.labels")
+  spline_term_labels <- attr(formula_terms_check, "term.labels")
   spline_term_labels <- spline_term_labels[contains_spline_call(spline_term_labels)]
   if (length(spline_term_labels) > 0L) {
     stop("! `mfpi()` does not support spline terms: ",

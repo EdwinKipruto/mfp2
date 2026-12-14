@@ -1450,6 +1450,34 @@ mfp2_prepare_multinomial_offset <- function(offset, prepared, nobs,
     }
     offset <- matrix(offset, ncol = 1L)
   }
+  offset_names <- colnames(offset)
+  if (is.matrix(offset) && nrow(offset) == nobs && !is.null(offset_names)) {
+    # Named matrices are matched by response category. Columns may be in any
+    # order, and extra columns are allowed so that a full-data matrix still
+    # works after `subset` removes a category. Names never fall back to
+    # position, because a matrix whose width happens to equal C or C - 1 can
+    # otherwise be read with the wrong class identities.
+    if (all(prepared$levels %in% offset_names)) {
+      result <- unclass(offset)[, prepared$levels, drop = FALSE]
+    } else if (all(prepared$nonreference %in% offset_names) &&
+               !prepared$levels[[1L]] %in% offset_names) {
+      result <- cbind(0, unclass(offset)[, prepared$nonreference, drop = FALSE])
+    } else {
+      stop(
+        "! Multinomial offset column names must match the response categories.\n",
+        "i Use all of: ", paste(prepared$levels, collapse = ", "),
+        "; or the non-reference categories ",
+        paste(prepared$nonreference, collapse = ", "),
+        " without reference category ", prepared$levels[[1L]], ".\n",
+        "i Column names found: ", paste(offset_names, collapse = ", "), ".",
+        call. = FALSE
+      )
+    }
+    result <- sweep(result, 1L, result[, 1L], "-")
+    colnames(result) <- prepared$levels
+    return(result)
+  }
+
   if (!is.matrix(offset) || nrow(offset) != nobs ||
       !ncol(offset) %in% c(q_logits, c_classes)) {
     stop(
@@ -1459,24 +1487,13 @@ mfp2_prepare_multinomial_offset <- function(offset, prepared, nobs,
   }
 
   if (ncol(offset) == q_logits) {
-    logit_offset <- unclass(offset)
-    if (!is.null(colnames(logit_offset)) &&
-        all(prepared$nonreference %in% colnames(logit_offset))) {
-      logit_offset <- logit_offset[, prepared$nonreference, drop = FALSE]
-    }
-    result <- cbind(0, logit_offset)
+    result <- cbind(0, unclass(offset))
     colnames(result) <- prepared$levels
     return(result)
   }
 
-  result <- unclass(offset)
-  if (!is.null(colnames(result)) &&
-      all(prepared$levels %in% colnames(result))) {
-    result <- result[, prepared$levels, drop = FALSE]
-  } else {
-    original_index <- match(prepared$levels, prepared$original_levels)
-    result <- result[, original_index, drop = FALSE]
-  }
+  original_index <- match(prepared$levels, prepared$original_levels)
+  result <- unclass(offset)[, original_index, drop = FALSE]
   result <- sweep(result, 1L, result[, 1L], "-")
   colnames(result) <- prepared$levels
   result

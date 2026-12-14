@@ -72,7 +72,9 @@ in the same units as the fitted follow-up time. Required for
 See **Proportional-hazards predictions**.}
 
 \item{nseq}{A single finite positive integer giving the number of equally
-spaced values used when `terms_seq = "equidistant"`. The default is 100.}
+spaced values used when `terms_seq = "equidistant"`. The default is 100.
+Contrasts may include one more value: the reference, when it lies inside
+the range.}
 
 \item{add_intercept}{Logical; defaults to `TRUE`. Includes the fitted
 intercept in term predictions where applicable and the reference-cutoff
@@ -113,12 +115,15 @@ requested term, containing:
 
 - `variable`: the evaluated value or factor level;
 - `variable_pre`: for a single numeric term, the shifted value before the
-  final transformation; for an indicator-only spike term, the zero indicator;
+  final transformation; for an indicator-only spike term, the zero
+  indicator (`variable` then shows the original value);
 - `value`: the fitted term value or contrast;
 - `se`: its standard error;
 - `lower`, `upper`: its confidence limits.
 
-Grouped terms may also include their member columns. Multinomial term and
+Grouped terms and spline terms may also include their design columns; a
+design column whose name matches one of the result columns above is
+returned with the suffix `_column`. Multinomial term and
 contrast results include a `logit` column identifying the non-reference
 category.
 }
@@ -170,6 +175,10 @@ If you fitted the model using the matrix interface, supply the same
 column names and use the same coding as in the fitting matrix.
 For matrix models fitted with `splines`, supply the original raw spline
 columns; their fitted knots reconstruct the required basis automatically.
+In both interfaces, spline terms are always rebuilt from the original
+predictor, so `newdata` must contain it (as a numeric vector or a
+one-column numeric matrix); any spline basis columns in `newdata` are
+ignored.
 Spline terms in either interface always use the knots saved at fitting,
 so predictions for new values follow the fitted curve. Beyond the
 boundary knots, RCS terms are linear, whereas B-spline terms continue as
@@ -322,7 +331,9 @@ A requested term that is not in the final model is omitted with a warning.
 For a single numeric term:
 
 - `terms_seq = "equidistant"` uses `nseq` equally spaced values between the
-  smallest and largest available values.
+  smallest and largest available values. For `type = "contrasts"`, the
+  reference value is added to these values when it lies inside that range,
+  so the contrast is exactly zero at the reference.
 - `terms_seq = "data"` uses the values in `newdata`, or the fitted values
   when `newdata = NULL`.
 
@@ -397,6 +408,14 @@ Supply numeric references on the original variable scale. Any fitted
 shift, FP or ACD transformation, and centering are applied automatically.
 For example, if the fitted function uses `log(age + 10)`, supply
 `ref = list(age = 50)`, not 60 or `log(60)`.
+
+Without a reference, a numeric term (FP or spline) is compared with the
+smaller value when the predictor takes two values, and otherwise with
+the mean of the predictor in `newdata` (or in the fitting data). The same
+rule applies when only the zero indicator of a spike-at-zero term was
+selected. For a B-spline term, a warning is given when the reference
+lies outside the fitted boundary knots, because the reference value is
+then a cubic extrapolation.
 
 **References for grouped matrix columns**
 
@@ -578,6 +597,8 @@ With columns for only the non-reference categories, supply offsets
 relative to the reference category. Name the columns using the
 corresponding response-category labels. The same matrix formats apply
 when the offset was supplied separately during fitting.
+Named columns are matched by category and may be in any order; names
+that do not identify the categories give an error.
 }
 
 \section{Proportional-hazards predictions}{

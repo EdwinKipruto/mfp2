@@ -24,7 +24,11 @@
 #'
 #' Under AIC/BIC every candidate is fitted and the lowest score wins; for a
 #' spike term the spline-only, spline-plus-indicator and indicator-only forms
-#' all compete. `keep` excludes removal. Failed optional candidates are
+#' all compete. `keep` excludes removal. Exact ties are resolved as for FP
+#' spike-at-zero terms: fewer adjusted df, then fewer spline columns, then
+#' fewer components (`select_saz_ic_winner()`). A term with `force_max`
+#' keeps its maximum spline, and the indicator when present, under every
+#' criterion, as for `fp(force_max_fp = TRUE)`. Failed optional candidates are
 #' skipped with a warning. Null fits and all closed-testing fits remain
 #' required and fail strictly.
 #'
@@ -42,6 +46,9 @@ select_spline_step <- function(args, max_df, candidate_df = seq_len(max_df)) {
   spec <- attr(args$term_to_columns, "spline_specs", exact = TRUE)[[xi]]
   has_indicator <- isTRUE(spec$indicator)
   spike <- isTRUE(spec$spike)
+  # As for fp(force_max_fp = TRUE): the maximum spline, with its zero
+  # indicator when present, is kept under every criterion.
+  force_max <- isTRUE(spec$force_max)
   criterion <- tolower(args$criterion)
   is_ic <- criterion %in% c("aic", "bic")
   fits <- list()
@@ -112,7 +119,11 @@ select_spline_step <- function(args, max_df, candidate_df = seq_len(max_df)) {
 
   with_indicator <- has_indicator
   full_key <- fit_candidate(max_df, with_indicator)
-  if (!lazy) {
+  if (force_max && is.null(fits[[full_key]])) {
+    stop("The maximum spline for '", xi, "' could not be fitted, but ",
+         "`force_max` requires it.", call. = FALSE)
+  }
+  if (!lazy && !force_max) {
     for (df in setdiff(candidate_df, max_df)) fit_candidate(df, with_indicator)
     if (spike) {
       for (df in candidate_df) fit_candidate(df, FALSE)
@@ -163,7 +174,9 @@ select_spline_step <- function(args, max_df, candidate_df = seq_len(max_df)) {
   chosen_key <- full_key
   stage1_key <- full_key
   decision <- saz_decision_codes[[if (spike) "cont_binary" else "continuous_only"]]
-  if (criterion == "pvalue") {
+  if (force_max) {
+    # selected, chosen_key and decision already describe the maximum form.
+  } else if (criterion == "pvalue") {
     full <- metric(full_key)
     p <- test("maximum vs null", null, full)
     if (mfp_pvalue_exceeds(p, args$select) && !xi %in% args$keep) {
@@ -174,8 +187,10 @@ select_spline_step <- function(args, max_df, candidate_df = seq_len(max_df)) {
       if (spike) decision <- saz_decision_codes[["continuous_only"]]
     } else {
       label <- function(df) ensure_candidate(df, with_indicator)
-      p <- test("maximum vs linear", metric(label(1L)), full)
-      if (mfp_pvalue_exceeds(p, args$alpha)) {
+      # A linear maximum (rcs df = 1) has no form to select, as fp(df = 1).
+      p <- if (max_df == 1L) NA_real_ else
+        test("maximum vs linear", metric(label(1L)), full)
+      if (max_df == 1L || mfp_pvalue_exceeds(p, args$alpha)) {
         selected <- 1L
       } else if (length(candidate_df) > 2L) {
         for (df in setdiff(candidate_df, c(1L, max_df))) {
@@ -226,7 +241,21 @@ select_spline_step <- function(args, max_df, candidate_df = seq_len(max_df)) {
            xi, "' under the requested keep constraint.", call. = FALSE)
     }
     scores[!is.finite(scores)] <- Inf
-    chosen_key <- names(scores)[which.min(scores)]
+    # Exact ties follow the FP spike-at-zero rule (select_saz_ic_winner()):
+    # fewer adjusted df, then fewer spline columns (the positive-part
+    # complexity: none, linear, then larger splines), then fewer components.
+    # Candidate fitting order never decides a tie.
+    model_df <- vapply(names(scores), function(key) {
+      if (key == "null") unname(null[1L, "df"]) else unname(metric(key)[1L, "df"])
+    }, numeric(1L))
+    spline_columns <- vapply(names(scores), function(key) {
+      if (key %in% c("null", "binary")) 0L else as.integer(sub("[BC]$", "", key))
+    }, integer(1L))
+    components <- vapply(names(scores), function(key) {
+      if (key == "null") 0L else if (key == "binary" || grepl("C$", key)) 1L else 2L
+    }, integer(1L))
+    chosen_key <- select_spline_ic_winner(scores, model_df, spline_columns,
+                                          components)
     if (chosen_key == "null") selected <- NA_integer_
     else if (chosen_key == "binary") selected <- 0L
     else selected <- as.integer(sub("[BC]$", "", chosen_key))
@@ -253,3 +282,20 @@ select_spline_step <- function(args, max_df, candidate_df = seq_len(max_df)) {
   )
 }
 
+#' Choose the lowest-scoring spline candidate with FP tie rules
+#'
+#' Mirrors select_saz_ic_winner() for FP spike-at-zero terms: minimum
+#' AIC/BIC, then fewer adjusted df, then fewer spline columns, then fewer
+#' components. Candidate order is used only if all of these are equal.
+#' @param scores Named AIC or BIC values; non-finite entries are ineligible.
+#' @param model_df,spline_columns,components Values aligned with `scores`.
+#' @return The name of the selected candidate.
+#' @keywords internal
+#' @noRd
+select_spline_ic_winner <- function(scores, model_df, spline_columns, components) {
+  tied <- which(is.finite(scores) & scores == min(scores[is.finite(scores)]))
+  if (length(tied) > 1L) tied <- tied[model_df[tied] == min(model_df[tied])]
+  if (length(tied) > 1L) tied <- tied[spline_columns[tied] == min(spline_columns[tied])]
+  if (length(tied) > 1L) tied <- tied[components[tied] == min(components[tied])]
+  names(scores)[[tied[[1L]]]]
+}

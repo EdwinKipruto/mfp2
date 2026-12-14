@@ -136,8 +136,9 @@ Splines can be mixed with fractional polynomials in one model:
 
 ```r
 fit_splines <- mfp2(
-  lpsa ~ rcs(age, df = 4) + mfp2::bs(cavol, df = 6) + fp(weight),
-  data = prostate, select = 1, verbose = FALSE
+  lpsa ~ rcs(age, df = 4, select = 1) + mfp2::bs(cavol, df = 6, select = 1) +
+    fp(weight),
+  data = prostate, verbose = FALSE
 )
 summary(fit_splines)
 predict(fit_splines, newdata = prostate[1:5, ])
@@ -161,8 +162,8 @@ Spline basis columns are centered by default, as with `fp()`; set
 
 ```r
 fit_rcs <- mfp2(
-  lpsa ~ rcs(age, df = 4) + rcs(cavol, df = 3),
-  data = prostate, select = 1, verbose = FALSE
+  lpsa ~ rcs(age, df = 4, select = 1) + rcs(cavol, df = 3, select = 1),
+  data = prostate, verbose = FALSE
 )
 predict(fit_rcs, newdata = prostate[1:3, ], type = "response")
 predict(fit_rcs, type = "terms", terms = "age", nseq = 50)
@@ -185,8 +186,8 @@ polynomial is fitted. Knot locations are resolved from the fitting rows and
 reused for prediction.
 
 ```r
-fit_bs <- mfp2(lpsa ~ bs(age, df = 6),
-               data = prostate, select = 1, verbose = FALSE)
+fit_bs <- mfp2(lpsa ~ bs(age, df = 6, select = 1),
+               data = prostate, verbose = FALSE)
 predict(fit_bs, newdata = prostate[1:3, ])
 summary(fit_bs, basis = TRUE)
 plot(fit_bs, terms = "age", partial_only = TRUE)

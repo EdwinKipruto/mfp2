@@ -13,7 +13,7 @@ make_spline_fit <- function() {
                   w = rnorm(200), g = factor(sample(c("u", "v"), 200, TRUE)))
   d$y <- sin(d$a / 8) + cos(d$b) + 0.5 * d$w + rnorm(200, sd = 0.2)
   list(data = d,
-       fit = mfp2(y ~ rcs(a, df = 4) + bs(b, df = 6) + fp(w, df = 1) + g,
+       fit = mfp2(y ~ rcs(a, df = 4, select = 1, alpha = 1) + bs(b, df = 6, select = 1, alpha = 1) + fp(w, df = 1) + g,
                   data = d, select = 1, alpha = 1, verbose = FALSE))
 }
 
@@ -83,7 +83,7 @@ test_that("show_knots silently ignores FP, linear, factor and linear-selected sp
   set.seed(22)
   d <- data.frame(x = runif(150, 0, 10))
   d$y <- 0.4 * d$x + rnorm(150, sd = 0.1)
-  linear_fit <- mfp2(y ~ rcs(x, df = 4), data = d, select = 1, alpha = 0.01,
+  linear_fit <- mfp2(y ~ rcs(x, df = 4, select = 1, alpha = 0.01), data = d, select = 1, alpha = 0.01,
                      keep = "x", verbose = FALSE)
   expect_equal(linear_fit$spline_selected_df[["x"]], 1L)
   expect_null(mfp2:::get_knots(linear_fit, "x"))

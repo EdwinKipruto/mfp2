@@ -124,7 +124,9 @@
 #'   largest observed predictor values.
 #'
 #' The default is `"data"` for term plots and `"equidistant"` for contrast
-#' plots. Both settings use the same fitted model.
+#' plots. Both settings use the same fitted model. An equidistant contrast
+#' plot also includes the reference value when it lies inside the range, so
+#' the curve passes through zero there.
 #'
 #' ```r
 #' # Evaluate the curve at observed ages.
@@ -656,8 +658,6 @@ mfp2_plot_binary_prediction <- function(model, term, type, ref, alpha) {
 #' @keywords internal
 #' @noRd
 mfp2_plot_prepare_binary_data <- function(model, term, df, residual_df = NULL) {
-  binary_df <- df[!duplicated(df$variable), , drop = FALSE]
-
   is_saz_binary_only <- FALSE
   if (!is.null(model$spike_dec) &&
       term %in% names(model$spike_dec) &&
@@ -667,6 +667,13 @@ mfp2_plot_prepare_binary_data <- function(model, term, df, residual_df = NULL) {
       as.integer(saz_decision_codes[["binary_only"]])
     )
   }
+
+  # An indicator-only spike term reports the original x in `variable` and its
+  # zero indicator in `variable_pre`; the groups are defined by the indicator.
+  if (is_saz_binary_only && !is.null(df$variable_pre)) {
+    df$variable <- df$variable_pre
+  }
+  binary_df <- df[!duplicated(df$variable), , drop = FALSE]
 
   if (is_saz_binary_only) {
     zero_label <- paste0(term, " = 0")
@@ -689,7 +696,8 @@ mfp2_plot_prepare_binary_data <- function(model, term, df, residual_df = NULL) {
 
     if (!is.null(residual_df)) {
       residual_df$variable <- factor(
-        saz_label(residual_df$variable),
+        saz_label(if (!is.null(residual_df$variable_pre))
+          residual_df$variable_pre else residual_df$variable),
         levels = level_order
       )
     }
@@ -746,6 +754,34 @@ mfp2_plot_prepare_binary_data <- function(model, term, df, residual_df = NULL) {
     continuous_axis = FALSE,
     breaks = level_order
   )
+}
+
+
+#' Confidence-Interval Layer for Point Estimates
+#'
+#' On a discrete axis the interval is drawn with short caps. On a continuous
+#' axis it is drawn as an uncapped vertical segment: ggplot2 expresses cap
+#' width in data units and trains the x scale on the cap ends, so a fixed
+#' width would stretch the axis whenever the observed range is narrow.
+#'
+#' @param data Data frame with `variable`, `lower` and `upper` columns.
+#' @param continuous_axis Logical; whether the x axis is continuous.
+#' @param color Interval colour.
+#'
+#' @return A ggplot2 layer.
+#'
+#' @keywords internal
+#' @noRd
+mfp2_plot_interval_layer <- function(data, continuous_axis, color) {
+
+  .data <- ggplot2::.data
+  interval_aes <- ggplot2::aes(ymin = .data$lower, ymax = .data$upper)
+  if (isTRUE(continuous_axis)) {
+    ggplot2::geom_linerange(data = data, interval_aes, color = color)
+  } else {
+    ggplot2::geom_errorbar(data = data, interval_aes, width = 0.2,
+                           color = color)
+  }
 }
 
 
@@ -1168,16 +1204,17 @@ plot_mfp2_impl <- function(model,
     # Knot lines go beneath the points and the fitted curve.
     if (show_knots) p <- mfp2_plot_add_knots(p, model, v)
 
-    # Residuals go first
-    if (!partial_only) {
-      p <- p + ggplot2::geom_point(data = pred_data[[v]],
-                                   ggplot2::aes(y = .data$value + .data$resid),
-                                   color = color_points,
-                                   size = size_points,
-                                   shape = shape)
+    # Layer order: confidence band, then residual points, then the fitted
+    # line or estimates, so an opaque band hides neither points nor curve.
+    add_residual_points <- function(p) {
+      if (partial_only) return(p)
+      p + ggplot2::geom_point(data = pred_data[[v]],
+                              ggplot2::aes(y = .data$value + .data$resid),
+                              color = color_points,
+                              size = size_points,
+                              shape = shape)
     }
 
-    # Then fitted line/ribbon on top.
     # A zero-handled positive-value FP/ACD curve must not extend through x = 0.
     # Binary-only SAZ terms were handled by the discrete branch above. All
     # remaining zero-handled terms have a continuous positive component; only
@@ -1188,16 +1225,16 @@ plot_mfp2_impl <- function(model,
       # values between unordered/ordered factor levels with a continuous line.
       bin_df <- binary_plot_data$fitted
 
+      p <- add_residual_points(p)
       p <- p + ggplot2::geom_point(
         data = bin_df,
         ggplot2::aes(x = .data$variable, y = .data$value),
         color = color_line,
         size = size_points_spike
       ) +
-        ggplot2::geom_errorbar(
+        mfp2_plot_interval_layer(
           data = bin_df,
-          ggplot2::aes(ymin = .data$lower, ymax = .data$upper),
-          width = 0.2,
+          continuous_axis = isTRUE(binary_plot_data$continuous_axis),
           color = color_line
         )
 
@@ -1226,14 +1263,15 @@ plot_mfp2_impl <- function(model,
         zero_df <- zero_df[1L, , drop = FALSE]
       }
 
+      p <- p + ggplot2::geom_ribbon(data = pos_df,
+                                    ggplot2::aes(ymin = .data$lower, ymax = .data$upper),
+                                    alpha = alpha_fill, fill = color_fill)
+      p <- add_residual_points(p)
       p <- p + ggplot2::geom_line(data = pos_df,
                                   ggplot2::aes(x = .data$variable, y = .data$value),
                                   linewidth = linewidth,
                                   linetype = linetype,
-                                  color = color_line) +
-        ggplot2::geom_ribbon(data = pos_df,
-                             ggplot2::aes(ymin = .data$lower, ymax = .data$upper),
-                             alpha = alpha_fill, fill = color_fill)
+                                  color = color_line)
 
       if (nrow(zero_df) > 0) {
         zero_color <- if (is_spike || has_zero_indicator) {
@@ -1246,19 +1284,19 @@ plot_mfp2_impl <- function(model,
                                      ggplot2::aes(y = .data$value),
                                      color = zero_color,
                                      size = size_points_spike) +
-          ggplot2::geom_errorbar(data = zero_df,
-                                 ggplot2::aes(ymin = .data$lower, ymax = .data$upper),
-                                 width = 0.2,
-                                 color = zero_color)
+          mfp2_plot_interval_layer(data = zero_df,
+                                   continuous_axis = TRUE,
+                                   color = zero_color)
       }
 
     } else {
       # Regular continuous plot (non-spike variable)
+      p <- p + ggplot2::geom_ribbon(ggplot2::aes(ymin = .data$lower, ymax = .data$upper),
+                                    alpha = alpha_fill, fill = color_fill)
+      p <- add_residual_points(p)
       p <- p + ggplot2::geom_line(linewidth = linewidth,
                                   linetype = linetype,
-                                  color = color_line) +
-        ggplot2::geom_ribbon(ggplot2::aes(ymin = .data$lower, ymax = .data$upper),
-                             alpha = alpha_fill, fill = color_fill)
+                                  color = color_line)
     }
 
     # Add residual points if needed
@@ -1471,7 +1509,9 @@ mfp2_plot_multinomial_impl <- function(model,
         factor(ifelse(indicator == 1, zero_label, positive_label),
                levels = spike_levels)
       }
-      df$variable <- label_spike(df$variable)
+      df$variable <- label_spike(
+        if (!is.null(df$variable_pre)) df$variable_pre else df$variable
+      )
     } else if (is_factor) {
       factor_levels <- model$formula_factor_info[[v]]$levels
       df$variable <- factor(as.character(df$variable), levels = factor_levels)
@@ -1493,7 +1533,9 @@ mfp2_plot_multinomial_impl <- function(model,
     # Knot lines go beneath the points and the fitted curve.
     if (show_knots) p <- mfp2_plot_add_knots(p, model, v)
 
-    # Residual points first, so the fitted curve is drawn on top.
+    # Layer order: confidence band, then residual points, then the fitted
+    # line or estimates, so an opaque band hides neither points nor curve.
+    resid_df <- NULL
     if (!partial_only && !is.null(resid_matrix)) {
       resid_df <- do.call(rbind, lapply(logit_levels, function(q) {
         pd <- pred_data[[v]]
@@ -1502,7 +1544,11 @@ mfp2_plot_multinomial_impl <- function(model,
           stop("Cutoff predictions and residuals have different row counts.",
                call. = FALSE)
         }
-        if (is_binary_only) pd$variable <- label_spike(pd$variable)
+        if (is_binary_only) {
+          pd$variable <- label_spike(
+            if (!is.null(pd$variable_pre)) pd$variable_pre else pd$variable
+          )
+        }
         if (is_factor) {
           pd$variable <- factor(as.character(pd$variable),
                                 levels = factor_levels)
@@ -1511,7 +1557,10 @@ mfp2_plot_multinomial_impl <- function(model,
         pd$logit <- factor(q, levels = logit_levels)
         pd
       }))
-      p <- p + ggplot2::geom_point(
+    }
+    add_residual_points <- function(p) {
+      if (is.null(resid_df)) return(p)
+      p + ggplot2::geom_point(
         data = resid_df,
         ggplot2::aes(y = .data$value + .data$resid),
         color = color_points, size = size_points, shape = shape
@@ -1525,15 +1574,16 @@ mfp2_plot_multinomial_impl <- function(model,
         level_df$variable <- factor(as.character(level_df$variable),
                                     levels = spike_levels)
       }
+      p <- add_residual_points(p)
       p <- p + ggplot2::geom_point(
         data = level_df,
         ggplot2::aes(x = .data$variable, y = .data$value),
         color = color_line, size = size_points_spike
       ) +
-        ggplot2::geom_errorbar(
+        mfp2_plot_interval_layer(
           data = level_df,
-          ggplot2::aes(ymin = .data$lower, ymax = .data$upper),
-          width = 0.2, color = color_line
+          continuous_axis = is.numeric(level_df$variable),
+          color = color_line
         )
       if (is_binary_only) {
         p <- p + ggplot2::scale_x_discrete(breaks = spike_levels,
@@ -1549,13 +1599,15 @@ mfp2_plot_multinomial_impl <- function(model,
       pos_df <- pos_df[order(pos_df$logit, pos_df$variable), , drop = FALSE]
       zero_df <- df[df$variable == 0, , drop = FALSE]
       zero_df <- zero_df[!duplicated(zero_df$logit), , drop = FALSE]
-      p <- p + ggplot2::geom_line(
-        data = pos_df, linewidth = linewidth, linetype = linetype,
-        color = color_line
-      ) + ggplot2::geom_ribbon(
+      p <- p + ggplot2::geom_ribbon(
         data = pos_df,
         ggplot2::aes(ymin = .data$lower, ymax = .data$upper),
         alpha = alpha_fill, fill = color_fill
+      )
+      p <- add_residual_points(p)
+      p <- p + ggplot2::geom_line(
+        data = pos_df, linewidth = linewidth, linetype = linetype,
+        color = color_line
       )
       if (nrow(zero_df) > 0L) {
         zero_color <- if (is_spike || has_zero_indicator) {
@@ -1565,24 +1617,23 @@ mfp2_plot_multinomial_impl <- function(model,
         }
         p <- p + ggplot2::geom_point(
           data = zero_df, color = zero_color, size = size_points_spike
-        ) + ggplot2::geom_errorbar(
-          data = zero_df,
-          ggplot2::aes(ymin = .data$lower, ymax = .data$upper),
-          width = 0.2, color = zero_color
+        ) + mfp2_plot_interval_layer(
+          data = zero_df, continuous_axis = TRUE, color = zero_color
         )
       }
     } else {
       ord <- order(df$logit, df$variable)
       df_line <- df[ord, , drop = FALSE]
+      p <- p + ggplot2::geom_ribbon(
+        data = df_line,
+        ggplot2::aes(ymin = .data$lower, ymax = .data$upper),
+        alpha = alpha_fill, fill = color_fill
+      )
+      p <- add_residual_points(p)
       p <- p + ggplot2::geom_line(
         data = df_line, linewidth = linewidth, linetype = linetype,
         color = color_line
-      ) +
-        ggplot2::geom_ribbon(
-          data = df_line,
-          ggplot2::aes(ymin = .data$lower, ymax = .data$upper),
-          alpha = alpha_fill, fill = color_fill
-        )
+      )
     }
 
     plots[[v]] <- p

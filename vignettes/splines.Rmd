@@ -99,7 +99,9 @@ $$
 $$
 
 coefficients: one linear and $k - 2$ nonlinear. `rcs(x, df = 4)` uses
-five knots; the default is `df = 4`.
+five knots; the default is `df = 4`. `rcs(x, df = 1)` is the linear term
+without knots; as for `fp(x, df = 1)`, only its inclusion is tested.
+For `bs()` the smallest `df` is 4.
 
 When knots are not supplied, they are placed at the quantiles of $x$
 recommended by Harrell (2015, Table 2.3), which are also used by
@@ -114,7 +116,9 @@ recommended by Harrell (2015, Table 2.3), which are also used by
 | 7         | 6  | 0.025, 0.1833, 0.3417, 0.50, 0.6583, 0.8167, 0.975 |
 
 As in `rms`, when fewer than 100 observations are available, the outer
-knots are placed at the fifth smallest and fifth largest values. Also as
+knots are placed at the fifth smallest and fifth largest values (when a
+frequent extreme value leaves fewer than five other observations, `rms`
+stops with an error, whereas `mfp2` keeps the quantile knots). Also as
 in `rms`, when the smallest or largest value is frequent (at least the
 proportion given by `options(fractied)`, default 0.05) but interior values
 are not, a knot is placed at the next distinct value and the remaining
@@ -141,7 +145,13 @@ coefficients. `bs(x, df = 6)` has three interior knots; the default is
 `df = 6`. By default, the boundary knots are the range of the data and
 the interior knots are placed at equally spaced quantiles, so the
 interior knots for `df = 6` are at the 25th, 50th and 75th
-percentiles.
+percentiles. With user-supplied boundary knots, the quantiles are those of
+the values inside the boundary knots, as in `splines::bs()`. Whether the
+spline can be estimated is judged on all fitting rows, including values
+outside the boundary knots. When it cannot, for example because few
+distinct values lie inside the boundary knots, fewer interior knots are
+used and a warning reports the reduced maximum df and the reason; the
+smaller candidates remain nested within it.
 
 ## No shifting or scaling
 
@@ -164,7 +174,12 @@ The two spline types differ outside the boundary knots. A restricted
 cubic spline is linear there. A B-spline continues as the cubic
 polynomial of its outermost interval, so its predictions beyond the
 range of the data can change rapidly. Restricted cubic splines are
-preferable when predictions outside the observed range are needed.
+preferable when predictions outside the observed range are needed; their
+predictions stay exactly linear however far they are from the data.
+`predict()` warns when new values lie outside the boundary knots of a
+B-spline term whose selected function contains the cubic spline part. It
+does not warn when the selected function is linear or only the zero
+indicator, because those forms are not cubic outside the knots.
 
 # Nested candidate models
 
@@ -214,6 +229,9 @@ The function selection procedure for spline terms follows the closed
 test procedure used for FPs (Royston and Sauerbrei, 2008, Section
 4.10). It requires the maximum df of the spline and two significance
 levels, `select` for inclusion and `alpha` for the functional form.
+As for `fp()`, both are set per term, for example
+`rcs(x, select = 0.01, alpha = 0.05)`; their default `0.05` takes
+precedence over the `select` and `alpha` arguments of `mfp2()`.
 For `rcs(x, df = 4)` it runs as follows:
 
 1. Test RCS(4) against the null model using 4 df and the `select`
@@ -286,11 +304,13 @@ summary(fit_bs)
 AIC selects BS(4), the B-spline with one interior knot at the median.
 
 Other options work as for FP terms. `keep` retains a spline term but
-still selects its df, and `select = 1` has the same effect under
+still selects its df, and `rcs(x, select = 1)` has the same effect under
 p-value selection. For a `spike` term, `keep` prevents removal, but the
 second stage of the spike procedure can still retain only the zero
-indicator. To retain a spline at its maximum df under p-value
-selection, use `keep` together with `alpha = 1`.
+indicator. To retain a spline at its maximum df under every criterion,
+use `rcs(x, force_max = TRUE)` (or `force_max_fp_vars` in the matrix
+interface), as `fp(x, force_max_fp = TRUE)` does for FP terms; with
+`catzero` or `spike` the zero indicator is kept as well.
 
 # Combining spline and FP terms
 
@@ -349,11 +369,24 @@ and Becher, 2010). Two options are available for spline terms:
 - `catzero = TRUE` adds the indicator whenever the term is retained;
 - `spike = TRUE` selects the spline and the indicator separately.
 
-When zero handling is active, automatic knots are computed from the
-positive fitting values only. The spline itself is evaluated at all
-values, including zero; a separate exact-zero indicator is added when
-selected. With user-supplied knots, the continuous basis need not be
-zero at $x = 0$. With `spike = TRUE` and p-value selection, the procedure
+When zero handling is active, the spline describes the positive values
+only, as the positive component of an FP spike-at-zero term does:
+automatic knots are computed from the positive fitting values, default
+B-spline boundary knots span the positive values, and every spline
+column is set to zero at $x = 0$ (before centering), also with
+user-supplied knots. The zero group is then described by the
+indicator alone.
+
+As for FP terms, a spike term treats the zeros and the positive values as
+two subpopulations, and the model with the indicator respects this. The
+candidate without the indicator instead gives the zero group the value at
+which every spline column is zero. For a restricted cubic spline this is
+the linear lower tail of the curve extended to zero; for a B-spline it is
+generally not a point on the curve. Comparisons with that candidate
+therefore depend on the spline type, just as for FP terms they depend on
+the FP transformation.
+
+With `spike = TRUE` and p-value selection, the procedure
 has two stages, as for FP terms:
 
 1. Stage 1 runs the closed test above with the indicator included in
@@ -367,7 +400,9 @@ has two stages, as for FP terms:
    significant, the component with the lower BIC is retained.
 
 With AIC or BIC, all combinations of the spline candidates, the
-indicator and the null model are compared in one step. As for FP terms,
+indicator and the null model are compared in one step. Exact ties are
+resolved as for FP terms: the model with fewer df is chosen, then the
+one with fewer spline columns, then the one with fewer components. As for FP terms,
 a spike term enters the backfitting cycles as a linear term plus the
 indicator, the form used to determine the order in which covariates are
 visited, until its first spike decision. A spike request
@@ -462,6 +497,11 @@ Here four knots give `df = 3`. Some practical limits apply:
 
 Predictions use the knots of the fitted model, so new data are
 transformed in exactly the same way as the data used for fitting. The
+spline columns are always rebuilt from the original covariate, so new
+data must contain it; spline basis columns supplied in new data are
+ignored. Contrasts without an explicit reference compare with the mean
+of the covariate (or the smaller value of a two-valued covariate), as
+for FP terms. The
 plot below compares the fitted functions of an RCS and a B-spline term
 for `cavol` over and beyond the observed range, with `svi` set to 0.
 
@@ -508,7 +548,12 @@ cannot be used inside interactions, and they are not supported by
 (`acd = TRUE`) or with fixed FP powers. Bases built by other functions,
 such as `splines::bs()`, `splines::ns()` or `poly()`, cannot be used in
 an `mfp2()` formula and give an error. Because spline terms need no
-shifting or scaling, `shift` and `scale` do not apply to them.
+shifting or scaling, `shift` and `scale` do not apply to them. For
+the same reason, a predictor whose values are very large relative to
+their spread, such as dates stored as seconds since 1970, cannot be
+separated numerically from the intercept; `mfp2()` then stops with an
+error, and subtracting a constant (for example, the minimum) before
+modelling solves it.
 
 # References
 

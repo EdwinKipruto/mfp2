@@ -137,5 +137,6 @@ test_that("family specifications have a print method", {
   expect_output(print(finegray_family()), "Fine-Gray")
   expect_output(print(negbin_family()), "Negative binomial")
   expect_output(print(survreg_family()), "survreg")
-  expect_invisible(print(multinomial_family()))
+  expect_output(expect_invisible(print(multinomial_family())),
+                "Multinomial logistic")
 })

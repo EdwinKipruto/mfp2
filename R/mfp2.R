@@ -88,9 +88,12 @@
 #' of `df`, at level `alpha`; the first form that does not fit significantly
 #' worse than the maximum is selected, and the maximum is kept if all are
 #' significantly worse. With `"aic"` or `"bic"`, the candidate (including
-#' removal) with the lowest score is selected. The top-level `select`,
-#' `alpha`, and `keep` settings apply to spline terms; in the matrix
-#' interface, named `select` and `alpha` values can target spline columns.
+#' removal) with the lowest score is selected. The top-level `keep`
+#' setting applies to spline terms. In a formula, as for `fp()`,
+#' `select` and `alpha` are set per term in `rcs()` or `bs()` (default `0.05`)
+#' and take precedence over the top-level values; in the matrix interface,
+#' the top-level `select` and `alpha` apply, and named values can target
+#' spline columns.
 #'
 #' The selected number of spline coefficients is stored in `fp_powers` and
 #' `spline_selected_df`; a value of `1` means a linear effect, and `0` means
@@ -108,14 +111,18 @@
 #' spline-plus-indicator and indicator-only forms all compete. As for FP
 #' spike terms, a spike spline enters the backfitting cycles as linear plus
 #' indicator. `keep` prevents removal, but stage 2 can still retain only the
-#' indicator.
+#' indicator. As for FP terms, the spline-only candidate gives the zero group
+#' the value at which every spline column is zero, so comparisons with it
+#' depend on the spline type; the model with the indicator treats the zeros
+#' and the positive values as two subpopulations. See [rcs()] for details.
 #'
 #' Spline terms are centered by default; set
 #' `center = FALSE` inside `rcs()` or `bs()` to leave a formula spline
 #' uncentered. They cannot use FP powers (including fixed powers), ACD,
 #' `zero` handling, shifting, scaling, `force_max_fp`, or `term_groups`. Spline calls must appear as
-#' standalone formula terms (not inside interactions), automatic knots need
+#' standalone formula terms, automatic knots need
 #' at least five distinct values, and [mfpi()] does not support spline terms.
+#' `mfp2()` formulas take no interaction terms; use [mfpi()] for interactions.
 #' B-splines are extrapolated as cubic polynomials beyond their boundary
 #' knots, whereas RCS terms are linear there. See [rcs()], [bs()], and
 #' [bs_spec()] for details.
@@ -153,7 +160,9 @@
 #' Quasi families are not supported.
 #'
 #' Binomial responses may be values from 0 to 1, a two-level factor, or a
-#' two-column matrix of success and failure counts. Poisson and negative-
+#' two-column matrix of success and failure counts. For a factor, the first
+#' level is failure and the second is success, as in [stats::glm()]; this
+#' also applies to binomial GEE models. Poisson and negative-
 #' binomial responses must be nonnegative integer counts. Count matrices
 #' must contain at least one trial in every row.
 #'
@@ -329,9 +338,12 @@
 #' `spike` request includes both `catzero` and `zero` handling. If ACD is
 #' also requested, its transformation uses positive values only.
 #' For spline terms, use `rcs(x, catzero = TRUE)` or `bs(x, spike = TRUE)` in
-#' a formula, or `catzero_vars` and `spike_vars` in the matrix interface. A
-#' spline is evaluated on all values, including zeros; when a zero indicator
-#' is used, automatic knots are placed from the positive fitting values only.
+#' a formula, or `catzero_vars` and `spike_vars` in the matrix interface. As
+#' for FP terms, the spline then describes the positive values only: its
+#' columns are zero at exact-zero rows (before centering), automatic knots
+#' are placed from the positive fitting values, and default B-spline boundary
+#' knots span the positive fitting values. `zero` alone does not apply to
+#' splines, which are defined at zero.
 #' `catzero` retains the indicator with each selected spline form. With
 #' `spike`, selection considers the spline plus indicator, the spline alone,
 #' the indicator alone, and removal. When spike is ineligible, only an
@@ -357,6 +369,9 @@
 #' from the full input data before selecting observations. Model selection
 #' and fitting then use only the selected observations. The result may
 #' differ from a fit where the data were subset before calling `mfp2()`.
+#' Zero handling (`zero`, `catzero` and `spike`) is decided on the selected
+#' observations: if they contain no exact zeros, the option is turned off
+#' with a warning.
 #'
 #' In the formula interface, you can select rows using a column of `data`.
 #' For example, if `dat` has a column called `group`, this fits the model
@@ -486,7 +501,13 @@
 #' be strictly positive. In the formula interface, an expression is evaluated
 #' first in `data` and then in the formula environment.
 #' @param offset A known term added to the model, such as the log of exposure
-#' time. With formula input you can write `offset()` in the formula instead.
+#' time. With formula input you can write `offset()` in the formula instead,
+#' anywhere among the terms. For multinomial models, supply a matrix with one
+#' row per observation and one column per category, or one column per
+#' non-reference category, in either interface.
+#' Named columns are matched to the response categories by name, and extra
+#' columns are ignored; unnamed columns are used in category order. If
+#' `subset` removes a response category, the matrix must have column names.
 #' When predicting for new data, supply the matching offset.
 #' @param subset Optional observations used for model selection and fitting.
 #' Formula calls accept an expression evaluated in `data` and the formula
@@ -625,7 +646,11 @@
 #' cannot be missing. Fine--Gray models require `id` for start--stop
 #' multi-state data; it is optional when there is one row per subject. GEE
 #' models always require `id` and group observations by cluster before
-#' fitting, preserving their order within each cluster. In formula fits,
+#' fitting, preserving their order within each cluster. Fitted values,
+#' residuals, predictions without `newdata` and the stored data are
+#' returned in the order of the rows used for fitting (after `subset`),
+#' not the grouped order. `gee_input_row_order` records the grouped order
+#' used by the engine objects `geese` and `data`. In formula fits,
 #' `id` is looked up first in `data`, then in the formula environment. It
 #' is not used by other model families.
 #' @param waves Optional index giving the order of repeated observations
@@ -671,8 +696,9 @@
 #' values is added to the model. This also enables `zero_vars` behavior for
 #' each predictor. Applies to `mfp2.default()` only; in formulas, use
 #' `fp(x, catzero = TRUE)`. Negative values are rejected. For a spline
-#' column, the spline is evaluated on all values and the indicator is added
-#' alongside it; in formulas, use `rcs(x, catzero = TRUE)` or
+#' column, the spline is evaluated on positive values, is zero at exact
+#' zeros, and the indicator is added alongside it; in formulas, use
+#' `rcs(x, catzero = TRUE)` or
 #' `bs(x, catzero = TRUE)`. See the zero and spike-at-zero modelling section.
 #' @param spike_vars Names of nonnegative continuous predictors to assess with
 #' spike-at-zero selection. The model may retain the transformed positive
@@ -694,9 +720,10 @@
 #' eligible predictor in `spike_vars`, both the zero indicator and the most
 #' complex permitted function of positive values are kept. Default `NULL`.
 #' Applies to `mfp2.default()` only; in formulas, use
-#' `fp(x, force_max_fp = TRUE)`. Not available for spline terms; to retain
-#' a spline at its maximum `df` under p-value selection, use `keep` with
-#' `alpha = 1`.
+#' `fp(x, force_max_fp = TRUE)`. For a spline column, the maximum spline
+#' (and its zero indicator, when present) is kept; in formulas, use
+#' `rcs(x, force_max = TRUE)` or `bs(x, force_max = TRUE)`. Under p-value
+#' selection, `rcs(x, select = 1, alpha = 1)` has the same effect.
 #' @param fixed_powers_vars Names of predictors whose FP powers are fixed by
 #' the user rather than estimated. Each must have its exact power tuple in
 #' `powers`, e.g. `powers = list(x = c(0, 1))` for FP2(0, 1); repeated
@@ -710,7 +737,9 @@
 #' `spike_vars` are allowed; `acd_vars`, spline columns and `term_groups`
 #' columns are not. Choose the powers before seeing the data, otherwise
 #' tests and p-values are invalid. A shift (see `shift`) changes the fixed
-#' function. Default `NULL`. In formulas, use
+#' function. If the fixed function duplicates other columns of the model
+#' (for example `x^2` beside a predictor equal to `x^2`), `mfp2()` stops and
+#' names the duplicated variable. Default `NULL`. In formulas, use
 #' `fp(x, powers = c(0, 1), fixed_powers = TRUE)`.
 #' @param verbose Logical. If `TRUE`, print progress messages during model
 #' fitting, including candidate tables for RCS and B-spline terms. Their DF
@@ -1295,8 +1324,7 @@ formula_transform_source_name <- function(term_label) {
   }
 
   if (is.null(function_name) ||
-      !function_name %in% c("fp", "fp2", "rcs", "bs") ||
-      !is.symbol(expr[[2L]])) {
+      !function_name %in% c("fp", "fp2", "rcs", "bs")) {
     return(NULL)
   }
   # The standard splines::bs() constructs a basis directly. Only mfp2::bs()
@@ -1306,7 +1334,13 @@ formula_transform_source_name <- function(term_label) {
     return(NULL)
   }
 
-  as.character(expr[[2L]])
+  # All four wrappers find the predictor by R's argument matching, so it need
+  # not be written first, e.g. rcs(df = 3, x = age) or fp(df = 1, x = age).
+  # Match the same way. fp2() passes its arguments to fp().
+  definition <- switch(function_name, rcs = rcs, bs = bs, fp)
+  matched <- tryCatch(match.call(definition, expr), error = function(e) NULL)
+  source <- if (is.null(matched)) NULL else matched$x
+  if (is.symbol(source)) as.character(source) else NULL
 }
 
 
@@ -2139,13 +2173,16 @@ mfp2.default <- function(x,
     }
     matrix_spline_data <- prepare_matrix_splines(
       x, splines, subset, df, missing(df), catzero, spike,
-      term_groups, min_saz_prop
+      term_groups, min_saz_prop, force_max_vars = force_max_fp
     )
     spline_names <- names(matrix_spline_data$specs)
-    if (length(intersect(spline_names, c(zero, acdx, force_max_fp)))) {
-      stop("Spline columns cannot use `zero_vars`, `acd_vars`, or `force_max_fp_vars`.",
+    if (length(intersect(spline_names, c(zero, acdx)))) {
+      stop("Spline columns cannot use `zero_vars` or `acd_vars`.",
            call. = FALSE)
     }
+    # A spline column's force_max request is held in its spec, as for
+    # catzero and spike.
+    force_max_fp <- setdiff(force_max_fp, spline_names)
     if (length(intersect(spline_names, fixed_powers_vars))) {
       stop("Spline columns cannot use `fixed_powers_vars`.", call. = FALSE)
     }
@@ -2367,7 +2404,11 @@ mfp2.default <- function(x,
 
     if (identical(family_string, "multinomial")) {
       c_classes <- mfp2_multinomial_n_classes(y)
-      if (!is.matrix(offset) || !ncol(offset) %in% c(c_classes - 1L, c_classes)) {
+      # Named matrices are matched to categories by name later, so only an
+      # unnamed matrix needs exactly C or C - 1 columns.
+      if (!is.matrix(offset) ||
+          (is.null(colnames(offset)) &&
+           !ncol(offset) %in% c(c_classes - 1L, c_classes))) {
         stop(
           "! Multinomial `offset` must be an n x C class matrix or an n x (C - 1) reference-logit matrix.",
           call. = FALSE
@@ -2553,36 +2594,7 @@ mfp2.default <- function(x,
 
   # df must translate into a valid FP degree: 1 (linear) or an even positive
   # integer (2*degree) 2, 4, 6, ... (representing FP1, FP2, FP3, ...).
-  if (anyNA(df) || any(!is.finite(df))) {
-    stop(
-      "! `df` must contain only finite, non-missing values.",
-      call. = FALSE
-    )
-  }
-
-  if (any(df != as.integer(df))) {
-    stop(
-      "! `df` must contain integer values.\n",
-      "i Valid values are 1 for linear terms, or even positive integers 2, 4, 6, ... for fractional polynomials.",
-      call. = FALSE
-    )
-  }
-
-  if (any(df <= 0)) {
-    stop(
-      "! `df` must contain only positive values.\n",
-      "i Valid values are 1 for linear terms, or even positive integers 2, 4, 6, ... for fractional polynomials.",
-      call. = FALSE
-    )
-  }
-
-  if (any(df != 1 & df %% 2 != 0)) {
-    stop(
-      "! Any `df` value greater than 1 must be even.\n",
-      "i Valid values are 1 for linear terms, or even positive integers 2, 4, 6, ... for fractional polynomials.",
-      call. = FALSE
-    )
-  }
+  validate_fp_df_values(df)
 
   # Step 9: Validate the response `y` and family-specific auxiliary inputs -------
 
@@ -2780,20 +2792,31 @@ mfp2.default <- function(x,
     catzero[vnames %in% catzero_input_vars] <- TRUE
   }
 
+  # Zero, catzero and spike eligibility is decided on the rows used for
+  # fitting, as for spline terms: a zero indicator that is zero on every fitted
+  # row cannot be estimated. Automatic shift and scale still use the full
+  # preprocessing data. Formula-interface calls already supply the fitting rows
+  # in `x`; matrix-interface subsets are applied later, so apply them here.
+  zero_eligibility_x <- if (is.null(subset)) {
+    x
+  } else {
+    x[subset, , drop = FALSE]
+  }
+
   # zero_vars only makes sense for variables that actually contain exact-zero
   # values; warn and reset the flag for any variable that is already all-positive.
   if (any(zero)) {
     vars_to_check <- vnames[zero]
 
     bad_vars <- vars_to_check[
-      apply(preprocess_x[, vars_to_check, drop = FALSE], 2, function(col) {
+      apply(zero_eligibility_x[, vars_to_check, drop = FALSE], 2, function(col) {
         all(col > 0, na.rm = TRUE)
       })
     ]
 
     if (length(bad_vars) > 0) {
       warning(
-        "The following variables were marked through 'zero_vars' but contain only positive values. ",
+        "The following variables were marked through 'zero_vars' but have no exact zeros in the rows used for fitting. ",
         "Setting 'zero' and 'catzero' to FALSE for: ",
         paste(bad_vars, collapse = ", ")
       )
@@ -2807,14 +2830,14 @@ mfp2.default <- function(x,
   if (any(catzero)) {
     vars_to_check_cz <- vnames[catzero]
     bad_vars_cz <- vars_to_check_cz[
-      apply(preprocess_x[, vars_to_check_cz, drop = FALSE], 2, function(col) {
+      apply(zero_eligibility_x[, vars_to_check_cz, drop = FALSE], 2, function(col) {
         all(col > 0, na.rm = TRUE)
       })
     ]
     if (length(bad_vars_cz) > 0) {
       warning(
-        "The following variables were marked through 'catzero_vars' but contain ",
-        "only positive values. Setting 'catzero' to FALSE for: ",
+        "The following variables were marked through 'catzero_vars' but have ",
+        "no exact zeros in the rows used for fitting. Setting 'catzero' to FALSE for: ",
         paste(bad_vars_cz, collapse = ", ")
       )
       catzero[bad_vars_cz] <- FALSE
@@ -2906,10 +2929,14 @@ mfp2.default <- function(x,
   # requested through spike_vars can be left in an inconsistent transient state:
   #   spike = TRUE, catzero = FALSE, zero = FALSE
   # until fit_mfp() attempts to repair or further process it.
-  if (length(binary_names) > 0) {
-    zero_binary    <- intersect(binary_names, names(zero)[zero])
-    catzero_binary <- intersect(binary_names, names(catzero)[catzero])
-    spike_binary   <- intersect(binary_names, names(spike)[spike])
+  # Binary status for zero handling is judged on the fitting rows (see above).
+  zero_binary_names <- vnames[apply(zero_eligibility_x, 2, function(col) {
+    length(unique(col[!is.na(col)])) == 2L
+  })]
+  if (length(zero_binary_names) > 0) {
+    zero_binary    <- intersect(zero_binary_names, names(zero)[zero])
+    catzero_binary <- intersect(zero_binary_names, names(catzero)[catzero])
+    spike_binary   <- intersect(zero_binary_names, names(spike)[spike])
 
     vars_to_reset <- Reduce(union, list(zero_binary, catzero_binary, spike_binary))
 
@@ -2932,7 +2959,7 @@ mfp2.default <- function(x,
   # the user's explicit zero/catzero choices before ordinary FP preprocessing.
   if (any(spike)) {
     saz_flags <- resolve_saz_eligibility(
-      x                      = preprocess_x,
+      x                      = zero_eligibility_x,
       spike                  = spike,
       catzero                = catzero,
       zero                   = zero,
@@ -3273,7 +3300,8 @@ mfp2.default <- function(x,
 
   validate_default_design_rank(
     x = x,
-    intercept = mfp2_family_has_intercept(family_string)
+    intercept = mfp2_family_has_intercept(family_string),
+    has_splines = length(spline_specs) > 0L
   )
 
   # Delegate the actual variable selection, FP degree/power selection, and
@@ -3320,6 +3348,10 @@ mfp2.default <- function(x,
     )
   }
   if (identical(family_string, "gee")) {
+    # Fitting used cluster-grouped rows. Return row-level results in the
+    # retained input order; `gee_input_row_order` records the grouping, which
+    # still applies to the engine objects `fit$geese` and `fit$data`.
+    fit <- mfp2_gee_restore_input_order(fit, gee_input_row_order)
     fit$gee_input_row_order <- gee_input_row_order
   }
 
@@ -3665,11 +3697,17 @@ mfp2.formula <- function(formula,
       stop("! `offset` must be numeric.", call. = FALSE)
     }
 
-    if (length(offset) != n_data) {
+    # Count rows, not values: a multinomial offset may be a matrix with one
+    # column per category. Its columns are checked with the family below.
+    if (NROW(offset) != n_data) {
       stop(
         sprintf(
-          "! `offset` must have one value per row of `data`.\ni `offset` has length %d, but `data` has %d rows.",
-          length(offset), n_data
+          if (is.null(dim(offset))) {
+            "! `offset` must have one value per row of `data`.\ni `offset` has length %d, but `data` has %d rows."
+          } else {
+            "! `offset` must have one row per row of `data`.\ni `offset` has %d rows, but `data` has %d rows."
+          },
+          NROW(offset), n_data
         ),
         call. = FALSE
       )
@@ -3738,6 +3776,20 @@ mfp2.formula <- function(formula,
     specials = "strata",
     data = data
   )
+
+  # mfp2() selects and transforms each predictor on its own, so a product term
+  # would be fitted as an unrelated column. Interactions belong in mfpi().
+  interaction_labels <- attr(terms_formula, "term.labels")[
+    attr(terms_formula, "order") > 1L
+  ]
+  if (length(interaction_labels) > 0L) {
+    stop(
+      "! `mfp2()` formulas take no interaction terms.\n",
+      "i Found: ", paste(interaction_labels, collapse = ", "), ".\n",
+      "i Use `mfpi()` to model interactions.",
+      call. = FALSE
+    )
+  }
 
   # The shared fitters estimate an intercept for these families. Reject an
   # unsupported request before model.matrix() chooses no-intercept contrasts
@@ -3942,7 +3994,9 @@ mfp2.formula <- function(formula,
     if (!identical(family_string, "multinomial")) {
       offset <- as.vector(offset)
     }
-    terms_drop <- c(terms_drop, term_offset)
+    # An offset() term is not among the term labels, so there is nothing to
+    # drop: `term_offset` indexes the formula variables (response included),
+    # and using it as a term index would remove an unrelated predictor.
 
     # for predict.mfp2
     offset_call <- attr(terms_formula, "variables")[[term_offset + 1L]]
@@ -3958,6 +4012,21 @@ mfp2.formula <- function(formula,
     )
 
     formula_offset_xlevels <- .getXlevels(formula_offset_terms, mf)
+  }
+
+  if (!is.null(subset) && identical(family_string, "multinomial") &&
+      is.matrix(offset) && is.null(colnames(offset)) &&
+      !is.matrix(model.extract(mf, "response")) &&
+      length(unique(model.extract(mf, "response"))) <
+        length(unique(model.extract(mf_full, "response")))) {
+    # After `subset` drops a response category, an unnamed matrix cannot be
+    # matched to the retained categories: a former reference-logit matrix can
+    # have the width of a class matrix for the retained data.
+    stop(
+      "! `subset` removed one or more response categories, so the multinomial `offset` matrix must have column names.\n",
+      "i Name its columns with the response categories.",
+      call. = FALSE
+    )
   }
 
   if (is.null(term_offset) && !is.null(offset) && !is.null(subset)) {
@@ -3981,7 +4050,9 @@ mfp2.formula <- function(formula,
       # `y` is not extracted until after offset validation, so read the
       # response directly from the model frame here.
       c_classes <- mfp2_multinomial_n_classes(model.extract(mf, "response"))
-      if (!is.matrix(offset) || !ncol(offset) %in% c(c_classes - 1L, c_classes)) {
+      if (!is.matrix(offset) ||
+          (is.null(colnames(offset)) &&
+           !ncol(offset) %in% c(c_classes - 1L, c_classes))) {
         stop(
           "! Multinomial `offset` must be an n x C class matrix or an n x (C - 1) reference-logit matrix.",
           call. = FALSE
@@ -4052,6 +4123,19 @@ mfp2.formula <- function(formula,
     stop("`rcs()` and `bs()` must appear as standalone formula terms; ",
          "found: ", paste(embedded_splines, collapse = ", "), ".", call. = FALSE)
   }
+  # Bases from the splines package are never selectable terms, whatever
+  # their number of columns.
+  foreign_splines <- attr(terms_model, "term.labels")[vapply(
+    attr(terms_model, "term.labels"), function(label) {
+      any(formula_label_call_names(label) %in%
+            c("splines::bs", "splines::ns", "splines:::bs", "splines:::ns"))
+    }, logical(1L))]
+  if (length(foreign_splines) > 0L) {
+    stop("! ", paste0("`", foreign_splines, "`", collapse = ", "),
+         " cannot be used in an `mfp2()` formula.\n",
+         "i Use mfp2's `bs()` (or `rcs()`) for a spline whose form is selected ",
+         "by `mfp2()`.", call. = FALSE)
+  }
   # Other multi-column predictors, such as poly(), splines::bs() or
   # splines::ns(), would otherwise be split into separate predictors whose
   # basis columns are FP-transformed and selected one by one. That has no
@@ -4100,6 +4184,9 @@ mfp2.formula <- function(formula,
     requested_catzero <- isTRUE(attr(original, paste0(prefix, "_catzero")))
     requested_spike <- isTRUE(attr(original, paste0(prefix, "_spike")))
     requested_center <- attr(original, paste0(prefix, "_center"))
+    requested_alpha <- attr(original, paste0(prefix, "_alpha"))
+    requested_select <- attr(original, paste0(prefix, "_select"))
+    requested_force_max <- isTRUE(attr(original, paste0(prefix, "_force_max")))
     has_zero <- any(values == 0)
     binary <- length(unique(values)) <= 2L
     eligible <- requested_spike && !binary && has_zero &&
@@ -4120,9 +4207,11 @@ mfp2.formula <- function(formula,
     knot_observations <- if (use_indicator) values[values > 0] else values
     if (type == "bspline") {
       boundaries <- attr(original, "bspline_boundary_knots")
-      if (is.null(boundaries)) boundaries <- range(values)
+      # With zero handling the spline describes positive values only, so the
+      # default boundaries span the positive fitted values.
+      if (is.null(boundaries)) boundaries <- range(knot_observations)
       bspline_validate_boundaries(boundaries)
-      warn_bspline_outside_boundaries(values, boundaries, term_call)
+      warn_bspline_outside_boundaries(knot_observations, boundaries, term_call)
       knots <- if (is.null(supplied)) {
         with_spline_label(bspline_default_knots(
           knot_observations, max_df, boundaries,
@@ -4139,26 +4228,30 @@ mfp2.formula <- function(formula,
         bspline_basis(original[, 1L], knots, boundaries,
                                         indicator = use_indicator, terms = basis_terms)
     } else {
-      knots <- if (is.null(supplied)) {
+      # df = 1 is the linear term: no knots, as for fp(x, df = 1).
+      knots <- if (max_df == 1L) NULL else if (is.null(supplied)) {
         with_spline_label(rcs_default_knots(
           knot_observations, max_df, fitted_values = values,
           indicator = use_indicator), term_call)
       } else supplied
-      effective_df <- length(knots) - 1L
+      effective_df <- max(length(knots) - 1L, 1L)
       boundaries <- NULL
       # Nested knot subsets (boundaries kept, interior grown from the middle)
       # define the candidates; their columns are arranged as prefixes.
       basis_terms <- rcs_basis_terms(knots)
-      candidate_df <- seq.int(2L, effective_df)
+      candidate_df <- if (effective_df >= 2L) seq.int(2L, effective_df) else integer(0L)
       mf[[label]] <- rcs_basis(values, knots, indicator = use_indicator,
                                terms = basis_terms)
       mf_full[[label]] <- if (is.null(subset)) mf[[label]] else
         rcs_basis(original[, 1L], knots, indicator = use_indicator,
                   terms = basis_terms)
     }
+    reduction_reason <- attr(knots, "reduction_reason")
+    attr(knots, "reduction_reason") <- NULL
     if (effective_df < max_df) {
       warning(display, "(", source, ") has fewer distinct knots than requested; ",
-              "maximum df reduced from ", max_df, " to ", effective_df, ".",
+              "maximum df reduced from ", max_df, " to ", effective_df,
+              if (length(reduction_reason)) paste0(": ", reduction_reason), ".",
               call. = FALSE)
     }
     spline_specs[[source]] <- list(type = type, df = effective_df,
@@ -4166,9 +4259,13 @@ mfp2.formula <- function(formula,
                                    basis_terms = basis_terms,
                                    candidate_df = candidate_df, label = label,
                                    center = requested_center,
+                                   alpha = requested_alpha,
+                                   select = requested_select,
+                                   force_max = requested_force_max,
                                    catzero = use_catzero, spike = eligible,
                                    indicator = use_indicator,
-                                   prop_zero = mean(values == 0))
+                                   prop_zero = mean(values == 0),
+                                   fitting_values = as.numeric(values))
   }
 
   mm_full <- stats::model.matrix(terms_model, mf_full)
@@ -4473,6 +4570,10 @@ mfp2.formula <- function(formula,
     for (term in names(spline_specs)) {
       columns <- term_to_columns[[term]]
       center_list[columns] <- rep(list(spline_specs[[term]]$center), length(columns))
+      # alpha/select of rcs()/bs() take precedence over the global values,
+      # as for fp() terms.
+      alpha_list[columns] <- rep(list(spline_specs[[term]]$alpha), length(columns))
+      select_list[columns] <- rep(list(spline_specs[[term]]$select), length(columns))
     }
   }
 
@@ -5022,6 +5123,9 @@ residuals.mfp2 <- function(object, ...) {
 #' (1-y_{iq})\log(1-\hat\pi_{iq})]}}, matching the residual used for the
 #' component-plus-residual plot. Pearson, working, and response residuals use
 #' the corresponding binary definitions.
+#' For a class-count response, \eqn{y_{iq}} is the observed class proportion
+#' and the row total \eqn{n_i} is the binomial size: Pearson and deviance
+#' residuals are scaled by \eqn{\sqrt{n_i}} as for grouped binomial data.
 #'
 #' @param object A fitted multinomial [mfp2()] object.
 #' @param type Residual scale, one of `"deviance"` (default), `"pearson"`,
@@ -5044,24 +5148,49 @@ mfp2_multinomial_residuals <- function(object, type = "deviance") {
     logits <- setdiff(object$class_levels, object$reference_class)
   }
 
-  y_labels <- as.character(object$y)
+  # A class-count response (one column per class) gives each row a vector of
+  # counts. Use the observed class proportion and the row total as the binomial
+  # size; a factor response is the special case with one trial per row.
+  y_counts <- object$y
+  is_count_response <- is.matrix(y_counts) && !is.null(colnames(y_counts))
+  if (is_count_response) {
+    missing_classes <- setdiff(logits, colnames(y_counts))
+    if (length(missing_classes) > 0L) {
+      stop(
+        "! The multinomial count response lacks column(s) for class(es): ",
+        paste(missing_classes, collapse = ", "), ".",
+        call. = FALSE
+      )
+    }
+    row_totals <- rowSums(y_counts)
+  } else {
+    y_labels <- as.character(object$y)
+    row_totals <- rep(1, nrow(probabilities))
+  }
   eps <- .Machine$double.eps
 
   out <- matrix(
     NA_real_, nrow(probabilities), length(logits),
     dimnames = list(rownames(probabilities), logits)
   )
+  # x * log(x / p) with the convention 0 * log(0) = 0.
+  xlogx_ratio <- function(x, p) ifelse(x > 0, x * log(x / p), 0)
   for (q in logits) {
-    y_q <- as.numeric(y_labels == q)
+    y_q <- if (is_count_response) {
+      as.numeric(y_counts[, q]) / row_totals
+    } else {
+      as.numeric(y_labels == q)
+    }
     p_q <- pmin(pmax(probabilities[, q], eps), 1 - eps)
     resid_q <- y_q - p_q
     out[, q] <- switch(
       type,
       response = resid_q,
-      pearson  = resid_q / sqrt(p_q * (1 - p_q)),
+      pearson  = resid_q * sqrt(row_totals / (p_q * (1 - p_q))),
       working  = resid_q / (p_q * (1 - p_q)),
       deviance = sign(resid_q) * sqrt(pmax(
-        -2 * (y_q * log(p_q) + (1 - y_q) * log(1 - p_q)), 0
+        2 * row_totals * (xlogx_ratio(y_q, p_q) + xlogx_ratio(1 - y_q, 1 - p_q)),
+        0
       ))
     )
   }
@@ -5408,6 +5537,46 @@ mfp2_warn_unused_dots <- function(dots, context, formula_interface = FALSE) {
   }
 
   warning(msg, call. = FALSE)
+  invisible(NULL)
+}
+
+#' Validate FP degrees of freedom
+#'
+#' @param df Numeric vector of FP `df` values.
+#' @return `NULL`, invisibly; stops with an informative error otherwise.
+#' @keywords internal
+#' @noRd
+validate_fp_df_values <- function(df) {
+  if (anyNA(df) || any(!is.finite(df))) {
+    stop(
+      "! `df` must contain only finite, non-missing values.",
+      call. = FALSE
+    )
+  }
+
+  if (any(df != as.integer(df))) {
+    stop(
+      "! `df` must contain integer values.\n",
+      "i Valid values are 1 for linear terms, or even positive integers 2, 4, 6, ... for fractional polynomials.",
+      call. = FALSE
+    )
+  }
+
+  if (any(df <= 0)) {
+    stop(
+      "! `df` must contain only positive values.\n",
+      "i Valid values are 1 for linear terms, or even positive integers 2, 4, 6, ... for fractional polynomials.",
+      call. = FALSE
+    )
+  }
+
+  if (any(df != 1 & df %% 2 != 0)) {
+    stop(
+      "! Any `df` value greater than 1 must be even.\n",
+      "i Valid values are 1 for linear terms, or even positive integers 2, 4, 6, ... for fractional polynomials.",
+      call. = FALSE
+    )
+  }
   invisible(NULL)
 }
 

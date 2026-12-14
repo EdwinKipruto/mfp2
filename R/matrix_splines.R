@@ -5,18 +5,13 @@
 #' used for fitting, then held fixed during selection and prediction. The
 #' selected forms are the same as for [bs()] and [rcs()] in a formula; see
 #' [mfp2()] (section **Spline terms**). A spline column can also be named in
-#' `catzero_vars` or `spike_vars`, and in named `select`, `alpha`, `center`,
-#' and `keep` settings, but not in `df`, `shift`, `scale`, `powers`,
-#' `zero_vars`, `acd_vars`, `force_max_fp_vars`, `fixed_powers_vars`, or
+#' `catzero_vars`, `spike_vars` or `force_max_fp_vars`, and in named
+#' `select`, `alpha`, `center`, and `keep` settings, but not in `df`, `shift`,
+#' `scale`, `powers`, `zero_vars`, `acd_vars`, `fixed_powers_vars`, or
 #' `term_groups`.
-#' @param df Maximum number of spline columns. If omitted, inferred from
-#'   supplied knots, or defaults to 6 for `bs_spec()` and 4 for `rcs_spec()`.
-#'   This is the only way to set a matrix spline's maximum df; the `df`
-#'   argument of `mfp2()` applies to FP columns only.
-#' @param knots For `bs_spec()`, strictly increasing interior knots; for
-#'   `rcs_spec()`, the entire knot vector including its two boundary knots.
 #' @param boundary_knots Optional pair of B-spline boundary knots; defaults
-#'   to the range of the fitted predictor.
+#'   to the range of the fitted predictor, or of its positive fitted values
+#'   when the column is in `catzero_vars` or `spike_vars`.
 #' @return For \code{bs_spec() and rcs_spec()}: A specification for one entry of `splines` in `mfp2.default()`.
 #' @seealso [bs()], [rcs()], [mfp2()]
 #' @examples
@@ -57,12 +52,14 @@ rcs_spec <- function(df = NULL, knots = NULL) {
 #' @param catzero_vars,spike_vars Existing zero-indicator requests.
 #' @param term_groups Existing grouped linear-term specification.
 #' @param min_saz_prop Minimum fitted-row proportion for both spike groups.
+#' @param force_max_vars Columns named in `force_max_fp_vars`; a spline column
+#'   among them keeps its maximum spline (stored as `force_max` in its spec).
 #' @return Expanded design, fixed spline specifications, and column mapping.
 #' @keywords internal
 #' @noRd
 prepare_matrix_splines <- function(x, splines, subset, df, df_missing,
                                    catzero_vars, spike_vars, term_groups,
-                                   min_saz_prop) {
+                                   min_saz_prop, force_max_vars = NULL) {
   if (!is.matrix(x) || !is.numeric(x) || is.null(colnames(x)) ||
       anyNA(x) || any(!is.finite(x))) {
     stop("`splines` requires a finite numeric matrix with column names.", call. = FALSE)
@@ -115,7 +112,9 @@ prepare_matrix_splines <- function(x, splines, subset, df, df_missing,
     request <- splines[[term]]
     type <- request$type
     if (!type %in% c("bspline", "rcs")) stop("Invalid spline type.", call. = FALSE)
-    supplied <- request$knots
+    where <- paste0(if (type == "bspline") "bs_spec" else "rcs_spec",
+                    "() for `", term, "`")
+    supplied <- spline_knots_vector(request$knots, where)
     if (!is.null(supplied) && (!is.numeric(supplied) || anyNA(supplied) ||
                               any(!is.finite(supplied)))) {
       stop("Spline knots must be finite numeric values.", call. = FALSE)
@@ -134,10 +133,11 @@ prepare_matrix_splines <- function(x, splines, subset, df, df_missing,
     user_df <- if (!is.null(request$df)) request$df else
       if (!is.null(inferred_df)) inferred_df else
         if (type == "bspline") 6L else 4L
-    min_df <- if (type == "bspline") 4L else 2L
-    if (!is.numeric(user_df) || length(user_df) != 1L || is.na(user_df) ||
-        !is.finite(user_df) || user_df < min_df || user_df != as.integer(user_df)) {
-      stop("Invalid maximum spline `df` for `", term, "`.", call. = FALSE)
+    min_df <- if (type == "bspline") 4L else 1L
+    user_df <- validate_spline_df(user_df, min_df, where)
+    if (type == "rcs" && user_df == 1L && !is.null(supplied)) {
+      stop("`rcs_spec()` with `df = 1` is linear in `", term,
+           "` and takes no `knots`.", call. = FALSE)
     }
     if (!is.null(supplied) && inferred_df != user_df) {
       stop("Spline knot count and `df` disagree for `", term, "`.", call. = FALSE)
@@ -163,9 +163,11 @@ prepare_matrix_splines <- function(x, splines, subset, df, df_missing,
     knot_values <- if (use_indicator) fitted[fitted > 0] else fitted
     if (type == "bspline") {
       boundaries <- request$boundary_knots
-      if (is.null(boundaries)) boundaries <- range(fitted)
+      # With zero handling the spline describes positive values only, so the
+      # default boundaries span the positive fitted values.
+      if (is.null(boundaries)) boundaries <- range(knot_values)
       bspline_validate_boundaries(boundaries)
-      warn_bspline_outside_boundaries(fitted, boundaries, paste0("bs(", term, ")"))
+      warn_bspline_outside_boundaries(knot_values, boundaries, paste0("bs(", term, ")"))
       knots <- if (is.null(supplied)) with_spline_label(
         bspline_default_knots(knot_values, user_df, boundaries,
                               fitted_values = fitted, indicator = use_indicator),
@@ -178,28 +180,35 @@ prepare_matrix_splines <- function(x, splines, subset, df, df_missing,
                    boundary_knots = boundaries, basis_terms = terms,
                    candidate_df = candidate_df)
     } else {
-      knots <- if (is.null(supplied)) with_spline_label(
+      # df = 1 is the linear term: no knots, as for fp(x, df = 1).
+      knots <- if (user_df == 1L) NULL else if (is.null(supplied)) with_spline_label(
         rcs_default_knots(knot_values, user_df, fitted_values = fitted,
                            indicator = use_indicator), paste0("rcs(", term, ")")) else supplied
-      rcs_validate_knots(knots, length(knots) - 1L)
-      effective_df <- length(knots) - 1L
+      if (length(knots)) rcs_validate_knots(knots, length(knots) - 1L)
+      effective_df <- max(length(knots) - 1L, 1L)
       spec <- list(type = type, df = effective_df, knots = knots,
                    boundary_knots = NULL, basis_terms = rcs_basis_terms(knots),
-                   candidate_df = seq.int(2L, effective_df))
+                   candidate_df = if (effective_df >= 2L) seq.int(2L, effective_df) else integer(0L))
     }
+    reduction_reason <- attr(spec$knots, "reduction_reason")
+    attr(spec$knots, "reduction_reason") <- NULL
     if (effective_df < user_df) {
       warning(type, " spline `", term, "` has fewer distinct knots than requested; ",
-              "maximum df reduced from ", user_df, " to ", effective_df, ".",
+              "maximum df reduced from ", user_df, " to ", effective_df,
+              if (length(reduction_reason)) paste0(": ", reduction_reason), ".",
               call. = FALSE)
     }
     spec$catzero <- requested_catzero && has_zero && !binary
     spec$spike <- eligible
+    spec$force_max <- term %in% force_max_vars
     spec$indicator <- use_indicator
     spec$prop_zero <- mean(fitted == 0)
+    spec$fitting_values <- as.numeric(fitted)
     spec$label <- term
     specs[[term]] <- spec
     basis <- spline_basis_from_spec(x[, term], spec)
-    colnames(basis) <- c(term, paste0(term, "__spline", seq.int(2L, effective_df)),
+    colnames(basis) <- c(term, if (effective_df >= 2L)
+                           paste0(term, "__spline", seq.int(2L, effective_df)),
                          if (use_indicator) paste0(term, "__zero"))
     if (any(colnames(basis)[-1L] %in% original)) {
       stop("Generated spline column names collide with `x`.", call. = FALSE)
@@ -234,6 +243,9 @@ matrix_spline_settings <- function(prepared, df, alpha, select, center,
   expand <- function(values) stats::setNames(unname(values[sources]), names(sources))
   df_setting <- normalize_named_override_setting(df, raw, 4L, "df")
   df_values <- df_setting$value
+  # Check the user's FP values before cardinality defaults can round them,
+  # so the same input is rejected with or without a spline column.
+  validate_fp_df_values(df_values[!raw %in% spline])
   # Preserve the original matrix interface's cardinality limits for FP
   # predictors. Only the spline columns are subsequently forced to df=1 in
   # the expanded design; their actual maximum is stored in the spline spec.
@@ -275,7 +287,9 @@ matrix_spline_settings <- function(prepared, df, alpha, select, center,
     result[sources %in% spline] <- spline_value
     result
   }
-  if (length(intersect(names(powers), spline))) {
+  # Also reject the generated spline column names (such as `x__spline2`).
+  spline_columns <- c(spline, names(sources)[sources %in% spline])
+  if (length(intersect(names(powers), spline_columns))) {
     stop("`powers` cannot be specified for a spline column.", call. = FALSE)
   }
   list(df = df_out, alpha = alpha_out, select = select_out,
@@ -296,7 +310,12 @@ reconstruct_matrix_spline_newdata <- function(object, newdata, terms) {
   expected <- unlist(lookup, use.names = FALSE)
   newdata <- as.data.frame(newdata, check.names = FALSE)
   if (!length(expected)) return(data.frame(row.names = row.names(newdata)))
-  if (all(expected %in% names(newdata))) return(newdata[, expected, drop = FALSE])
+  # Spline columns are always rebuilt from the raw predictor; supplied
+  # internal spline columns are ignored.
+  spline_terms <- intersect(names(lookup), names(object$matrix_spline_specs))
+  if (!length(spline_terms) && all(expected %in% names(newdata))) {
+    return(newdata[, expected, drop = FALSE])
+  }
   result <- vector("list", length(lookup))
   names(result) <- names(lookup)
   for (term in names(lookup)) {
@@ -309,20 +328,19 @@ reconstruct_matrix_spline_newdata <- function(object, newdata, terms) {
       result[[term]] <- newdata[, columns, drop = FALSE]
       next
     }
-    if (all(columns %in% names(newdata))) {
-      result[[term]] <- newdata[, columns, drop = FALSE]
-      next
-    }
     if (!term %in% names(newdata)) {
-      stop("Missing raw spline column `", term, "` in newdata.", call. = FALSE)
+      stop("`newdata` must contain `", term, "`.", call. = FALSE)
     }
-    values <- newdata[[term]]
-    mfp2_validate_prediction_newdata(newdata[, term, drop = FALSE])
+    values <- spline_prediction_vector(newdata[[term]], term)
+    mfp2_validate_prediction_newdata(stats::setNames(data.frame(values), term))
     if (isTRUE(spec$indicator) && any(values < 0)) {
       stop("Spline `", term, "` with a zero indicator requires nonnegative newdata.",
            call. = FALSE)
     }
-    warn_bspline_prediction_outside(values, spec, term)
+    warn_bspline_prediction_outside(
+      values, spec, term,
+      selected_df = prediction_spline_selected_df(object, term)
+    )
     basis <- spline_basis_from_spec(values, spec)
     colnames(basis) <- object$formula_term_to_columns[[term]]
     result[[term]] <- as.data.frame(basis[, columns, drop = FALSE], check.names = FALSE)

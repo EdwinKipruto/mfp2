@@ -8,10 +8,10 @@ test_that("formula spline prediction does not replay external tuning objects", {
   dat$y <- sin(2 * dat$x) + 0.4 * dat$z + as.integer(dat$group) +
     0.04 * cos(seq_len(nrow(dat)))
   cases <- list(
-    list(term = "rcs(x, df = size, knots = locations, center = do_center)",
+    list(term = "rcs(x, df = size, knots = locations, center = do_center, select = 1, alpha = 1)",
          size = 3L, locations = c(0.1, 1, 2.5, 3.9)),
     list(term = paste0("mfp2::bs(x, df = size, knots = locations, ",
-                       "Boundary.knots = boundaries, center = do_center)"),
+                       "Boundary.knots = boundaries, center = do_center, select = 1, alpha = 1)"),
          size = 5L, locations = c(1, 2.5))
   )
   for (case in cases) {
@@ -47,7 +47,7 @@ test_that("saved spline reconstruction supports non-syntactic source names", {
                       0.03 * cos(seq_len(150)))
   dat[["my x"]] <- seq(0, 3, length.out = nrow(dat))
   locations <- c(0.1, 0.8, 2, 2.9)
-  fit <- mfp2(y ~ rcs(`my x`, knots = locations), data = dat,
+  fit <- mfp2(y ~ rcs(`my x`, knots = locations, select = 1, alpha = 1), data = dat,
               select = 1, alpha = 1, verbose = FALSE)
   nd <- dat[c(10, 70), "my x", drop = FALSE]
   expected <- predict(fit, nd)
@@ -59,10 +59,10 @@ test_that("prediction honors resolved zero handling instead of the original requ
   dat <- data.frame(x = seq(1, 4, length.out = 160))
   dat$y <- sin(dat$x) + 0.03 * cos(seq_len(nrow(dat)))
   for (kind in c("rcs", "bs")) {
-    plain <- mfp2(as.formula(paste0("y ~ ", kind, "(x)")), data = dat,
+    plain <- mfp2(as.formula(paste0("y ~ ", kind, "(x, select = 1, alpha = 1)")), data = dat,
                   select = 1, alpha = 1, verbose = FALSE)
     for (option in c("spike", "catzero")) {
-      form <- as.formula(paste0("y ~ ", kind, "(x, ", option, " = TRUE)"))
+      form <- as.formula(paste0("y ~ ", kind, "(x, ", option, " = TRUE, select = 1, alpha = 1)"))
       fit <- suppressWarnings(mfp2(form, data = dat, select = 1, alpha = 1,
                                     verbose = FALSE))
       expect_false(fit$spline_specs$x$indicator)
@@ -77,7 +77,7 @@ test_that("prediction honors resolved zero handling instead of the original requ
 test_that("resolved spline zero handling still rejects negative prediction values", {
   dat <- data.frame(x = c(rep(0, 40), seq(0.1, 3, length.out = 160)))
   dat$y <- 3 * (dat$x == 0) + sin(dat$x) + 0.03 * cos(seq_len(nrow(dat)))
-  for (form in list(y ~ rcs(x, catzero = TRUE), y ~ bs(x, spike = TRUE))) {
+  for (form in list(y ~ rcs(x, catzero = TRUE, select = 1, alpha = 1), y ~ bs(x, spike = TRUE, select = 1, alpha = 1))) {
     fit <- mfp2(form, data = dat, select = 1, alpha = 1, verbose = FALSE)
     expect_error(predict(fit, data.frame(x = -0.5)), "nonnegative")
     expect_error(predict(fit, type = "contrasts", terms = "x",
@@ -92,7 +92,7 @@ test_that("spline default contrasts use observations rather than the evaluation 
   fields <- c("value", "se", "lower", "upper")
   for (kind in c("rcs", "bs")) for (interface in c("formula", "matrix")) {
     fit <- if (interface == "formula") {
-      mfp2(as.formula(paste0("y ~ ", kind, "(x)")), data = dat,
+      mfp2(as.formula(paste0("y ~ ", kind, "(x, select = 1, alpha = 1)")), data = dat,
             select = 1, alpha = 1, verbose = FALSE)
     } else {
       mfp2(as.matrix(dat["x"]), dat$y,
@@ -121,7 +121,7 @@ test_that("zero-handled spline contrast references do not depend on nseq", {
   fields <- c("value", "se", "lower", "upper")
   for (kind in c("rcs", "bs")) for (interface in c("formula", "matrix")) {
     fit <- if (interface == "formula") {
-      mfp2(as.formula(paste0("y ~ ", kind, "(x, catzero = TRUE)")), data = dat,
+      mfp2(as.formula(paste0("y ~ ", kind, "(x, catzero = TRUE, select = 1, alpha = 1)")), data = dat,
             select = 1, alpha = 1, verbose = FALSE)
     } else {
       mfp2(as.matrix(dat["x"]), dat$y, catzero_vars = "x",
@@ -134,7 +134,8 @@ test_that("zero-handled spline contrast references do not depend on nseq", {
       explicit <- predict(fit, type = "contrasts", terms = "x", nseq = nseq,
                             ref = list(x = mean(dat$x)))$x
       expect_equal(grid$variable[1], 0)
-      expect_equal(nrow(grid), nseq + 1L)
+      # The zero point, nseq positive values and, when nseq > 1, the reference.
+      expect_equal(nrow(grid), nseq + 1L + (nseq > 1))
       expect_equal(grid[, fields], explicit[, fields], tolerance = 1e-9)
       expect_equal(unname(unlist(grid[1, fields])),
                    unname(unlist(observed[1, fields])), tolerance = 1e-9)
@@ -147,7 +148,7 @@ test_that("multinomial spline contrasts use the same observed reference", {
   set.seed(1202)
   dat <- data.frame(x = exp(seq(log(0.1), log(3), length.out = 300)))
   dat$y <- factor(sample(c("a", "b", "c"), nrow(dat), replace = TRUE))
-  for (form in list(y ~ rcs(x, df = 3), y ~ bs(x, df = 4))) {
+  for (form in list(y ~ rcs(x, df = 3, select = 1, alpha = 1), y ~ bs(x, df = 4, select = 1, alpha = 1))) {
     fit <- mfp2(form, data = dat, family = multinomial_family(),
                 select = 1, alpha = 1, verbose = FALSE)
     grid <- predict(fit, type = "contrasts", terms = "x", nseq = 17)$x
@@ -206,17 +207,19 @@ test_that("spline zero metadata matches all selected spike component states", {
   }
 })
 
-test_that("catzero metadata does not change spline evaluation at zero", {
+test_that("catzero spline columns are zero at exact zeros, as for FP", {
   dat <- data.frame(x = c(rep(0, 40), seq(0.1, 3, length.out = 160)))
   dat$y <- 3 * (dat$x == 0) + sin(dat$x) + 0.03 * cos(seq_len(nrow(dat)))
-  for (form in list(y ~ rcs(x, knots = c(-2, -0.5, 0.5, 2), catzero = TRUE),
+  for (form in list(y ~ rcs(x, knots = c(-2, -0.5, 0.5, 2), catzero = TRUE, select = 1, alpha = 1),
                     y ~ bs(x, knots = c(0.5, 2), Boundary.knots = c(-2, 4),
-                            catzero = TRUE))) {
+                            catzero = TRUE, select = 1, alpha = 1))) {
     fit <- mfp2(form, data = dat, select = 1, alpha = 1, verbose = FALSE)
     expect_true(fit$catzero[["x"]])
     expect_true(fit$fp_terms["x", "catzero"])
     basis <- mfp2:::spline_basis_from_spec(dat$x, fit$spline_specs$x)
-    expect_true(any(abs(basis[1, -ncol(basis)]) > 1e-8))
+    # Knots or boundaries below zero do not make the spline part nonzero at
+    # x = 0: the zero group is described by the indicator alone.
+    expect_true(all(basis[dat$x == 0, -ncol(basis)] == 0))
     reference <- lm(dat$y ~ basis)
     expect_equal(as.numeric(predict(fit, dat["x"])), as.numeric(fitted(reference)),
                  tolerance = 1e-7)

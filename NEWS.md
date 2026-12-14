@@ -18,6 +18,21 @@ that can use log terms without a retained zero indicator
 * Fixed FP powers: `fp(x, powers = c(0, 1), fixed_powers = TRUE)` (or
   `fixed_powers_vars`) keeps a given function and tests it for inclusion only.
 * `plot(show_knots = TRUE)` marks the selected spline knots.
+* `rcs()` and `bs()` gain `alpha` and `select` arguments that work as in
+  `fp()`: the term-level values (default 0.05) take precedence over the
+  global `mfp2()` values.
+* `rcs()` and `bs()` gain `force_max`, and spline columns can be named in
+  `force_max_fp_vars`: the maximum spline (with its zero indicator, when
+  present) is kept under every criterion, as for `fp(force_max_fp = TRUE)`.
+* `rcs()` and `rcs_spec()` accept `df = 1`: a linear term without knots whose
+  inclusion alone is tested, as for `fp(x, df = 1)`. `bs()` keeps a minimum
+  `df` of 4.
+* Spline `catzero` and `spike` terms now treat zeros as FP terms do: the
+  spline columns are zero at exact zeros, also with user-supplied knots,
+  and default B-spline boundary knots span the positive values.
+* Exact AIC/BIC ties between spline candidates are resolved as for FP
+  spike-at-zero terms (fewer df, then fewer spline columns, then fewer
+  components) instead of by fitting order.
 * `update()` now reruns the full selection for `mfp2` and `mfpi` objects.
 * New `confint()`, `anova()`, and `family()` methods for `mfpi` objects, and
   a `print()` method for family specifications.
@@ -38,16 +53,88 @@ that can use log terms without a retained zero indicator
 * Formulas without an intercept, multi-column terms such as `poly(x, 3)`,
   and spline terms in `mfpi()` now give a clear error.
 * Spike-at-zero FP terms start the backfitting cycles with their zero
-  indicator, which can change results when they are not visited first.
+  indicator, which can change results when they are not visited first, so
+  selected models can differ from mfp2 1.1.1.
 * The default multinomial `control$maxit` is raised from 300 to 1000.
+* Equidistant contrasts from `predict()` and `plot()` now include the
+  reference value when it lies inside the range, so the contrast is exactly
+  zero there. The result can then have `nseq + 1` rows.
+* With `subset`, zero handling (`zero`, `catzero`, `spike`) for FP terms is
+  decided on the selected observations, as for spline terms. Without exact
+  zeros there, the option is turned off with a warning instead of adding a
+  zero indicator that cannot be estimated. Shifts and scales still use the
+  full data.
 
 ## Fixes, documentation, and data
 
+* A formula `offset()` written before the predictors (for example
+  `y ~ offset(o) + x + z`) no longer removes a predictor from the model.
+* The formula interface now accepts multinomial offset matrices, as the
+  matrix interface does.
+* Binomial GEE models accept a two-level factor response (first level 0,
+  second level 1); it previously failed with a convergence error.
+* A fixed-power term whose function duplicates another column now gives a
+  clear error naming that column, instead of an internal error.
+* A retained fixed-power term reports its coefficient count as `df_final`;
+  a fixed power of 1 was shown with 0 df.
+* `plot()`: the confidence interval at x = 0, and for a numeric binary
+  predictor, is drawn as a vertical line without caps. The caps could stretch
+  the x axis far beyond the data when the predictor's range is narrow.
+  Factor levels keep capped intervals.
+* `plot()`: the confidence band is drawn beneath the residual points and the
+  fitted curve, so an opaque band (`alpha_fill = 1`) no longer hides them.
 * `sigma()`, `cooks.distance()`, and `rstandard()` now work for binomial,
   Poisson, and negative-binomial models.
 * Help pages are consolidated in `?"mfp2-methods"`, `?"mfpi-methods"`,
   `?mfp2_families`, and `?spline_terms`.
 * The `pima` dataset has been removed at the request of the data collectors.
+* Automatic `rcs()` knots no longer fail for small samples in which a
+  frequent extreme value, such as many zeros, leaves fewer than five other
+  observations; the quantile knots are kept (`rms` stops with an error here).
+* Restricted cubic spline predictions far beyond the boundary knots are now
+  exactly linear; previously rounding error could distort them at extreme
+  distances. Fits and predictions within a realistic range are unchanged.
+* `predict()` no longer warns about cubic extrapolation for a B-spline term
+  whose selected function is linear or only the zero indicator.
+* The spline help pages and `vignette("splines")` explain how the zero group
+  is placed in the spike candidate without the indicator.
+* `rcs()` and `bs()` accept the predictor as a named argument in any
+  position, such as `rcs(df = 3, x = age)`; previously this stopped with an
+  internal error.
+* In the matrix interface, an invalid FP `df` (such as 2.5) is now rejected
+  when spline columns are present, as it already was without them.
+* Automatic spline knots for a predictor whose values are very large relative
+  to their spread now give an error that explains the cause and suggests
+  subtracting a constant.
+* `predict()` always rebuilds spline columns from the original predictor in
+  `newdata` (a numeric vector or a one-column matrix, in both interfaces);
+  spline basis columns supplied in `newdata` are ignored, and a missing
+  predictor is an error.
+* Term and contrast predictions no longer mix up result columns with a design
+  column of the same name (for example a matrix spline on a predictor named
+  `value`); such a design column is returned with the suffix `_column`.
+* Default contrast references for spline terms follow the FP rule (the mean,
+  or the smaller of two values), also when only the zero indicator was
+  selected. For indicator-only spike terms, `variable` now shows the original
+  value and `variable_pre` the zero indicator, for FP and spline terms alike.
+* A B-spline contrast reference outside the boundary knots now gives a
+  warning. An equidistant term prediction for new data with only zeros
+  returns a single zero row.
+* Automatic B-spline knots are quantiles of the values inside the boundary
+  knots, and whether the spline can be estimated is judged on all fitting
+  rows. The maximum `df` is no longer capped by the number of distinct values
+  inside the boundary knots; when it must be reduced, one warning gives the
+  reason. At least five distinct fitting values are still required.
+* An aliased initial design with spline terms now suggests a lower maximum
+  spline `df`.
+* Spline calls in formulas are detected from the parsed terms, so text such
+  as `"bs("` inside a string is no longer mistaken for a spline.
+  `splines::bs()` and `splines::ns()` are rejected in any form.
+* `powers` for a generated spline column (such as `x__spline2`) is rejected,
+  as for the raw spline column.
+* Spline `knots` given as a one-row or one-column matrix are used as a
+  vector; other matrices are rejected. An invalid or very large spline `df`
+  gives the same clear error in both interfaces.
 
 # mfp2 1.1.1
 

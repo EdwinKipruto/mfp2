@@ -186,7 +186,9 @@ calculated:
   largest observed predictor values.
 
 The default is `"data"` for term plots and `"equidistant"` for contrast
-plots. Both settings use the same fitted model.
+plots. Both settings use the same fitted model. An equidistant contrast
+plot also includes the reference value when it lies inside the range, so
+the curve passes through zero there.
 
 ```r
 # Evaluate the curve at observed ages.

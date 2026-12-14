@@ -2,7 +2,7 @@ test_that("predict() warns when formula bs() newdata lie outside the boundary kn
   set.seed(11)
   d <- data.frame(x = runif(150, 1, 5), w = rnorm(150))
   d$y <- sin(d$x) + 0.3 * d$w + rnorm(150, sd = 0.2)
-  fit <- mfp2(y ~ bs(x, df = 5) + fp(w, df = 1), data = d, select = 1, alpha = 1,
+  fit <- mfp2(y ~ bs(x, df = 5, select = 1, alpha = 1) + fp(w, df = 1), data = d, select = 1, alpha = 1,
               verbose = FALSE)
   bounds <- fit$spline_specs$x$boundary_knots
   inside <- data.frame(x = c(2, 3, 4), w = 0)
@@ -30,7 +30,7 @@ test_that("predict() does not warn for rcs() terms outside the outer knots", {
   set.seed(12)
   d <- data.frame(x = runif(150, 1, 5))
   d$y <- sin(d$x) + rnorm(150, sd = 0.2)
-  fit <- mfp2(y ~ rcs(x, df = 4), data = d, select = 1, alpha = 1,
+  fit <- mfp2(y ~ rcs(x, df = 4, select = 1, alpha = 1), data = d, select = 1, alpha = 1,
               verbose = FALSE)
   expect_no_warning(predict(fit, newdata = data.frame(x = c(-10, 3, 20))))
 })

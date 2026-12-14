@@ -672,7 +672,9 @@ mfp2_predict_gee_matrix <- function(object,
   }
 
   if (is.null(newx)) {
-    X <- object$geese$X
+    # `object$x` follows the same retained input order as
+    # `object$linear.predictors`; `object$geese$X` stays in grouped order.
+    X <- if (is.null(object$x)) object$geese$X else object$x
     if (is.null(X)) {
       stop("The fitted GEE object does not store its design matrix.",
            call. = FALSE)

@@ -71,7 +71,7 @@ test_that("RCS selection scores candidates on their own knot subsets", {
   expect_equal(unname(fitted(fit)), unname(fitted(reference)), tolerance = 1e-8)
 
   # p-value selection: the maximum-versus-df tests use the same subsets.
-  fit_p <- mfp2(y ~ rcs(x, df = 4) + fp(z, df = 1), data = dat,
+  fit_p <- mfp2(y ~ rcs(x, df = 4, select = 1, alpha = 1) + fp(z, df = 1), data = dat,
                 select = 1, alpha = 1, verbose = FALSE)
   expect_equal(unname(fitted(fit_p)),
                unname(fitted(stats::lm(y ~ mfp2:::rcs_basis(x, knots) + z))),
@@ -95,8 +95,8 @@ test_that("formula splines fit and predict in multinomial models", {
   z <- rnorm(n)
   yc <- factor(cut(sin(1.5 * x) + rnorm(n), 3, labels = c("a", "b", "c")))
   dat <- data.frame(x = x, yc = yc, z = z)
-  for (form in list(yc ~ rcs(x, df = 3) + fp(z, df = 1, select = 1),
-                    yc ~ bs(x, df = 5) + fp(z, df = 1, select = 1))) {
+  for (form in list(yc ~ rcs(x, df = 3, select = 1, alpha = 1) + fp(z, df = 1, select = 1),
+                    yc ~ bs(x, df = 5, select = 1, alpha = 1) + fp(z, df = 1, select = 1))) {
     # p-value selection requires every candidate to converge; the default
     # iteration cap (1000) is enough for these designs.
     fit <- suppressWarnings(mfp2(form, data = dat,
@@ -354,10 +354,12 @@ test_that("spline calls inside interactions are rejected clearly", {
   n <- 100
   dat <- data.frame(x = runif(n, 0, 4), z = rnorm(n))
   dat$y <- dat$x + dat$z + rnorm(n)
-  for (form in list(y ~ rcs(x) + rcs(x):z, y ~ bs(x) * z, y ~ I(rcs(x)) + z)) {
+  for (form in list(y ~ rcs(x) + rcs(x):z, y ~ bs(x) * z)) {
     expect_error(mfp2(form, data = dat, verbose = FALSE),
-                 "must appear as standalone formula terms")
+                 "formulas take no interaction terms")
   }
+  expect_error(mfp2(y ~ I(rcs(x)) + z, data = dat, verbose = FALSE),
+               "must appear as standalone formula terms")
 })
 
 test_that("matrix shift and scale cannot target spline columns", {
@@ -385,10 +387,10 @@ test_that("only mfp2 spline calls are detected in formula terms", {
   n <- 120
   dat <- data.frame(x = runif(n, 0, 4), z = rnorm(n))
   dat$y <- sin(dat$x) + dat$z + rnorm(n)
-  # Another package's spline is not an mfp2 spline term; as a multi-column
-  # term it is rejected rather than split into separate predictors.
+  # Another package's spline is not an mfp2 spline term; it is rejected
+  # rather than split into separate predictors.
   expect_error(mfp2(y ~ splines::bs(x, df = 4) + z, data = dat,
-                    verbose = FALSE), "creates several columns")
+                    verbose = FALSE), "cannot be used in an `mfp2\\(\\)` formula")
 })
 
 

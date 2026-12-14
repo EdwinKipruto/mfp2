@@ -1198,8 +1198,15 @@ fit_mfp <- function(x,
     m <- length(powers[[term]])
     indicator <- isTRUE(fit$fp_terms[term, "catzero"]) || isTRUE(fit$fp_terms[term, "spike"])
     fit$fp_terms[term, "df_initial"] <- (m + as.integer(indicator)) * fit$n_logits
+    # A retained fixed term counts its fitted coefficients: one per kept
+    # power plus a retained zero indicator, per logit. (Subtracting the power
+    # df from calculate_df() double-counted a fixed power of 1, which has no
+    # search df there.) Binary-only and dropped terms keep calculate_df().
     if (isTRUE(fit$fp_terms[term, "selected"]) && !is.na(fit$fp_terms[term, "power1"])) {
-      fit$fp_terms[term, "df_final"] <- fit$fp_terms[term, "df_final"] - m
+      power_cols <- grep("^power[0-9]+$", names(fit$fp_terms), value = TRUE)
+      m_kept <- sum(!is.na(unlist(fit$fp_terms[term, power_cols])))
+      indicator_kept <- isTRUE(fit$fp_terms[term, "catzero"])
+      fit$fp_terms[term, "df_final"] <- (m_kept + as.integer(indicator_kept)) * fit$n_logits
     }
   }
 

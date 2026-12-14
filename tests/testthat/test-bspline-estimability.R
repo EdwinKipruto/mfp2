@@ -5,7 +5,8 @@ test_that("automatic knots retry a smaller estimable B-spline", {
   expect_lt(qr(original_design)$rank, ncol(original_design))
 
   knots <- mfp2:::bspline_default_knots(x, 6L, c(0, 6))
-  expect_equal(knots, c(1, 4))
+  expect_equal(as.vector(knots), c(1, 4))
+  expect_match(attr(knots, "reduction_reason"), "not estimable")
   design <- cbind(1, mfp2:::bspline_basis(x, knots, c(0, 6)))
   expect_equal(qr(design)$rank, ncol(design))
 
@@ -22,7 +23,7 @@ test_that("formula and matrix fits reduce knots using only fitting rows", {
   dat <- data.frame(x = c(x, seq(0, 6, length.out = 100)))
   dat$y <- sin(dat$x) + 0.1 * cos(seq_len(nrow(dat)) * sqrt(2))
   expect_warning(
-    formula_fit <- mfp2(y ~ bs(x, df = 6, center = FALSE), data = dat, subset = rows,
+    formula_fit <- mfp2(y ~ bs(x, df = 6, center = FALSE, select = 1, alpha = 1), data = dat, subset = rows,
          select = 1, alpha = 1, verbose = FALSE),
     "maximum df reduced from 6 to 5"
   )
@@ -56,12 +57,12 @@ test_that("automatic knot rank checks include a retained zero indicator", {
                     y = sin(x) + 2 * (x == 0) + 0.1 * cos(seq_along(x)))
   knots <- mfp2:::bspline_default_knots(x[x > 0], 6L, c(0, 6),
                                        fitted_values = x, indicator = TRUE)
-  expect_equal(knots, 4)
+  expect_equal(as.vector(knots), 4)
   design <- cbind(1, mfp2:::bspline_basis(x, knots, c(0, 6), indicator = TRUE))
   expect_equal(qr(design)$rank, ncol(design))
 
   expect_warning(
-    formula_fit <- mfp2(y ~ bs(x, df = 6, catzero = TRUE, center = FALSE), data = dat,
+    formula_fit <- mfp2(y ~ bs(x, df = 6, catzero = TRUE, center = FALSE, select = 1, alpha = 1), data = dat,
          select = 1, alpha = 1, verbose = FALSE),
     "maximum df reduced from 6 to 4"
   )
@@ -70,19 +71,28 @@ test_that("automatic knot rank checks include a retained zero indicator", {
          catzero_vars = "x", center = FALSE, select = 1, alpha = 1,
          verbose = FALSE), "maximum df reduced from 6 to 4"
   )
-  reference <- stats::lm(
-    y ~ splines::bs(x, knots = 4, Boundary.knots = c(0, 6)) + I(x == 0),
-    data = dat
-  )
-  query <- data.frame(x = c(0, 0.5, 1, 3, 5, 6))
+  # With zero handling the spline describes the positive values only: its
+  # default boundaries span them and its columns are zero at x = 0.
+  positive_basis <- function(v, knots) {
+    b <- matrix(0, length(v), length(knots) + 3L)
+    b[v > 0, ] <- splines::bs(v[v > 0], knots = knots,
+                              Boundary.knots = range(x[x > 0]))
+    b
+  }
+  query <- data.frame(x = c(0, 1, 3, 5, 6))
   for (fit in list(formula_fit, matrix_fit)) {
+    fitted_knots <- fit$bspline_specs$x$knots
+    expect_equal(fit$bspline_specs$x$boundary_knots, range(x[x > 0]))
+    reference_basis <- positive_basis(x, fitted_knots)
+    reference <- stats::lm(dat$y ~ reference_basis + I(x == 0))
+    reference_query <- cbind(1, positive_basis(query$x, fitted_knots),
+                             query$x == 0) %*% stats::coef(reference)
     expect_true(fit$bspline_specs$x$indicator)
     expect_true(fit$catzero[["x"]])
     expect_equal(fit$bspline_specs$x$df, 4L)
     expect_equal(fit$fp_terms["x", "df_final"], 5)
     expect_equal(as.numeric(predict(fit, newdata = query)),
-                 as.numeric(predict(reference, newdata = query)),
-                 tolerance = 1e-7)
+                 as.numeric(reference_query), tolerance = 1e-7)
   }
 })
 
@@ -105,6 +115,6 @@ test_that("unsupported indicator designs give a clear automatic-knot error", {
   dat <- data.frame(x = x, y = sin(x) + 0.1 * cos(seq_along(x)))
   expect_error(
     mfp2(y ~ bs(x, catzero = TRUE), data = dat, verbose = FALSE),
-    "do not yield an estimable spline on the fitting rows"
+    "do not yield an estimable spline on the fitting rows|no distinct interior location"
   )
 })

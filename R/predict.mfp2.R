@@ -46,6 +46,10 @@
 #' column names and use the same coding as in the fitting matrix.
 #' For matrix models fitted with `splines`, supply the original raw spline
 #' columns; their fitted knots reconstruct the required basis automatically.
+#' In both interfaces, spline terms are always rebuilt from the original
+#' predictor, so `newdata` must contain it (as a numeric vector or a
+#' one-column numeric matrix); any spline basis columns in `newdata` are
+#' ignored.
 #' Spline terms in either interface always use the knots saved at fitting,
 #' so predictions for new values follow the fitted curve. Beyond the
 #' boundary knots, RCS terms are linear, whereas B-spline terms continue as
@@ -194,7 +198,9 @@
 #' For a single numeric term:
 #'
 #' - `terms_seq = "equidistant"` uses `nseq` equally spaced values between the
-#'   smallest and largest available values.
+#'   smallest and largest available values. For `type = "contrasts"`, the
+#'   reference value is added to these values when it lies inside that range,
+#'   so the contrast is exactly zero at the reference.
 #' - `terms_seq = "data"` uses the values in `newdata`, or the fitted values
 #'   when `newdata = NULL`.
 #'
@@ -267,6 +273,14 @@
 #' shift, FP or ACD transformation, and centering are applied automatically.
 #' For example, if the fitted function uses `log(age + 10)`, supply
 #' `ref = list(age = 50)`, not 60 or `log(60)`.
+#'
+#' Without a reference, a numeric term (FP or spline) is compared with the
+#' smaller value when the predictor takes two values, and otherwise with
+#' the mean of the predictor in `newdata` (or in the fitting data). The same
+#' rule applies when only the zero indicator of a spike-at-zero term was
+#' selected. For a B-spline term, a warning is given when the reference
+#' lies outside the fitted boundary knots, because the reference value is
+#' then a cubic extrapolation.
 #'
 #' **References for grouped matrix columns**
 #'
@@ -444,6 +458,8 @@
 #' relative to the reference category. Name the columns using the
 #' corresponding response-category labels. The same matrix formats apply
 #' when the offset was supplied separately during fitting.
+#' Named columns are matched by category and may be in any order; names
+#' that do not identify the categories give an error.
 #'
 #' @section Proportional-hazards predictions:
 #' Cox and Fine--Gray `type = "lp"` predictions are relative log-hazards;
@@ -610,6 +626,8 @@
 #'
 #' @param nseq A single finite positive integer giving the number of equally
 #'   spaced values used when `terms_seq = "equidistant"`. The default is 100.
+#'   Contrasts may include one more value: the reference, when it lies inside
+#'   the range.
 #'
 #' @param add_intercept Logical; defaults to `TRUE`. Includes the fitted
 #'   intercept in term predictions where applicable and the reference-cutoff
@@ -649,12 +667,15 @@
 #'
 #' - `variable`: the evaluated value or factor level;
 #' - `variable_pre`: for a single numeric term, the shifted value before the
-#'   final transformation; for an indicator-only spike term, the zero indicator;
+#'   final transformation; for an indicator-only spike term, the zero
+#'   indicator (`variable` then shows the original value);
 #' - `value`: the fitted term value or contrast;
 #' - `se`: its standard error;
 #' - `lower`, `upper`: its confidence limits.
 #'
-#' Grouped terms may also include their member columns. Multinomial term and
+#' Grouped terms and spline terms may also include their design columns; a
+#' design column whose name matches one of the result columns above is
+#' returned with the suffix `_column`. Multinomial term and
 #' contrast results include a `logit` column identifying the non-reference
 #' category.
 #'
@@ -1329,6 +1350,9 @@ predict.mfp2 <- function(object,
     }
   }
 
+  # Spline terms need the original predictor values for display and default
+  # references (indicator-only fits keep only the indicator column).
+  newdata_raw <- newdata
   if (!is.null(newdata)) {
     newdata <- reconstruct_formula_newdata(
       object,
@@ -1379,7 +1403,8 @@ predict.mfp2 <- function(object,
         newdata = newdata,
         alpha = alpha,
         add_intercept = add_intercept,
-        selected_internal_terms = selected_internal_terms
+        selected_internal_terms = selected_internal_terms,
+        newdata_raw = newdata_raw
       ))
     }
     requested_terms <- terms
@@ -1483,7 +1508,10 @@ predict.mfp2 <- function(object,
         source_block <- as.matrix(source_block)
         if (!is.null(spline_spec)) {
           spline_data <- prediction_spline_term_block(
-            object, t, source_block, terms_seq, nseq
+            object, t, source_block, terms_seq, nseq,
+            raw_values = prediction_raw_spline_values(newdata_raw, t),
+            contrast = type == "contrasts",
+            reference = if (display_term %in% names(ref)) ref[[display_term]] else ref[[t]]
           )
           source_block <- spline_data$block
         }
@@ -1507,14 +1535,13 @@ predict.mfp2 <- function(object,
           decode_grouped_term_values(object, term = t, block = source_block)
         } else spline_data$variable
 
-        res <- data.frame(
-          variable = labels,
-          variable_pre = labels,
-          source_block,
-          value = as.numeric(x_trafo %*% term_coef + intercept),
-          check.names = FALSE,
-          stringsAsFactors = FALSE
-        )
+        # Keep the results in local variables: a design column may carry the
+        # name of a result column (for example a predictor called `value`).
+        res_variable <- labels
+        res_variable_pre <- if (is.null(spline_spec)) labels else
+          spline_data$variable_pre
+        res_columns <- source_block
+        res_value <- as.numeric(x_trafo %*% term_coef + intercept)
 
         x_ref_trafo <- NULL
         if (type == "contrasts") {
@@ -1531,7 +1558,7 @@ predict.mfp2 <- function(object,
             allow_missing_predictors = TRUE,
             check_binary = FALSE
           ))
-          res$value <- res$value - as.numeric(x_ref_trafo %*% term_coef)
+          res_value <- res_value - as.numeric(x_ref_trafo %*% term_coef)
         }
       } else {
         # Singleton numeric terms retain the ordinary FP prediction path.
@@ -1544,8 +1571,16 @@ predict.mfp2 <- function(object,
             x_range <- range(object$x_original[, t])
           }
 
+          x_grid <- seq(x_range[1L], x_range[2L], length.out = nseq)
+          if (type == "contrasts") {
+            # Include the reference, so the contrast reaches exactly zero.
+            x_grid <- prediction_grid_with_reference(
+              x_grid,
+              prediction_fp_reference(object, t, display_term, ref, newdata)
+            )
+          }
           x_seq <- matrix(
-            seq(x_range[1L], x_range[2L], length.out = nseq),
+            x_grid,
             ncol = 1L,
             dimnames = list(NULL, t)
           )
@@ -1597,33 +1632,17 @@ predict.mfp2 <- function(object,
         # incomplete decision metadata as not binary-only; the helper still
         # recognizes the explicit code stored by current SAZ fits.
         if (prediction_term_is_binary_only(object, t)) {
-          variable <- as.integer(x_seq[, t] == 0)
-          variable_pre <- variable
+          variable_pre <- as.integer(x_seq[, t] == 0)
         }
 
-        res <- data.frame(
-          variable = variable,
-          variable_pre = variable_pre,
-          value = as.numeric(x_trafo %*% term_coef + intercept)
-        )
+        res_variable <- variable
+        res_variable_pre <- variable_pre
+        res_columns <- NULL
+        res_value <- as.numeric(x_trafo %*% term_coef + intercept)
 
         x_ref_trafo <- NULL
         if (type == "contrasts") {
-          x_ref <- if (display_term %in% names(ref)) ref[[display_term]] else ref[[t]]
-          if (is.null(x_ref)) {
-            v <- if (!is.null(newdata)) {
-              newdata[, t] + object$transformations[t, "shift"]
-            } else {
-              object$x_original[, t]
-            }
-            x_ref <- if (length(unique(stats::na.omit(v))) == 2L) {
-              min(v, na.rm = TRUE)
-            } else {
-              mean(v, na.rm = TRUE)
-            }
-          } else {
-            x_ref <- x_ref + object$transformations[t, "shift"]
-          }
+          x_ref <- prediction_fp_reference(object, t, display_term, ref, newdata)
 
           x_ref <- matrix(x_ref, nrow = 1L, ncol = 1L, dimnames = list(NULL, t))
           x_ref_trafo <- as.matrix(prepare_newdata_for_predict(
@@ -1635,13 +1654,13 @@ predict.mfp2 <- function(object,
             reset_zero = FALSE,
             allow_missing_predictors = TRUE
           ))
-          res$value <- res$value - as.numeric(x_ref_trafo %*% term_coef)
+          res_value <- res_value - as.numeric(x_ref_trafo %*% term_coef)
         }
       }
 
       # Standard errors use the coefficient covariance block corresponding to
       # the transformed columns for this conceptual term.
-      res$se <- calculate_standard_error(
+      res_se <- calculate_standard_error(
         object,
         x_trafo,
         x_ref_trafo,
@@ -1651,8 +1670,18 @@ predict.mfp2 <- function(object,
         intercept_name = intercept_name
       )
       mult <- stats::qnorm(1 - alpha / 2)
-      res$lower <- res$value - mult * res$se
-      res$upper <- res$value + mult * res$se
+      res <- data.frame(variable = res_variable, variable_pre = res_variable_pre,
+                        stringsAsFactors = FALSE)
+      if (length(res_columns)) {
+        res_columns <- as.data.frame(res_columns, check.names = FALSE,
+                                     stringsAsFactors = FALSE)
+        names(res_columns) <- prediction_result_column_names(names(res_columns))
+        res <- cbind(res, res_columns)
+      }
+      res$value <- res_value
+      res$se <- res_se
+      res$lower <- res_value - mult * res_se
+      res$upper <- res_value + mult * res_se
       res_list[[display_term]] <- res
     }
 
@@ -2300,7 +2329,8 @@ mfp2_predict_multinomial_terms <- function(object,
                                            newdata,
                                            alpha,
                                            add_intercept,
-                                           selected_internal_terms) {
+                                           selected_internal_terms,
+                                           newdata_raw = NULL) {
   requested_terms <- terms
   internal_terms <- requested_terms
   selected <- internal_terms %in% selected_internal_terms
@@ -2406,7 +2436,10 @@ mfp2_predict_multinomial_terms <- function(object,
       source_block <- as.matrix(source_block)
       if (!is.null(spline_spec)) {
         spline_data <- prediction_spline_term_block(
-          object, t, source_block, terms_seq, nseq
+          object, t, source_block, terms_seq, nseq,
+          raw_values = prediction_raw_spline_values(newdata_raw, t),
+          contrast = type == "contrasts",
+          reference = if (display_term %in% names(ref)) ref[[display_term]] else ref[[t]]
         )
         source_block <- spline_data$block
       }
@@ -2418,9 +2451,15 @@ mfp2_predict_multinomial_terms <- function(object,
       labels <- if (is.null(spline_spec)) {
         decode_grouped_term_values(object, term = t, block = source_block)
       } else spline_data$variable
-      base_frame <- data.frame(
-        variable = labels, variable_pre = labels, source_block,
-        check.names = FALSE, stringsAsFactors = FALSE
+      design_columns <- as.data.frame(source_block, check.names = FALSE,
+                                      stringsAsFactors = FALSE)
+      names(design_columns) <- prediction_result_column_names(names(design_columns))
+      base_frame <- cbind(
+        data.frame(variable = labels,
+                   variable_pre = if (is.null(spline_spec)) labels else
+                     spline_data$variable_pre,
+                   stringsAsFactors = FALSE),
+        design_columns
       )
       if (type == "contrasts") {
         reference_value <- if (display_term %in% names(ref)) ref[[display_term]] else ref[[t]]
@@ -2442,10 +2481,15 @@ mfp2_predict_multinomial_terms <- function(object,
         } else {
           x_range <- range(object$x_original[, t])
         }
-        x_seq <- matrix(
-          seq(x_range[1L], x_range[2L], length.out = nseq),
-          ncol = 1L, dimnames = list(NULL, t)
-        )
+        x_grid <- seq(x_range[1L], x_range[2L], length.out = nseq)
+        if (type == "contrasts") {
+          # Include the reference, so the contrast reaches exactly zero.
+          x_grid <- prediction_grid_with_reference(
+            x_grid,
+            prediction_fp_reference(object, t, display_term, ref, newdata)
+          )
+        }
+        x_seq <- matrix(x_grid, ncol = 1L, dimnames = list(NULL, t))
       } else {
         x_seq <- if (!is.null(newdata)) {
           matrix(
@@ -2463,27 +2507,12 @@ mfp2_predict_multinomial_terms <- function(object,
       variable <- as.numeric(x_seq) - object$transformations[t, "shift"]
       variable_pre <- as.numeric(x_seq)
       if (prediction_term_is_binary_only(object, t)) {
-        variable <- as.integer(x_seq[, t] == 0)
-        variable_pre <- variable
+        variable_pre <- as.integer(x_seq[, t] == 0)
       }
       base_frame <- data.frame(variable = variable, variable_pre = variable_pre)
 
       if (type == "contrasts") {
-        x_ref <- if (display_term %in% names(ref)) ref[[display_term]] else ref[[t]]
-        if (is.null(x_ref)) {
-          v <- if (!is.null(newdata)) {
-            newdata[, t] + object$transformations[t, "shift"]
-          } else {
-            object$x_original[, t]
-          }
-          x_ref <- if (length(unique(stats::na.omit(v))) == 2L) {
-            min(v, na.rm = TRUE)
-          } else {
-            mean(v, na.rm = TRUE)
-          }
-        } else {
-          x_ref <- x_ref + object$transformations[t, "shift"]
-        }
+        x_ref <- prediction_fp_reference(object, t, display_term, ref, newdata)
         x_ref <- matrix(x_ref, nrow = 1L, ncol = 1L, dimnames = list(NULL, t))
         x_ref_trafo <- as.matrix(prepare_newdata_for_predict(
           object, x_ref, terms = t, apply_pre = FALSE, check_binary = FALSE,
@@ -3244,20 +3273,44 @@ prediction_term_to_columns <- function(object, terms = NULL) {
 #'   the original observations used to choose a default contrast reference.
 #' @keywords internal
 #' @noRd
-prediction_spline_term_block <- function(object, term, block, terms_seq, nseq) {
+prediction_spline_term_block <- function(object, term, block, terms_seq, nseq,
+                                         raw_values = NULL, contrast = FALSE,
+                                         reference = NULL) {
   spec <- prediction_spline_spec(object, term)
   selected_df <- prediction_spline_selected_df(object, term)
   binary_only <- !is.na(selected_df) && selected_df == 0L
   # The first selected column is the linear spline column, i.e. the original
-  # x, except for an indicator-only fit, where it is the zero indicator.
-  values <- as.numeric(block[, 1L])
+  # x, except for an indicator-only fit, where it is the zero indicator. The
+  # original x then comes from newdata or from the saved fitting values.
+  indicator_values <- NULL
+  values <- if (!binary_only) {
+    as.numeric(block[, 1L])
+  } else if (!is.null(raw_values)) {
+    as.numeric(raw_values)
+  } else if (!is.null(spec$fitting_values) &&
+             length(spec$fitting_values) == nrow(block)) {
+    spec$fitting_values
+  } else {
+    # Fits saved before the fitting values were stored.
+    as.numeric(block[, 1L])
+  }
+  if (binary_only) indicator_values <- as.numeric(block[, 1L])
   reference_values <- values
   if (terms_seq == "equidistant" && !binary_only) {
     positive <- values[is.finite(values) & values > 0]
     grid <- if (isTRUE(spec$indicator) && length(positive)) {
       seq(min(positive), max(positive), length.out = nseq)
+    } else if (isTRUE(spec$indicator)) {
+      # Only exact zeros: the zero group is a single point.
+      numeric(0L)
     } else {
       seq(min(values), max(values), length.out = nseq)
+    }
+    if (contrast && length(grid)) {
+      # Include the contrast reference, so the contrast reaches exactly zero.
+      # With a zero indicator the grid covers only x > 0; zero is added below.
+      if (is.null(reference)) reference <- prediction_default_reference(values)
+      grid <- prediction_grid_with_reference(grid, reference)
     }
     if (isTRUE(spec$indicator) && any(values == 0)) grid <- c(0, grid)
     values <- grid
@@ -3266,7 +3319,9 @@ prediction_spline_term_block <- function(object, term, block, terms_seq, nseq) {
     colnames(basis) <- full_columns
     block <- basis[, colnames(block), drop = FALSE]
   }
-  list(block = block, variable = values, reference_values = reference_values)
+  list(block = block, variable = values,
+       variable_pre = if (binary_only) indicator_values else values,
+       reference_values = reference_values)
 }
 
 #' Build a spline reference row from a raw x value
@@ -3281,13 +3336,20 @@ prediction_spline_term_block <- function(object, term, block, terms_seq, nseq) {
 prediction_spline_reference <- function(object, term, reference, values) {
   spec <- prediction_spline_spec(object, term)
   binary_only <- identical(prediction_spline_selected_df(object, term), 0L)
+  reference_supplied <- !is.null(reference)
   if (is.null(reference)) {
-    reference <- if (binary_only) 0 else mean(values, na.rm = TRUE)
+    # As for FP terms: the smaller value for a two-valued predictor, otherwise
+    # the mean of the original values (newdata, or the fitting data).
+    reference <- prediction_default_reference(values)
   }
   if (!is.numeric(reference) || length(reference) != 1L ||
       is.na(reference) || !is.finite(reference) ||
       (isTRUE(spec$indicator) && reference < 0)) {
     stop("Spline reference must be one finite numeric predictor value.", call. = FALSE)
+  }
+  if (reference_supplied) {
+    warn_bspline_reference_outside(reference, spec, term,
+                                   prediction_spline_selected_df(object, term))
   }
   if (binary_only) {
     # A binary-only model still accepts the original x, not its indicator.
@@ -3788,12 +3850,88 @@ prediction_formula_term_map <- function(object) {
 }
 
 
+#' Remove Offset Variables from a Stored Terms Object
+#'
+#' Drops `offset()` calls from the formula and from the `variables`,
+#' `predvars`, `factors`, `dataClasses` and `specials` attributes while keeping
+#' every predictor term, its environment and its saved prediction variables.
+#'
+#' @keywords internal
+#' @noRd
+drop_formula_terms_offset <- function(terms_object) {
+  offset_index <- attr(terms_object, "offset")
+  if (is.null(offset_index) || length(offset_index) == 0L) {
+    return(terms_object)
+  }
+  is_offset_call <- function(expr) {
+    is.call(expr) && identical(expr[[1L]], as.name("offset"))
+  }
+  drop_offset_operands <- function(expr) {
+    if (is.call(expr) && identical(expr[[1L]], as.name("+"))) {
+      operands <- lapply(as.list(expr)[-1L], drop_offset_operands)
+      operands <- Filter(Negate(is.null), operands)
+      if (length(operands) == 0L) return(NULL)
+      if (length(operands) == 1L) return(operands[[1L]])
+      return(as.call(c(as.name("+"), operands)))
+    }
+    if (is.call(expr) && identical(expr[[1L]], as.name("("))) {
+      inner <- drop_offset_operands(expr[[2L]])
+      return(if (is.null(inner)) NULL else call("(", inner))
+    }
+    if (is_offset_call(expr)) NULL else expr
+  }
+
+  attrs <- attributes(terms_object)
+  n_variables <- length(attrs$variables) - 1L
+  keep <- setdiff(seq_len(n_variables), offset_index)
+
+  rhs_position <- length(terms_object)
+  rhs <- drop_offset_operands(terms_object[[rhs_position]])
+  if (is.null(rhs)) rhs <- if (isTRUE(attrs$intercept == 0L)) 0 else 1
+  result <- terms_object
+  result[[rhs_position]] <- rhs
+
+  attrs$variables <- attrs$variables[c(1L, keep + 1L)]
+  if (!is.null(attrs$predvars)) {
+    predvars <- as.list(attrs$predvars)[-1L]
+    predvars <- predvars[!vapply(predvars, is_offset_call, logical(1L))]
+    attrs$predvars <- as.call(c(as.name("list"), predvars))
+  }
+  if (is.matrix(attrs$factors) && nrow(attrs$factors) == n_variables) {
+    attrs$factors <- attrs$factors[keep, , drop = FALSE]
+  }
+  if (!is.null(attrs$dataClasses)) {
+    offset_labels <- vapply(
+      as.list(attributes(terms_object)$variables)[offset_index + 1L],
+      function(expr) paste(deparse(expr, width.cutoff = 500L), collapse = " "),
+      character(1L)
+    )
+    attrs$dataClasses <- attrs$dataClasses[
+      !names(attrs$dataClasses) %in% offset_labels
+    ]
+  }
+  if (!is.null(attrs$specials)) {
+    attrs$specials <- lapply(attrs$specials, function(index) {
+      if (is.null(index)) return(NULL)
+      index <- match(index, keep)
+      index <- index[!is.na(index)]
+      if (length(index)) index else NULL
+    })
+  }
+  attrs$offset <- NULL
+  attributes(result) <- attrs
+  result
+}
+
+
 #' Restrict Stored Formula Terms to Active Conceptual Terms
 #'
 #' @keywords internal
 #' @noRd
 prediction_formula_terms <- function(object, terms) {
-  terms_object <- object$formula_terms
+  # Offsets are not predictor terms. They are handled by the separate offset
+  # metadata, so their variables must not be required to rebuild predictors.
+  terms_object <- drop_formula_terms_offset(object$formula_terms)
   term_map <- prediction_formula_term_map(object)
   labels <- attr(terms_object, "term.labels")
   active_labels <- names(term_map)[unname(term_map) %in% terms]
@@ -3831,6 +3969,32 @@ prediction_formula_terms <- function(object, terms) {
 }
 
 
+#' Reject Repeated Prediction Columns
+#'
+#' Column selection by name silently uses the first of several equally named
+#' columns. Stop instead when a column that prediction needs is repeated.
+#'
+#' @param column_names Column names of the prediction data.
+#' @param required Names that prediction reads.
+#'
+#' @keywords internal
+#' @noRd
+stop_if_duplicated_prediction_columns <- function(column_names, required) {
+  if (is.null(column_names)) return(invisible(NULL))
+  repeated <- unique(column_names[duplicated(column_names)])
+  repeated <- intersect(repeated, required)
+  if (length(repeated) > 0L) {
+    stop(
+      "! `newdata` has more than one column named: ",
+      paste(repeated, collapse = ", "), ".\n",
+      "i Supply each predictor once.",
+      call. = FALSE
+    )
+  }
+  invisible(NULL)
+}
+
+
 #' Rebuild formula-interface newdata with model.matrix()
 #'
 #' Formula-fitted mfp2 objects are fitted on the expanded numeric design matrix
@@ -3842,6 +4006,11 @@ prediction_formula_terms <- function(object, terms) {
 #' @keywords internal
 #' @noRd
 reconstruct_formula_newdata <- function(object, newdata, terms = NULL) {
+  stop_if_duplicated_prediction_columns(
+    colnames(newdata),
+    c(unlist(prediction_term_to_columns(object), use.names = FALSE),
+      if (!is.null(object$formula_terms)) all.vars(object$formula_terms))
+  )
   if (length(object$matrix_spline_specs)) {
     if (is.null(terms)) terms <- get_selected_variable_names(object)
     return(reconstruct_matrix_spline_newdata(object, newdata, terms))
@@ -3866,7 +4035,10 @@ reconstruct_formula_newdata <- function(object, newdata, terms = NULL) {
   }
 
   # Accept callers that already supplied the exact active model-matrix columns.
-  if (all(expected %in% colnames(newdata))) {
+  # Spline columns are never taken from newdata: they are always rebuilt from
+  # the original predictor with the fitted knots.
+  active_spline_terms <- intersect(terms, names(spline_specs_from_fit(object)))
+  if (!length(active_spline_terms) && all(expected %in% colnames(newdata))) {
     return(newdata[, expected, drop = FALSE])
   }
 
@@ -3943,15 +4115,19 @@ reconstruct_formula_newdata <- function(object, newdata, terms = NULL) {
   ]
   for (term in names(active_splines)) {
     spec <- active_splines[[term]]
-    values <- eval(as.name(term), newdata_df, formula_env)
-    if (!is.numeric(values) || !is.null(dim(values)) || is.factor(values)) {
-      stop("Spline `", term, "` requires a numeric vector in newdata.", call. = FALSE)
+    # Spline columns are always rebuilt from the original predictor in newdata.
+    if (!term %in% names(newdata_df)) {
+      stop("`newdata` must contain `", term, "`.", call. = FALSE)
     }
+    values <- spline_prediction_vector(newdata_df[[term]], term)
     if (isTRUE(spec$indicator) && any(values < 0, na.rm = TRUE)) {
       stop("Spline `", term, "` with zero handling requires nonnegative newdata.",
            call. = FALSE)
     }
-    warn_bspline_prediction_outside(values, spec, term)
+    warn_bspline_prediction_outside(
+      values, spec, term,
+      selected_df = prediction_spline_selected_df(object, term)
+    )
     mf[[spec$label]] <- spline_basis_from_spec(values, spec)
   }
   mm <- stats::model.matrix(
@@ -4303,6 +4479,7 @@ prepare_newdata_for_predict <- function(object,
   }
   lookup <- prediction_term_to_columns(object, terms = terms)
   expected <- unlist(lookup, use.names = FALSE)
+  stop_if_duplicated_prediction_columns(colnames(newdata), expected)
   missing <- setdiff(expected, colnames(newdata))
 
   if (length(missing) > 0L && !isTRUE(allow_missing_predictors)) {
@@ -4624,4 +4801,79 @@ calculate_standard_error <- function(model,
   # prediction paths share the same finite-value and negative-variance checks.
   vcovx <- vcovx[ind, ind, drop = FALSE]
   mfp2_prediction_standard_error(X, vcovx)
+}
+
+
+#' Rename design columns that clash with term-prediction result columns
+#'
+#' Term and contrast results always contain `variable`, `variable_pre`,
+#' `value`, `se`, `lower`, and `upper`. A design column with one of these
+#' names (for example from a predictor called `value`) gets the suffix
+#' `_column`, so the result columns are never shadowed.
+#' @param names Design column names.
+#' @return Names that do not clash with the result columns.
+#' @keywords internal
+#' @noRd
+prediction_result_column_names <- function(names) {
+  reserved <- c("variable", "variable_pre", "value", "se", "lower", "upper")
+  clash <- names %in% reserved
+  names[clash] <- paste0(names[clash], "_column")
+  make.unique(names, sep = "_")
+}
+
+#' Default contrast reference
+#'
+#' The smaller value for a two-valued predictor, otherwise the mean.
+#' @param values Numeric predictor values.
+#' @return One numeric value.
+#' @keywords internal
+#' @noRd
+prediction_default_reference <- function(values) {
+  observed <- values[is.finite(values)]
+  if (length(unique(observed)) == 2L) min(observed) else mean(observed)
+}
+
+#' Contrast reference for a singleton FP term, on the shifted scale
+#'
+#' @param object A fitted `mfp2` model.
+#' @param t The term's column name.
+#' @param display_term The user-facing term name.
+#' @param ref The `ref` list passed to `predict()`.
+#' @param newdata Optional prediction data.
+#' @return One numeric value on the shifted, unscaled fitting scale.
+#' @keywords internal
+#' @noRd
+prediction_fp_reference <- function(object, t, display_term, ref, newdata) {
+  x_ref <- if (display_term %in% names(ref)) ref[[display_term]] else ref[[t]]
+  if (is.null(x_ref)) {
+    v <- if (!is.null(newdata)) {
+      newdata[, t] + object$transformations[t, "shift"]
+    } else {
+      object$x_original[, t]
+    }
+    prediction_default_reference(stats::na.omit(v))
+  } else {
+    x_ref + object$transformations[t, "shift"]
+  }
+}
+
+#' Add a contrast reference to an equidistant grid
+#'
+#' The reference is inserted in order when it lies inside the grid's range
+#' and is not already a grid value, so the grid gains at most one point.
+#' @param grid Increasing numeric grid.
+#' @param reference Candidate reference value.
+#' @return The grid, possibly with one extra value.
+#' @keywords internal
+#' @noRd
+prediction_grid_with_reference <- function(grid, reference) {
+  if (!is.numeric(reference) || length(reference) != 1L ||
+      !is.finite(reference) || !length(grid)) {
+    return(grid)
+  }
+  if (reference < min(grid) || reference > max(grid) ||
+      any(grid == reference)) {
+    return(grid)
+  }
+  sort(c(grid, reference))
 }

@@ -1,7 +1,7 @@
 test_that("rcs retains nested maximum and predicts with fitted knots", {
   x <- seq(-2, 2, length.out = 120)
   dat <- data.frame(x = x, y = x + 0.4 * x^3 + 0.05 * sin(13 * x))
-  fit <- mfp2(y ~ rcs(x, df = 4), data = dat,
+  fit <- mfp2(y ~ rcs(x, df = 4, select = 1, alpha = 1), data = dat,
               select = 1, alpha = 1, verbose = FALSE)
 
   expect_equal(unname(fit$rcs_selected_df[["x"]]), 4L)
@@ -20,17 +20,17 @@ test_that("a forced, uncentered RCS agrees with rms at identical knots", {
   x <- seq(0.2, 4, length.out = 120)
   dat <- data.frame(x = x, y = 0.3 + sin(2 * x) + 0.1 * cos(5 * x))
   knots <- c(0.3, 1.1, 2, 2.8, 3.8)
-  fit <- mfp2(y ~ rcs(x, df = 4, knots = knots, center = FALSE),
+  fit <- mfp2(y ~ rcs(x, df = 4, knots = knots, center = FALSE, select = 1, alpha = 1),
               data = dat, select = 1, alpha = 1, verbose = FALSE)
 
   # rms::rcs() delegates to Hmisc::rcspline.eval() with the same normalized
-  # truncated-cubic basis. A local formula environment prevents mfp2::rcs()
-  # from masking rms::rcs() in the independent reference fit.
-  rms_formula <- y ~ rcs(x, knots)
-  rms_env <- new.env(parent = environment(rms_formula))
-  rms_env$rcs <- rms::rcs
-  environment(rms_formula) <- rms_env
-  reference <- rms::ols(rms_formula, data = dat)
+  # truncated-cubic basis. Fit the independent reference where `rcs` is
+  # rms::rcs(): rms 8 evaluates the formula variables in the calling frame,
+  # so a formula environment alone does not stop mfp2::rcs() masking it.
+  reference <- local({
+    rcs <- rms::rcs
+    rms::ols(y ~ rcs(x, knots), data = dat)
+  })
 
   rms_basis <- rms::rcs(x, knots)
   own_basis <- mfp2:::rcs_basis(x, knots)
@@ -50,7 +50,7 @@ test_that("a forced, uncentered RCS agrees with rms at identical knots", {
   expect_equal(as.numeric(predict(fit, newdata = query)),
                as.numeric(predict(reference, newdata = query)),
                tolerance = 1e-7)
-  centered <- mfp2(y ~ rcs(x, df = 4, knots = knots), data = dat,
+  centered <- mfp2(y ~ rcs(x, df = 4, knots = knots, select = 1, alpha = 1), data = dat,
                    select = 1, alpha = 1, verbose = FALSE)
   expect_equal(as.numeric(predict(centered, newdata = query)),
                as.numeric(predict(reference, newdata = query)),
@@ -62,8 +62,8 @@ test_that("selecting a spline preserves the initial df of other FP terms", {
   z <- 2 + cos(5 * x)
   dat <- data.frame(x = x, z = z, y = sin(4 * x) + log(z))
   for (spline in c("rcs", "bspline")) {
-    spline_call <- if (spline == "rcs") quote(rcs(x, df = 3)) else
-      quote(bs(x, df = 6))
+    spline_call <- if (spline == "rcs") quote(rcs(x, df = 3, select = 1, alpha = 1)) else
+      quote(bs(x, df = 6, select = 1, alpha = 1))
     formula <- stats::reformulate(c(deparse(spline_call), "fp(z, df = 2)"), "y")
     fit <- mfp2(formula, data = dat, select = 1, alpha = 1,
                 verbose = FALSE)
@@ -77,10 +77,10 @@ test_that("formula spline columns inherit a TRUE default and honor individual ce
   z <- 2 + sin(5 * x)
   dat <- data.frame(x = x, z = z, y = sin(4 * x) + log(z))
   forms <- list(
-    rcs = list(default = y ~ rcs(x, df = 3) + fp(z, df = 1),
-               raw = y ~ rcs(x, df = 3, center = FALSE) + fp(z, df = 1)),
-    bs = list(default = y ~ bs(x, df = 6) + fp(z, df = 1),
-              raw = y ~ bs(x, df = 6, center = FALSE) + fp(z, df = 1))
+    rcs = list(default = y ~ rcs(x, df = 3, select = 1, alpha = 1) + fp(z, df = 1),
+               raw = y ~ rcs(x, df = 3, center = FALSE, select = 1, alpha = 1) + fp(z, df = 1)),
+    bs = list(default = y ~ bs(x, df = 6, select = 1, alpha = 1) + fp(z, df = 1),
+              raw = y ~ bs(x, df = 6, center = FALSE, select = 1, alpha = 1) + fp(z, df = 1))
   )
   for (kind in names(forms)) {
     centered <- mfp2(forms[[kind]]$default, data = dat, select = 1,
@@ -107,7 +107,8 @@ test_that("formula spline columns inherit a TRUE default and honor individual ce
 test_that("rcs compares the maximum spline with linear and removal", {
   x <- seq(-2, 2, length.out = 120)
   dat <- data.frame(x = x, y = x + 0.4 * x^3 + 0.05 * sin(13 * x))
-  linear <- mfp2(y ~ rcs(x, df = 4), data = dat,
+  # As in fp(), the term-level alpha takes precedence over the global one.
+  linear <- mfp2(y ~ rcs(x, df = 4, alpha = 0, select = 1), data = dat,
                  select = 1, alpha = 0, verbose = FALSE)
   expect_equal(unname(linear$rcs_selected_df[["x"]]), 1L)
   expect_length(linear$term_to_columns$x, 1L)
@@ -117,14 +118,14 @@ test_that("rcs compares the maximum spline with linear and removal", {
   }
 
   dat$y <- rep(c(-1, 1), 60)
-  removed <- mfp2(y ~ rcs(x, df = 4), data = dat,
+  removed <- mfp2(y ~ rcs(x, df = 4, select = 0), data = dat,
                   select = 0, verbose = FALSE)
   expect_true(is.na(removed$rcs_selected_df[["x"]]))
 })
 
 test_that("rcs resolves automatic knots on fitted subset", {
   dat <- data.frame(x = seq(-2, 2, length.out = 120), y = seq_len(120))
-  fit <- mfp2(y ~ rcs(x, df = 3), data = dat,
+  fit <- mfp2(y ~ rcs(x, df = 3, select = 1, alpha = 1), data = dat,
               subset = x > 0, select = 1, alpha = 1, verbose = FALSE)
   fitted_x <- sort(dat$x[dat$x > 0])
   expected <- as.numeric(stats::quantile(
@@ -133,14 +134,14 @@ test_that("rcs resolves automatic knots on fitted subset", {
   expected[c(1, 4)] <- fitted_x[c(5, length(fitted_x) - 4)]
   expect_equal(fit$rcs_specs$x$knots, expected)
   expect_error(rcs(dat$x, df = 3, knots = 1:3), "df \\+ 1")
-  expect_error(rcs(dat$x, df = 2^32), "integer `df`")
+  expect_error(rcs(dat$x, df = 2^32), "must be a whole number")
 })
 
 test_that("tied values reduce the effective maximum spline df", {
   x <- rep(0:4, each = 20)
   dat <- data.frame(x = x, y = x + 0.2 * x^2 + sin(seq_along(x)))
   expect_warning(
-    fit <- mfp2(y ~ rcs(x, df = 4), data = dat,
+    fit <- mfp2(y ~ rcs(x, df = 4, select = 1, alpha = 1), data = dat,
                 select = 1, alpha = 1, verbose = FALSE),
     "maximum df reduced from 4 to 2"
   )
@@ -173,7 +174,7 @@ test_that("rcs spike compares both component choices under AIC", {
 test_that("rcs spike p-value selection can retain both components", {
   x <- c(rep(0, 30), seq(0.1, 3, length.out = 90))
   dat <- data.frame(x = x, y = 2 * (x == 0) + x + 0.1 * sin(x))
-  fit <- mfp2(y ~ rcs(x, df = 3, spike = TRUE), data = dat,
+  fit <- mfp2(y ~ rcs(x, df = 3, spike = TRUE, select = 1, alpha = 1), data = dat,
               select = 1, alpha = 1, verbose = FALSE)
   expect_equal(fit$rcs_selected_df[["x"]], 3L)
   expect_length(fit$term_to_columns$x, 4L)
@@ -197,7 +198,7 @@ test_that("explicit catzero survives an ineligible spike request", {
 test_that("RCS term predictions use the fitted basis on data and grid values", {
   x <- seq(-2, 2, length.out = 120)
   dat <- data.frame(x = x, y = x + 0.4 * x^3 + 0.05 * sin(13 * x))
-  fit <- mfp2(y ~ rcs(x, df = 4), data = dat,
+  fit <- mfp2(y ~ rcs(x, df = 4, select = 1, alpha = 1), data = dat,
               select = 1, alpha = 1, verbose = FALSE)
   query <- data.frame(x = c(-0.4, 0.3, 1.1))
   term <- predict(fit, type = "terms", terms = "x", newdata = query,
@@ -218,7 +219,7 @@ test_that("RCS term predictions use the fitted basis on data and grid values", {
 test_that("RCS zero indicator remains separate in term prediction and plots", {
   x <- c(rep(0, 30), seq(0.1, 3, length.out = 90))
   dat <- data.frame(x = x, y = 2 * (x == 0) + x + 0.1 * sin(x))
-  fit <- mfp2(y ~ rcs(x, df = 3, catzero = TRUE), data = dat,
+  fit <- mfp2(y ~ rcs(x, df = 3, catzero = TRUE, select = 1, alpha = 1), data = dat,
               select = 1, alpha = 1, verbose = FALSE)
   values <- predict(fit, type = "terms", terms = "x", nseq = 11)$x
   expect_equal(values$variable[[1L]], 0)
@@ -235,7 +236,7 @@ test_that("verbose RCS p-value progress prints comparisons within each cycle", {
   x <- seq(-2, 2, length.out = 120)
   dat <- data.frame(x = x, y = x + 0.4 * x^3)
   printed <- paste(capture.output(
-    fit <- suppressMessages(mfp2(y ~ rcs(x, df = 4), data = dat,
+    fit <- suppressMessages(mfp2(y ~ rcs(x, df = 4, select = 1, alpha = 1), data = dat,
                                  select = 1, alpha = 1, verbose = TRUE))
   ), collapse = "\n")
   expect_match(printed, "Variable: x\n", fixed = TRUE)
@@ -256,7 +257,9 @@ test_that("RCS spike indicator-only terms use the original zero scale", {
   expect_equal(fit$rcs_selected_df[["x"]], 0L)
   values <- predict(fit, type = "terms", terms = "x", terms_seq = "data",
                     newdata = data.frame(x = c(0, 2)))$x
-  expect_equal(values$variable, c(1, 0))
+  # `variable` shows the original x, `variable_pre` the zero indicator.
+  expect_equal(values$variable, c(0, 2))
+  expect_equal(values$variable_pre, c(1, 0))
   contrast <- predict(fit, type = "contrasts", terms = "x",
                       terms_seq = "data", newdata = data.frame(x = c(0, 2)),
                       ref = list(x = 0))$x
@@ -273,7 +276,7 @@ test_that("RCS spike indicator-only terms use the original zero scale", {
 test_that("print and summary show RCS components and their fitted basis", {
   x <- c(rep(0, 30), seq(0.1, 3, length.out = 90))
   dat <- data.frame(x = x, y = 2 * (x == 0) + x^2 + 0.1 * sin(x))
-  fit <- mfp2(y ~ rcs(x, df = 3, spike = TRUE), data = dat,
+  fit <- mfp2(y ~ rcs(x, df = 3, spike = TRUE, select = 1, alpha = 1), data = dat,
               select = 1, alpha = 1, verbose = FALSE)
   selected <- fit$rcs_selected_df[["x"]]
   expect_equal(selected, 3L)

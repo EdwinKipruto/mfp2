@@ -2020,8 +2020,21 @@ mfp2_fit_multinom_native <- function(xx, family, control, Hess = FALSE) {
   )
 
   if (isTRUE(Hess) && isTRUE(include_offset)) {
+    # Name the information matrix with the coefficient names of the native fit.
+    # model.matrix() quotes non-syntactic names (for example `dose level`),
+    # so colnames(xx) can differ from the names that coef() reports.
+    information_x <- xx
+    native_coefficients <- stats::coef(fit)
+    native_names <- if (is.matrix(native_coefficients)) {
+      colnames(native_coefficients)
+    } else {
+      names(native_coefficients)
+    }
+    if (length(native_names) == ncol(xx)) {
+      colnames(information_x) <- native_names
+    }
     fit$Hessian <- mfp2_multinomial_information(
-      x = xx,
+      x = information_x,
       probabilities = fit$fitted.values,
       weights = fit$weights,
       outcomes = prepared$nonreference,

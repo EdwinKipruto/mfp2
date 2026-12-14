@@ -96,7 +96,13 @@ be strictly positive. In the formula interface, an expression is evaluated
 first in `data` and then in the formula environment.}
 
 \item{offset}{A known term added to the model, such as the log of exposure
-time. With formula input you can write `offset()` in the formula instead.
+time. With formula input you can write `offset()` in the formula instead,
+anywhere among the terms. For multinomial models, supply a matrix with one
+row per observation and one column per category, or one column per
+non-reference category, in either interface.
+Named columns are matched to the response categories by name, and extra
+columns are ignored; unnamed columns are used in category order. If
+`subset` removes a response category, the matrix must have column names.
 When predicting for new data, supply the matching offset.}
 
 \item{cycles}{Maximum number of MFP backfitting cycles. Default `5`.}
@@ -280,8 +286,9 @@ zeros. Positive values are transformed, and a separate indicator for zero
 values is added to the model. This also enables `zero_vars` behavior for
 each predictor. Applies to `mfp2.default()` only; in formulas, use
 `fp(x, catzero = TRUE)`. Negative values are rejected. For a spline
-column, the spline is evaluated on all values and the indicator is added
-alongside it; in formulas, use `rcs(x, catzero = TRUE)` or
+column, the spline is evaluated on positive values, is zero at exact
+zeros, and the indicator is added alongside it; in formulas, use
+`rcs(x, catzero = TRUE)` or
 `bs(x, catzero = TRUE)`. See the zero and spike-at-zero modelling section.}
 
 \item{spike_vars}{Names of nonnegative continuous predictors to assess with
@@ -306,9 +313,10 @@ The maximum is set by `df`; when `df = 1`, it is a linear form. For an
 eligible predictor in `spike_vars`, both the zero indicator and the most
 complex permitted function of positive values are kept. Default `NULL`.
 Applies to `mfp2.default()` only; in formulas, use
-`fp(x, force_max_fp = TRUE)`. Not available for spline terms; to retain
-a spline at its maximum `df` under p-value selection, use `keep` with
-`alpha = 1`.}
+`fp(x, force_max_fp = TRUE)`. For a spline column, the maximum spline
+(and its zero indicator, when present) is kept; in formulas, use
+`rcs(x, force_max = TRUE)` or `bs(x, force_max = TRUE)`. Under p-value
+selection, `rcs(x, select = 1, alpha = 1)` has the same effect.}
 
 \item{fixed_powers_vars}{Names of predictors whose FP powers are fixed by
 the user rather than estimated. Each must have its exact power tuple in
@@ -323,7 +331,9 @@ used only in spike-at-zero stage 2. `keep`, `select = 1` or
 `spike_vars` are allowed; `acd_vars`, spline columns and `term_groups`
 columns are not. Choose the powers before seeing the data, otherwise
 tests and p-values are invalid. A shift (see `shift`) changes the fixed
-function. Default `NULL`. In formulas, use
+function. If the fixed function duplicates other columns of the model
+(for example `x^2` beside a predictor equal to `x^2`), `mfp2()` stops and
+names the duplicated variable. Default `NULL`. In formulas, use
 `fp(x, powers = c(0, 1), fixed_powers = TRUE)`.}
 
 \item{term_groups}{For `mfp2.default()`, an optional named list of columns
@@ -361,7 +371,11 @@ Use the same ID for observations from the same subject or cluster. IDs
 cannot be missing. Fine--Gray models require `id` for start--stop
 multi-state data; it is optional when there is one row per subject. GEE
 models always require `id` and group observations by cluster before
-fitting, preserving their order within each cluster. In formula fits,
+fitting, preserving their order within each cluster. Fitted values,
+residuals, predictions without `newdata` and the stored data are
+returned in the order of the rows used for fitting (after `subset`),
+not the grouped order. `gee_input_row_order` records the grouped order
+used by the engine objects `geese` and `data`. In formula fits,
 `id` is looked up first in `data`, then in the formula environment. It
 is not used by other model families.}
 
@@ -591,9 +605,12 @@ the linear form, and then against each smaller spline in increasing order
 of `df`, at level `alpha`; the first form that does not fit significantly
 worse than the maximum is selected, and the maximum is kept if all are
 significantly worse. With `"aic"` or `"bic"`, the candidate (including
-removal) with the lowest score is selected. The top-level `select`,
-`alpha`, and `keep` settings apply to spline terms; in the matrix
-interface, named `select` and `alpha` values can target spline columns.
+removal) with the lowest score is selected. The top-level `keep`
+setting applies to spline terms. In a formula, as for `fp()`,
+`select` and `alpha` are set per term in `rcs()` or `bs()` (default `0.05`)
+and take precedence over the top-level values; in the matrix interface,
+the top-level `select` and `alpha` apply, and named values can target
+spline columns.
 
 The selected number of spline coefficients is stored in `fp_powers` and
 `spline_selected_df`; a value of `1` means a linear effect, and `0` means
@@ -611,14 +628,18 @@ neither is. With `"aic"` or `"bic"`, the spline-only,
 spline-plus-indicator and indicator-only forms all compete. As for FP
 spike terms, a spike spline enters the backfitting cycles as linear plus
 indicator. `keep` prevents removal, but stage 2 can still retain only the
-indicator.
+indicator. As for FP terms, the spline-only candidate gives the zero group
+the value at which every spline column is zero, so comparisons with it
+depend on the spline type; the model with the indicator treats the zeros
+and the positive values as two subpopulations. See [rcs()] for details.
 
 Spline terms are centered by default; set
 `center = FALSE` inside `rcs()` or `bs()` to leave a formula spline
 uncentered. They cannot use FP powers (including fixed powers), ACD,
 `zero` handling, shifting, scaling, `force_max_fp`, or `term_groups`. Spline calls must appear as
-standalone formula terms (not inside interactions), automatic knots need
+standalone formula terms, automatic knots need
 at least five distinct values, and [mfpi()] does not support spline terms.
+`mfp2()` formulas take no interaction terms; use [mfpi()] for interactions.
 B-splines are extrapolated as cubic polynomials beyond their boundary
 knots, whereas RCS terms are linear there. See [rcs()], [bs()], and
 [bs_spec()] for details.
@@ -660,7 +681,9 @@ function or object, so you can choose a link supported by [stats::glm()].
 Quasi families are not supported.
 
 Binomial responses may be values from 0 to 1, a two-level factor, or a
-two-column matrix of success and failure counts. Poisson and negative-
+two-column matrix of success and failure counts. For a factor, the first
+level is failure and the second is success, as in [stats::glm()]; this
+also applies to binomial GEE models. Poisson and negative-
 binomial responses must be nonnegative integer counts. Count matrices
 must contain at least one trial in every row.
 
@@ -846,9 +869,12 @@ In a formula, use `fp(x, zero = TRUE)`, `fp(x, catzero = TRUE)`, or
 `spike` request includes both `catzero` and `zero` handling. If ACD is
 also requested, its transformation uses positive values only.
 For spline terms, use `rcs(x, catzero = TRUE)` or `bs(x, spike = TRUE)` in
-a formula, or `catzero_vars` and `spike_vars` in the matrix interface. A
-spline is evaluated on all values, including zeros; when a zero indicator
-is used, automatic knots are placed from the positive fitting values only.
+a formula, or `catzero_vars` and `spike_vars` in the matrix interface. As
+for FP terms, the spline then describes the positive values only: its
+columns are zero at exact-zero rows (before centering), automatic knots
+are placed from the positive fitting values, and default B-spline boundary
+knots span the positive fitting values. `zero` alone does not apply to
+splines, which are defined at zero.
 `catzero` retains the indicator with each selected spline form. With
 `spike`, selection considers the spline plus indicator, the spline alone,
 the indicator alone, and removal. When spike is ineligible, only an
@@ -875,6 +901,9 @@ When you use `subset`, `mfp2()` determines automatic shifts and scales
 from the full input data before selecting observations. Model selection
 and fitting then use only the selected observations. The result may
 differ from a fit where the data were subset before calling `mfp2()`.
+Zero handling (`zero`, `catzero` and `spike`) is decided on the selected
+observations: if they contain no exact zeros, the option is turned off
+with a warning.
 
 In the formula interface, you can select rows using a column of `data`.
 For example, if `dat` has a column called `group`, this fits the model

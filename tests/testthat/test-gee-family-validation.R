@@ -51,7 +51,7 @@ test_that("mfp2() requires id for GEE and rejects it elsewhere", {
   )
 })
 
-test_that("GEE groups interleaved clusters without changing visit order", {
+test_that("GEE groups interleaved clusters for fitting and returns input order", {
   skip_if_not_installed("geepack")
   set.seed(1)
   d <- data.frame(
@@ -84,14 +84,17 @@ test_that("GEE groups interleaved clusters without changing visit order", {
       id = id, waves = wave, weights = wt, corstr = "ar1"
     )
 
+    input_order <- order(grouped_order)
     expect_identical(fit$gee_input_row_order, grouped_order)
-    expect_equal(unname(fit$y_original), grouped$y)
-    expect_equal(unname(fit$offset), grouped$off)
+    expect_equal(unname(fit$y_original), interleaved$y)
+    expect_equal(unname(fit$offset), interleaved$off)
     expect_equal(unname(fit$geese$clusz), rep(4L, 12))
     expect_equal(unname(coef(fit)), unname(coef(reference)), tolerance = 1e-5)
-    expect_equal(unname(fitted(fit)), unname(fitted(reference)), tolerance = 1e-5)
-    expect_equal(unname(fitted(fit)[order(fit$gee_input_row_order)]),
-                 unname(fitted(reference)[order(grouped_order)]), tolerance = 1e-5)
+    expect_equal(as.numeric(fitted(fit)),
+                 as.numeric(fitted(reference))[input_order], tolerance = 1e-5)
+    # The grouped engine order is still recoverable from gee_input_row_order.
+    expect_equal(as.numeric(fitted(fit))[fit$gee_input_row_order],
+                 as.numeric(fitted(reference)), tolerance = 1e-5)
   }
 })
 
@@ -114,7 +117,10 @@ test_that("GEE grouping occurs after matrix subsetting", {
   )
   expect_identical(fit$gee_input_row_order, grouped_order)
   expect_equal(unname(coef(fit)), unname(coef(reference)), tolerance = 1e-5)
-  expect_equal(unname(fitted(fit)), unname(fitted(reference)), tolerance = 1e-5)
+  expect_equal(as.numeric(fitted(fit)),
+               as.numeric(fitted(reference))[order(grouped_order)],
+               tolerance = 1e-5)
+  expect_equal(unname(fit$y_original), kept$y)
 })
 
 test_that("GEE grouping keeps grouped-binomial counts aligned", {
@@ -139,9 +145,11 @@ test_that("GEE grouping keeps grouped-binomial counts aligned", {
   )
 
   expect_identical(fit$gee_input_row_order, grouped_order)
-  expect_equal(unname(fit$y_original[, 1L]), d$success[grouped_order])
+  expect_equal(unname(fit$y_original[, 1L]), d$success)
   expect_equal(unname(coef(fit)), unname(coef(reference)), tolerance = 1e-5)
-  expect_equal(unname(fitted(fit)), unname(fitted(reference)), tolerance = 1e-5)
+  expect_equal(as.numeric(fitted(fit)),
+               as.numeric(fitted(reference))[order(grouped_order)],
+               tolerance = 1e-5)
 })
 
 test_that("GEE rejects duplicate waves within a cluster", {

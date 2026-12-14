@@ -12,6 +12,164 @@ spline_basis_from_spec <- function(x, spec) {
   rcs_basis(x, spec$knots, indicator = spec$indicator, terms = spec$basis_terms)
 }
 
+#' Validate the maximum df of a spline term
+#'
+#' The range is checked before any integer conversion, so very large values
+#' give the same clear error as other invalid values.
+#' @param df Supplied `df`.
+#' @param min_df Smallest allowed value (1 for RCS, 4 for B-splines).
+#' @param where Term description used in the message, such as `rcs(age)`.
+#' @return `df` as an integer.
+#' @keywords internal
+#' @noRd
+validate_spline_df <- function(df, min_df, where) {
+  valid <- is.numeric(df) && length(df) == 1L && !is.na(df) &&
+    is.finite(df) && df >= min_df && df <= .Machine$integer.max - 3L &&
+    df == round(df)
+  if (!valid) {
+    supplied <- if (is.null(df)) "NULL" else
+      paste(format(df, digits = 15), collapse = ", ")
+    cross <- if (isTRUE(l10n_info()[["UTF-8"]])) "\u2716" else "x"
+    stop("`df` in ", where, " must be a whole number of at least ", min_df,
+         ".\n", cross, " You supplied ", supplied, ".", call. = FALSE)
+  }
+  as.integer(df)
+}
+
+#' Convert supplied spline knots to a plain vector
+#'
+#' A one-row or one-column matrix is accepted as a vector; its values are
+#' never sorted. A genuine two-dimensional matrix is an error.
+#' @param knots Supplied knots or `NULL`.
+#' @param where Term description used in the message.
+#' @return `knots` as a plain numeric vector, or `NULL`.
+#' @keywords internal
+#' @noRd
+spline_knots_vector <- function(knots, where) {
+  if (is.null(knots)) return(NULL)
+  dims <- dim(knots)
+  if (!is.null(dims)) {
+    if (length(dims) > 2L || all(dims > 1L)) {
+      stop("`knots` in ", where, " must be a vector of knot locations, ",
+           "not a matrix with several rows and columns.", call. = FALSE)
+    }
+    knots <- as.vector(knots)
+  }
+  knots
+}
+
+#' Warn when a B-spline contrast reference lies outside the boundary knots
+#' @param reference Original-scale reference value.
+#' @param spec Fitted spline specification.
+#' @param term Predictor name used in the message.
+#' @param selected_df Selected spline df (see
+#'   `warn_bspline_prediction_outside()`).
+#' @return `NULL`, invisibly.
+#' @keywords internal
+#' @noRd
+warn_bspline_reference_outside <- function(reference, spec, term,
+                                           selected_df = NULL) {
+  if (!identical(spec$type, "bspline") || is.null(spec$boundary_knots)) {
+    return(invisible(NULL))
+  }
+  if (length(selected_df) == 1L &&
+      (is.na(selected_df) || selected_df < 2L)) {
+    return(invisible(NULL))
+  }
+  if (isTRUE(spec$indicator) && reference == 0) return(invisible(NULL))
+  boundaries <- spec$boundary_knots
+  if (reference < boundaries[[1L]] || reference > boundaries[[2L]]) {
+    warning("bs(", term, "): the contrast reference ", format(reference, digits = 6),
+            " lies outside the fitted boundary knots [",
+            format(boundaries[[1L]], digits = 6), ", ",
+            format(boundaries[[2L]], digits = 6), "]; the reference value is ",
+            "a cubic extrapolation and may be unstable.", call. = FALSE)
+  }
+  invisible(NULL)
+}
+
+#' Original predictor values for a spline term from raw prediction data
+#'
+#' A one-column numeric matrix (for example a column created with `I()`) is
+#' treated as a vector.
+#' @param newdata Prediction data as supplied, or `NULL`.
+#' @param term Predictor name.
+#' @return Numeric vector, or `NULL` when the data or column are absent.
+#' @keywords internal
+#' @noRd
+prediction_raw_spline_values <- function(newdata, term) {
+  if (is.null(newdata)) return(NULL)
+  column <- if (is.data.frame(newdata)) {
+    if (term %in% names(newdata)) newdata[[term]] else NULL
+  } else if (!is.null(colnames(newdata)) && term %in% colnames(newdata)) {
+    newdata[, term]
+  } else NULL
+  if (is.null(column)) return(NULL)
+  spline_prediction_vector(column, term)
+}
+
+#' Convert a spline predictor column from prediction data to a vector
+#'
+#' Accepts a numeric vector or a one-column numeric matrix; anything else is
+#' an error, in both fitting interfaces.
+#' @param values The column as supplied.
+#' @param term Predictor name used in the message.
+#' @return A plain numeric vector.
+#' @keywords internal
+#' @noRd
+spline_prediction_vector <- function(values, term) {
+  if (is.matrix(values) && ncol(values) == 1L) {
+    values <- values[, 1L]
+  }
+  if (!is.numeric(values) || !is.null(dim(values)) || is.factor(values)) {
+    stop("Spline `", term, "` requires a numeric vector (or a one-column ",
+         "numeric matrix) in newdata.", call. = FALSE)
+  }
+  as.numeric(unclass(values))
+}
+
+#' Explain a non-estimable automatic spline caused by a large offset
+#'
+#' When the predictor's values are huge relative to their spread, the linear
+#' column cannot be distinguished numerically from the intercept, whatever
+#' the knots. Report that instead of suggesting different knots.
+#' @param values Fitting values of the predictor.
+#' @param indicator Whether exact zeros are handled by an indicator.
+#' @param display Spline label used in the message.
+#' @return `NULL`, invisibly, when the offset is not the cause.
+#' @keywords internal
+#' @noRd
+stop_if_spline_offset_too_large <- function(values, indicator, display) {
+  values <- values[is.finite(values)]
+  if (indicator) values <- values[values != 0]
+  if (length(unique(values)) >= 2L && qr(cbind(1, values))$rank < 2L) {
+    stop("Automatic ", display, " knots do not yield an estimable spline: ",
+         "the predictor's values are very large relative to their spread, so ",
+         "they cannot be distinguished numerically from a constant. Subtract ",
+         "a constant (for example, the minimum or the mean) from the ",
+         "predictor before modelling.", call. = FALSE)
+  }
+  invisible(NULL)
+}
+
+#' Apply exact-zero handling to a spline basis
+#'
+#' As for fractional polynomials with zero handling, the spline describes
+#' the positive values only: rows with `x == 0` get value zero in every
+#' spline column, so the spline part does not contribute for the zero group,
+#' and the exact-zero indicator is appended. Centering later subtracts the
+#' full-sample column means from every row, as for FP terms.
+#' @param basis Spline basis evaluated at `x`.
+#' @param x Predictor values.
+#' @return `basis` with zero rows set to zero and a `catzero` column added.
+#' @keywords internal
+#' @noRd
+spline_add_zero_indicator <- function(basis, x) {
+  zero_rows <- !is.na(x) & x == 0
+  basis[zero_rows, ] <- 0
+  cbind(basis, catzero = as.integer(x == 0))
+}
+
 #' Describe either selected spline form
 #' @param df Selected coefficient count, or `NA` for exclusion.
 #' @param indicator Whether the zero indicator is present.
@@ -106,9 +264,45 @@ spline_plot_form <- function(spec, selected_df) {
 #' @keywords internal
 #' @noRd
 contains_spline_call <- function(labels) {
-  # The call must start the label or follow an operator, space, bracket, or a
-  # single `:` (interaction); `pkg::bs(` from another package is not ours.
-  grepl("(^|[^[:alnum:]._:]|[^:]:)(mfp2:::?)?(rcs|bs)\\(", labels)
+  # Look at the calls in the parsed term, so text such as "bs(" inside a
+  # string is not mistaken for a call; `pkg::bs()` from another package is
+  # not ours.
+  vapply(labels, function(label) {
+    any(formula_label_call_names(label) %in%
+          c("rcs", "bs", "mfp2::rcs", "mfp2::bs", "mfp2:::rcs", "mfp2:::bs"))
+  }, logical(1L), USE.NAMES = FALSE)
+}
+
+#' Names of all functions called in a formula term label
+#' @param label One formula term label.
+#' @return Character vector of called function names, written as in the
+#'   label (for example `"rcs"` or `"splines::bs"`).
+#' @keywords internal
+#' @noRd
+formula_label_call_names <- function(label) {
+  expr <- tryCatch(str2lang(label), error = function(e) NULL)
+  found <- character(0L)
+  walk <- function(e) {
+    if (!is.call(e)) return(invisible(NULL))
+    head <- e[[1L]]
+    if (is.symbol(head)) {
+      found <<- c(found, as.character(head))
+    } else if (is.call(head) && length(head) == 3L &&
+               as.character(head[[1L]]) %in% c("::", ":::")) {
+      found <<- c(found, paste0(as.character(head[[2L]]),
+                                as.character(head[[1L]]),
+                                as.character(head[[3L]])))
+    } else {
+      walk(head)
+    }
+    arguments <- as.list(e)[-1L]
+    for (i in seq_along(arguments)) {
+      if (!identical(arguments[[i]], quote(expr = ))) walk(arguments[[i]])
+    }
+    invisible(NULL)
+  }
+  walk(expr)
+  found
 }
 
 #' Prefix spline knot-placement errors with the term they concern
@@ -146,18 +340,29 @@ warn_bspline_outside_boundaries <- function(values, boundaries, term_call) {
 #' polynomial of the outermost segment, which can change quickly. Predicted
 #' values are left unchanged; only a warning naming the term and its fitted
 #' boundary range is issued. Restricted cubic splines are linear beyond their
-#' boundary knots and are not checked.
+#' boundary knots and are not checked. No warning is issued when the selected
+#' model uses no cubic B-spline column (linear or zero-indicator only).
 #' @param values Numeric predictor values in `newdata`.
 #' @param spec Fitted spline specification.
 #' @param term Predictor name used in the message.
+#' @param selected_df Selected spline df: `NA` for exclusion, 0 for the zero
+#'   indicator only, 1 for linear. `NULL` (older fits) keeps the warning.
 #' @return `NULL`, invisibly.
 #' @keywords internal
 #' @noRd
-warn_bspline_prediction_outside <- function(values, spec, term) {
+warn_bspline_prediction_outside <- function(values, spec, term,
+                                            selected_df = NULL) {
   if (!identical(spec$type, "bspline") || is.null(spec$boundary_knots)) {
     return(invisible(NULL))
   }
+  # Linear and indicator-only selections are not cubic outside the knots.
+  if (length(selected_df) == 1L &&
+      (is.na(selected_df) || selected_df < 2L)) {
+    return(invisible(NULL))
+  }
   boundaries <- spec$boundary_knots
+  # Exact zeros of a zero-handled term use the indicator, not the spline.
+  if (isTRUE(spec$indicator)) values <- values[!is.na(values) & values != 0]
   outside <- sum(values < boundaries[[1L]] | values > boundaries[[2L]],
                  na.rm = TRUE)
   if (outside > 0L) {

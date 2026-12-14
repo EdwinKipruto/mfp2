@@ -16,28 +16,56 @@ bs(
   Boundary.knots = NULL,
   catzero = FALSE,
   spike = FALSE,
-  center = TRUE
+  center = TRUE,
+  alpha = 0.05,
+  select = 0.05,
+  force_max = FALSE
 )
 
 bs_spec(df = NULL, knots = NULL, boundary_knots = NULL)
 
 rcs_spec(df = NULL, knots = NULL)
 
-rcs(x, df = 4L, knots = NULL, catzero = FALSE, spike = FALSE, center = TRUE)
+rcs(
+  x,
+  df = 4L,
+  knots = NULL,
+  catzero = FALSE,
+  spike = FALSE,
+  center = TRUE,
+  alpha = 0.05,
+  select = 0.05,
+  force_max = FALSE
+)
 }
 \arguments{
 \item{x}{A numeric predictor.}
 
-\item{df}{Maximum spline degrees of freedom, at least 2. Defaults to 4,
-or to `length(knots) - 1` when `knots` are supplied.}
+\item{df}{Maximum number of spline coefficients.
+For `rcs()` and `rcs_spec()`: at least 1; defaults to 4, or to
+`length(knots) - 1` when `knots` are supplied. `df = 1` is linear in `x`
+(one column, no knots), so only inclusion is tested, as for
+`fp(x, df = 1)`.
+For `bs()` and `bs_spec()`: at least 4; defaults to 6, or to
+`length(knots) + 3` when `knots` are supplied.
+In the matrix interface this is the only way to set a spline's maximum
+df; the `df` argument of `mfp2()` applies to FP columns only.}
 
-\item{knots}{Optional strictly increasing knot locations, including boundaries.}
+\item{knots}{Optional knots.
+For `rcs()` and `rcs_spec()`: the strictly increasing knot vector,
+including both boundary knots (`df + 1` knots); not used with `df = 1`.
+For `bs()` and `bs_spec()`: `df - 3` strictly increasing interior knots.
+A one-row or one-column matrix is used as a vector (its values are not
+sorted); a matrix with several rows and columns is an error.}
 
 \item{Boundary.knots}{Optional two increasing boundary knots. Defaults to
-the range of fitting observations. This spelling matches `splines::bs()`.
+the range of fitting observations, or of the positive fitting
+observations with `catzero` or `spike`. This spelling matches
+`splines::bs()`.
 Beyond these knots the fit is extrapolated as a cubic polynomial.}
 
-\item{catzero}{Add an exact-zero indicator whenever the term is retained.}
+\item{catzero}{Add an exact-zero indicator whenever the term is retained.
+The spline columns are then zero at exact zeros.}
 
 \item{spike}{Select the spline and zero-indicator components separately.}
 
@@ -46,8 +74,26 @@ mean for continuous columns and the minimum for binary columns. Defaults
 to `TRUE`, as for `fp()`. Set to `FALSE` to leave the basis uncentered.
 Centering changes the intercept, not fitted values.}
 
+\item{alpha}{Significance level for comparisons between spline forms
+under p-value selection, as in [fp()]. Default `0.05`. For eligible
+spike-at-zero terms, also controls tests that remove components. As in
+[fp()], this term-level value takes precedence over the global `alpha`
+of `mfp2()`.}
+
+\item{select}{Significance level for variable inclusion under p-value
+selection, as in [fp()]. Default `0.05`; use `1` to force inclusion.
+As in [fp()], this term-level value takes precedence over the global
+`select` of `mfp2()`. It does not control inclusion under AIC or BIC
+selection.}
+
+\item{force_max}{If `TRUE`, keep the maximum spline (`df` columns), and
+its zero indicator with `catzero` or an eligible `spike`, under every
+selection criterion, as `fp(x, force_max_fp = TRUE)` does for FP terms.
+In the matrix interface, name the column in `force_max_fp_vars`.}
+
 \item{boundary_knots}{Optional pair of B-spline boundary knots; defaults
-to the range of the fitted predictor.}
+to the range of the fitted predictor, or of its positive fitted values
+when the column is in `catzero_vars` or `spike_vars`.}
 }
 \value{
 For \code{bs()}: A provisional cubic spline basis for use as a formula term;
@@ -81,9 +127,12 @@ the candidates are linear, the 50th-percentile knot (four coefficients),
 the 25th and 50th (five), and all three (six). Each set contains the
 previous one, so the candidates are nested. There is no knotless cubic
 candidate. Automatic knots are equally spaced quantiles of the fitting
-observations inside the boundary knots; the maximum `df` is reduced, with
-a warning, when the predictor has too few distinct values or the automatic
-basis is not estimable. At least five distinct values are required.
+observations inside the boundary knots, as in [splines::bs()]. Whether the
+spline can be estimated is judged on all fitting rows, including any
+outside the boundary knots. If it cannot, fewer knots are placed and the
+maximum `df` is reduced, with one warning that gives the reason; the
+smaller candidates are still nested within the fitted maximum. At least
+five distinct values are required.
 
 The fitted maximum `df` can therefore be lower than requested. Quantile
 knots that tie with each other are merged, and a quantile knot that falls
@@ -96,9 +145,9 @@ reports the reduced `df`; for many exact zeros, `catzero = TRUE` or
 Unlike [splines::bs()], this function participates in `mfp2()` model
 selection. The spline degree is fixed at three and the model supplies its
 own intercept. Inside an `mfp2()` formula, `bs()` always refers to
-`mfp2::bs()`, even when splines is attached; `splines::bs()` written
-explicitly in an `mfp2()` formula gives an error, as do other
-multi-column terms. Outside `mfp2()`, use `splines::bs()` to construct a
+`mfp2::bs()`, even when splines is attached; `splines::bs()` or
+`splines::ns()` written explicitly in an `mfp2()` formula gives an error
+in any form, as do other multi-column terms. Outside `mfp2()`, use `splines::bs()` to construct a
 basis directly.
 
 Outside the boundary knots the fitted function continues as the cubic
@@ -107,7 +156,10 @@ predictions beyond the range of the fitting data (including rows excluded
 by `subset`) can change rapidly. [rcs()] is linear beyond its boundary
 knots and may be preferable when extrapolation is needed. `predict()`
 warns, naming the term and its boundary knots, when `newdata` values lie
-outside the boundary knots; the predicted values are not changed.
+outside the boundary knots and the selected function contains the cubic
+spline part; the predicted values are not changed. No warning is given
+when the selected function is linear or only the zero indicator, because
+those forms are not cubic outside the knots.
 }
 
 \section{Splines in the matrix interface}{
@@ -117,9 +169,9 @@ They do not evaluate a basis. Knots omitted here are chosen from the rows
 used for fitting, then held fixed during selection and prediction. The
 selected forms are the same as for [bs()] and [rcs()] in a formula; see
 [mfp2()] (section **Spline terms**). A spline column can also be named in
-`catzero_vars` or `spike_vars`, and in named `select`, `alpha`, `center`,
-and `keep` settings, but not in `df`, `shift`, `scale`, `powers`,
-`zero_vars`, `acd_vars`, `force_max_fp_vars`, `fixed_powers_vars`, or
+`catzero_vars`, `spike_vars` or `force_max_fp_vars`, and in named
+`select`, `alpha`, `center`, and `keep` settings, but not in `df`, `shift`,
+`scale`, `powers`, `zero_vars`, `acd_vars`, `fixed_powers_vars`, or
 `term_groups`.
 }
 
@@ -128,12 +180,19 @@ and `keep` settings, but not in `df`, `shift`, `scale`, `powers`,
 `rcs()` specifies a nested restricted cubic spline in an `mfp2()` formula.
 `df` is the maximum number of coefficients, including the linear term.
 Knots include both boundary knots; hence `length(knots) == df + 1`.
+`df = 1` is the linear term without knots: as for `fp(x, df = 1)`, only
+its inclusion is tested, and `catzero`, `spike`, `select`, `alpha` and
+`force_max` apply as for larger `df`.
 When knots are omitted, knots follow the placement rules used by
 `rms::rcs()`, without requiring rms or Hmisc, including its handling of
 frequent extreme values (`options(fractied)`). One difference: if heavily
 tied values force the alternative rule and it gives more knots than
 requested, the two outer knots and the interior knots nearest the
-standard quantiles are kept, so `df` is never exceeded. Knots are placed once for
+standard quantiles are kept, so `df` is never exceeded. As in `rms`, with
+fewer than 100 observations the outer knots move to the fifth smallest
+and fifth largest values; when a frequent extreme value leaves fewer than
+five other observations, `rms` stops with an error, whereas `mfp2()`
+keeps the quantile knots. Knots are placed once for
 the maximum `df` and held fixed. Simpler candidates use subsets of those
 knots: both boundary knots are always kept and interior knots are added
 from the middle outwards, one at a time, alternating sides. With an even
@@ -147,8 +206,21 @@ closed-test comparisons are valid. The knots depend only on the predictor.
 Because the design columns are arranged so each candidate is a column
 prefix, individual spline coefficients are a reparameterisation of the
 `rms::rcs()` basis; fitted values and predictions are unaffected.
-For `catzero` or `spike`, the predictor must be nonnegative and automatic
-knots are calculated from positive fitting observations. Spike eligibility
+Beyond the boundary knots the fitted function is a straight line, and
+predictions there stay exactly linear however far they are from the data.
+For `catzero` or `spike`, the predictor must be nonnegative and, as for
+FP terms, the spline describes the positive values only: automatic knots
+are calculated from positive fitting observations, and every spline column
+is zero at exact-zero rows (before centering), whatever the knots, so the
+zero group is described by the indicator alone.
+With `spike = TRUE`, the candidate without the indicator gives the zero
+group the value at which every spline column is zero, as for FP
+spike-at-zero terms. For a restricted cubic spline this is the linear
+lower tail of the curve extended to zero; for a B-spline it is generally
+not a point on the curve. The comparison with that candidate therefore
+depends on the spline type, whereas the model with the indicator treats
+the zeros and the positive values as two separate subpopulations.
+Spike eligibility
 follows `min_saz_prop` in `mfp2()`; an ineligible spike request retains
 `catzero` only if it was explicitly set.
 If tied values yield fewer knots or the automatic basis is not estimable,
@@ -160,7 +232,12 @@ places the knots on the positive values instead. Lower complexities
 are retried down to `df = 2`. Supplied knots are never changed; if they do
 not give an estimable spline on the fitting rows, `mfp2()` stops with an
 error.
-Automatic knots require at least five distinct values. Spline terms must
+Automatic knots require at least five distinct values. Spline terms are
+not shifted or scaled, so a predictor whose values are very large relative
+to their spread (such as dates stored as seconds) cannot be separated from
+the intercept; subtract a constant, such as the minimum, before modelling.
+The predictor can be given by name in any position, as in
+`rcs(df = 3, x = age)`. Spline terms must
 appear as standalone formula terms (not in interactions) and are not
 supported by [mfpi()].
 The returned matrix also stores the predictor expression, requested `df`,

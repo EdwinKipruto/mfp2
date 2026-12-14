@@ -217,6 +217,8 @@ apply_shift_scale <- function(x, scale = NULL, shift = NULL) {
 #'   are candidate variables supplied to the default interface.
 #' @param intercept Logical scalar. If `TRUE`, an intercept column is included
 #'   when checking matrix rank. If `FALSE`, rank is checked on `x` alone.
+#' @param has_splines Logical; whether the design contains spline terms, in
+#'   which case the error suggests a lower maximum spline df.
 #'
 #' @return Invisibly returns `TRUE` if the design passes validation.
 #'
@@ -234,7 +236,8 @@ apply_shift_scale <- function(x, scale = NULL, shift = NULL) {
 #'
 #' @keywords internal
 #' @noRd
-validate_default_design_rank <- function(x, intercept = TRUE) {
+validate_default_design_rank <- function(x, intercept = TRUE,
+                                         has_splines = FALSE) {
   if (!is.matrix(x)) {
     x <- as.matrix(x)
   }
@@ -283,9 +286,14 @@ validate_default_design_rank <- function(x, intercept = TRUE) {
           "The supplied design matrix is rank-deficient. ",
           "The following column(s) are aliased or not estimable in the initial design: %s. ",
           "Remove redundant columns or provide a design in which each candidate variable ",
-          "adds an estimable degree of freedom."
+          "adds an estimable degree of freedom.%s"
         ),
-        paste(aliased_names, collapse = ", ")
+        paste(aliased_names, collapse = ", "),
+        if (has_splines) {
+          paste0(" A spline term starts with its maximum df; if a covariate ",
+                 "duplicates part of that spline, a lower maximum `df` (or ",
+                 "fewer knots) for the spline may make the design estimable.")
+        } else ""
       ),
       call. = FALSE
     )

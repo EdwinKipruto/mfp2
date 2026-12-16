@@ -421,14 +421,17 @@ bspline_form_label <- function(df, indicator = FALSE) {
 #' @param term Original predictor name.
 #' @param position Position in the full spline basis.
 #' @param spec Fitted B-spline specification.
+#' @param details Whether to include the fitted knots and B-spline column index.
 #' @return A human-readable column label.
 #' @keywords internal
 #' @noRd
-bspline_column_label <- function(term, position, spec) {
+bspline_column_label <- function(term, position, spec, details = TRUE) {
   if (position == spec$df + 1L) return(sprintf("I(%s = 0)", term))
   if (position == 1L) return(term)
+  label <- sprintf("BS_%d(%s", position - 1L, term)
+  if (!details) return(paste0(label, ")"))
   basis_term <- spec$basis_terms[[position - 1L]]
-  sprintf("BS_%d(%s; knots = c(%s); column = %d)", position - 1L, term,
+  sprintf("%s; knots = c(%s); column = %d)", label,
           paste(format(basis_term$knots, digits = 15, trim = TRUE), collapse = ", "),
           basis_term$column)
 }

@@ -291,7 +291,14 @@ test_that("print and summary show RCS components and their fitted basis", {
                "RCS\\(df=3\\)")
   expect_true(any(grepl("RCS_1\\(x; knots", result$basis$term)))
   expect_true(any(grepl("I\\(x = 0\\)", result$basis$term)))
-  expect_true(any(grepl("RCS_1\\(x; knots", result$formulas)))
+  center <- result$basis$center[startsWith(result$basis$term, "RCS_1(x; knots")]
+  expect_length(center, 1L)
+  expect_gt(center, 0)
+  expect_match(result$formulas, sprintf("(RCS_1(x) - %.3f)", center), fixed = TRUE)
+  expect_match(result$formulas, "I(x = 0)", fixed = TRUE)
+  printed_formulas <- capture.output(print(summary(fit, formulas = TRUE)))
+  expect_true(any(grepl("RCS_1(x)", printed_formulas, fixed = TRUE)))
+  expect_false(any(grepl("knots =", printed_formulas, fixed = TRUE)))
 })
 
 test_that("summary calls an indicator-only RCS spike binary", {

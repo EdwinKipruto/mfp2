@@ -65,10 +65,12 @@
 #'
 #' Coefficients for nonlinear terms are omitted from the default output. Set
 #' \code{formulas = TRUE} to append the fitted-function formulas, or
-#' \code{basis = TRUE} to append the individual fitted basis coefficients. For
-#' Spline terms, basis labels include the fitted knots and the zero indicator
-#' is identified separately when retained. For
-#' an active ACD component, either option also prints the fitted definition of
+#' \code{basis = TRUE} to append the individual fitted basis coefficients.
+#' For spline terms, formulas use short basis labels such as \code{RCS_1(x)}
+#' and \code{BS_1(x)} and show fitted centering constants for centered columns.
+#' The basis coefficient table shows the fitted knots and identifies any
+#' retained zero indicator separately. For an active ACD
+#' component, either option also prints the fitted definition of
 #' \eqn{A(x)}, including the scale used during fitting. Set
 #' \code{raw = TRUE} to obtain the underlying model-specific summary object
 #' instead.
@@ -2797,6 +2799,9 @@ mfp2_factor_design_column_info <- function(object, term, source) {
 #'
 #' @param object An `"mfp2"` model object.
 #'
+#' @param spline_details Whether to include fitted knots and B-spline column
+#'   indices in the basis labels.
+#'
 #' @return A data frame with columns `variable`, `transformed_column`,
 #'   `model_column`, `basis`, `center`, `centered`, `zero_handled`, and
 #'   `component`, one row per transformed column. Returns an empty data
@@ -2804,7 +2809,7 @@ mfp2_factor_design_column_info <- function(object, term, source) {
 #'
 #' @keywords internal
 #' @noRd
-mfp2_design_column_info <- function(object) {
+mfp2_design_column_info <- function(object, spline_details = TRUE) {
   transformed_to_model <- object$transformed_to_model_columns
   transformed_to_source <- object$transformed_column_to_source
   transformed_component <- object$transformed_column_component
@@ -2959,7 +2964,8 @@ mfp2_design_column_info <- function(object) {
       position <- match(source, object$formula_term_to_columns[[term]])
       if (is.na(position)) stop("Spline design column is missing from the fitted mapping.")
       display_variable <- term
-      basis <- spline_column_label(term, position, spline_spec)
+      basis <- spline_column_label(term, position, spline_spec,
+                                   details = spline_details)
     } else if (!is.null(factor_column)) {
       display_variable <- factor_column$variable
       basis <- factor_column$basis
@@ -3307,7 +3313,7 @@ mfp2_summary_formula_strings <- function(object, classified, digits = 3L) {
   if (length(nl_vars) == 0L) return(NULL)
 
   coefs <- object$coefficients
-  design_info <- mfp2_design_column_info(object)
+  design_info <- mfp2_design_column_info(object, spline_details = FALSE)
   out <- character(length(nl_vars))
   for (i in seq_along(nl_vars)) {
     v <- nl_vars[i]

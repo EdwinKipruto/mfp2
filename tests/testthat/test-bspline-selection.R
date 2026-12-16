@@ -40,6 +40,9 @@ test_that("forced cubic B-spline agrees with splines::bs at identical knots", {
   expect_lt(max(abs(qr.resid(qr(cbind(1, own_basis)), reference_basis))), 1e-8)
   expect_lt(max(abs(qr.resid(qr(cbind(1, reference_basis)), own_basis))), 1e-8)
 
+  formula <- summary(fit, formulas = TRUE)$formulas
+  expect_match(formula, " * BS_1(x)", fixed = TRUE)
+
   query <- data.frame(x = c(0, 0.08, 0.37, 0.68, 1))
   expect_equal(as.numeric(predict(fit, newdata = query)),
                as.numeric(predict(reference, newdata = query)),
@@ -117,7 +120,13 @@ test_that("bs selects the nested six-column form and reuses fitted knots", {
   expect_match(paste(capture.output(print(fit)), collapse = "\n"), "B-spline")
   expect_match(summary(fit)$function_table$Function[
     summary(fit)$function_table$Variable == "x"], "B-spline")
-  expect_true(any(grepl("BS_1\\(x; knots", summary(fit, basis = TRUE)$basis$term)))
+  result <- summary(fit, basis = TRUE, formulas = TRUE)
+  expect_true(any(grepl("BS_1(x; knots", result$basis$term, fixed = TRUE)))
+  center <- result$basis$center[startsWith(result$basis$term, "BS_1(x; knots")]
+  expect_length(center, 1L)
+  expect_gt(center, 0)
+  expect_match(result$formulas, sprintf("(BS_1(x) - %.3f)", center), fixed = TRUE)
+  expect_false(any(grepl("knots =", result$formulas, fixed = TRUE)))
   term <- predict(fit, type = "terms", terms = "x", nseq = 15)$x
   expect_equal(nrow(term), 15L)
   contrast <- predict(fit, type = "contrasts", terms = "x",

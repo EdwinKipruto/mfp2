@@ -189,14 +189,15 @@ spline_form_label <- function(df, indicator, spec) {
 #' @param term Original predictor name.
 #' @param position One-based position in the full spline design.
 #' @param spec Fitted spline specification.
+#' @param details Whether to include knots and B-spline column indices.
 #' @return A human-readable coefficient label.
 #' @keywords internal
 #' @noRd
-spline_column_label <- function(term, position, spec) {
+spline_column_label <- function(term, position, spec, details = TRUE) {
   if (identical(spec$type, "bspline")) {
-    bspline_column_label(term, position, spec)
+    bspline_column_label(term, position, spec, details = details)
   } else {
-    rcs_column_label(term, position, spec$knots, spec$basis_terms)
+    rcs_column_label(term, position, spec$knots, spec$basis_terms, details = details)
   }
 }
 

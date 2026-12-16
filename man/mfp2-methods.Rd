@@ -276,10 +276,12 @@ rather than treating the powers as fixed in advance.
 
 Coefficients for nonlinear terms are omitted from the default output. Set
 \code{formulas = TRUE} to append the fitted-function formulas, or
-\code{basis = TRUE} to append the individual fitted basis coefficients. For
-Spline terms, basis labels include the fitted knots and the zero indicator
-is identified separately when retained. For
-an active ACD component, either option also prints the fitted definition of
+\code{basis = TRUE} to append the individual fitted basis coefficients.
+For spline terms, formulas use short basis labels such as \code{RCS_1(x)}
+and \code{BS_1(x)} and show fitted centering constants for centered columns.
+The basis coefficient table shows the fitted knots and identifies any
+retained zero indicator separately. For an active ACD
+component, either option also prints the fitted definition of
 \eqn{A(x)}, including the scale used during fitting. Set
 \code{raw = TRUE} to obtain the underlying model-specific summary object
 instead.

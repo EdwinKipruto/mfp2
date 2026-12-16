@@ -674,14 +674,17 @@ rcs_form_label <- function(df, indicator = FALSE) {
 #'   identifies the optional zero-indicator column.
 #' @param terms Optional nested column descriptors; when supplied, the label
 #'   shows the knots of the candidate that introduced the column.
-#' @return A human-readable column label, including knots for nonlinear terms.
+#' @param details Whether to include the fitted knots.
+#' @return A human-readable column label.
 #' @keywords internal
 #' @noRd
-rcs_column_label <- function(term, position, knots, terms = NULL) {
+rcs_column_label <- function(term, position, knots, terms = NULL, details = TRUE) {
   # The indicator follows the df spline columns; df = 1 has no knots.
   if (position == max(length(knots), 2L)) return(sprintf("I(%s = 0)", term))
   if (position == 1L) return(term)
+  label <- sprintf("RCS_%d(%s", position - 1L, term)
+  if (!details) return(paste0(label, ")"))
   column_knots <- if (is.null(terms)) knots else terms[[position - 1L]]$knots
-  sprintf("RCS_%d(%s; knots = c(%s))", position - 1L, term,
+  sprintf("%s; knots = c(%s))", label,
           paste(format(column_knots, digits = 15, trim = TRUE), collapse = ", "))
 }

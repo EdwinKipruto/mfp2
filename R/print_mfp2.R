@@ -1249,57 +1249,6 @@ mfp2_print_fit <- function(x, digits, notes, ctx) {
 }
 
 #' @rdname mfp2-methods
-#' @section Printing:
-#' Displays the choices made by [mfp2()] and the resulting fitted model.
-#' Use `print(fit)` for the full report, or set `detailed_settings = FALSE`
-#' for a shorter view.
-#'
-#' The report shows the original call and model details, selected and excluded
-#' variables, preprocessing, selected functions, final coefficients with
-#' standard errors, and model-fit statistics.
-#' Preprocessing shifts and scales display without unnecessary trailing
-#' zeros, independently of the `digits` print setting.
-#'
-#' Function choices are grouped by type: standard MFP, approximate cumulative
-#' distribution (ACD), and spike-at-zero (SAZ). Selected variables appear
-#' before excluded variables in each table. In the SAZ table, `prop_zero`
-#' is the proportion of fitting observations with a structural zero;
-#' `binary` denotes an indicator for `x = 0`. For SAZ variables, the
-#' continuous component is transformed only when `x > 0`.
-#'
-#' The optional Detailed Settings table shows each variable's initial and
-#' final degrees of freedom, selection settings, and transformation flags.
-#' The coefficients table labels each fitted basis term and its standard
-#' error. If the fit was centered, it also displays the centering constant
-#' and explains how to read the estimate.
-#' Selected RCS and B-spline terms are labelled with their spline form and
-#' fitted coefficient count.
-#'
-#' Model-fit measures depend on the family. GLMs report deviances, Cox models
-#' report minus twice the partial log likelihood, and other families display
-#' their applicable statistics. Multinomial fits show one coefficient block
-#' per non-reference outcome. Ordinal fits may include threshold intercepts.
-#' @param detailed_settings Show the Detailed Settings table. Default `TRUE`;
-#'   set to `FALSE` for a shorter report.
-#' @param notes Show explanatory notes beneath the settings and model-fit
-#'   sections. Default `TRUE`.
-#' @param intercepts Show ordinal threshold intercepts. By default (`NULL`),
-#'   they are shown when there are fewer than 10 thresholds; use `TRUE` or
-#'   `FALSE` to override this. Has no effect for other model families.
-#' @return For \code{print()}: Invisibly returns `x`, allowing the fitted object to be reused.
-#'
-#' @examples
-#' data("prostate")
-#' fit <- mfp2(lpsa ~ fp(age) + svi, data = prostate,
-#'             select = 1, alpha = 1, verbose = FALSE)
-#' print(fit, detailed_settings = FALSE)
-#'
-#' # Spline terms are labelled with the selected spline form, e.g. RCS(df=3).
-#' fit_rcs <- mfp2(lpsa ~ rcs(cavol, df = 4) + svi, data = prostate,
-#'                 verbose = FALSE)
-#' print(fit_rcs, detailed_settings = FALSE)
-#'
-#' @seealso [mfp2()], [summary.mfp2()]
 #' @export
 print.mfp2 <- function(x, detailed_settings = TRUE, notes = TRUE,
                        intercepts = NULL, ...) {

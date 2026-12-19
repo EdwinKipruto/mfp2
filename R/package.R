@@ -1,82 +1,73 @@
 #' mfp2: Multivariable Fractional Polynomial Models and Extensions
 #'
-#' The `mfp2` package fits multivariable fractional polynomial models with
-#' simultaneous selection of variables and functional forms for continuous
-#' predictors. Continuous predictors can also be modelled with restricted
-#' cubic splines or cubic B-splines, whose complexity is selected in the same
-#' procedure.
+#' `mfp2` builds regression models that select the predictors and, for each
+#' continuous predictor, its functional form, in one procedure. The form can
+#' be a fractional polynomial (FP), a restricted cubic spline or a cubic
+#' B-spline.
 #'
 #' @section Main functions:
-#' - [mfp2()] fits multivariable fractional polynomial models.
-#' - [fp()] specifies fractional-polynomial and related modelling options
-#'   within a formula.
-#' - [rcs()] and [bs()] specify restricted cubic spline and cubic B-spline
-#'   terms within a formula; [rcs_spec()] and [bs_spec()] do the same for the
-#'   matrix interface.
-#' - [mfpi()] investigates interactions between a categorical grouping
-#'   variable and continuous, binary, or categorical variables.
+#' \itemize{
+#'   \item [mfp2()] fits a model and selects predictors and functions.
+#'   \item [fp()], [rcs()] and [bs()] set the options for an FP or spline
+#'     term in a formula. [rcs_spec()] and [bs_spec()] do the same in the
+#'     matrix interface.
+#'   \item [mfpi()] tests interactions between a categorical grouping
+#'     variable and other predictors.
+#'   \item [transform_vector_fp()] creates the FP columns of a variable for
+#'     given powers.
+#' }
 #'
-#' Fitted models can be examined using `print()`, `summary()`, and `coef()`,
-#' used for prediction with `predict()`, and visualised with `plot()`. These
-#' and the other methods are documented in [mfp2-methods] and [mfpi-methods].
+#' A fitted model is examined with `print()`, `coef()` and `confint()` (see
+#' [mfp2-methods]), [summary.mfp2()], [predict.mfp2()] and [plot.mfp2()].
 #'
 #' @section Supported models:
-#' [mfp2()] and [mfpi()] support every likelihood-based family supplied by base
-#' [stats::glm()]: Gaussian, binomial, Poisson, Gamma, and inverse-Gaussian
-#' regression, including the links accepted by their family objects. Quasi
-#' families are not supported because MFP selection requires a likelihood.
-#' Optional negative-binomial fitting requires the `fastglm` package
-#' (version 0.1.5 or later).
-#' Multinomial logistic models use [multinomial_family()] and the `nnet`
-#' package. Their selected FP transformations are common across logits and
-#' their regression coefficients are logit specific.
-#' Proportional-odds ordinal models use [ordinal_family()] and the optional
-#' `rms` package. They estimate a common predictor effect across response
-#' cut-points.
+#' \itemize{
+#'   \item Generalized linear models: Gaussian, binomial, Poisson, Gamma and
+#'     inverse Gaussian, with any link their family allows. Quasi families
+#'     are not supported, because selection needs a likelihood.
+#'   \item Negative-binomial models with [negbin_family()] (needs the
+#'     fastglm package).
+#'   \item Multinomial models with [multinomial_family()] and ordinal models
+#'     with [ordinal_family()] (needs the rms package).
+#'   \item Survival models: `family = "cox"` for Cox models,
+#'     [survreg_family()] for parametric models, and [finegray_family()] for
+#'     competing risks.
+#'   \item Repeated measurements with GEE, using [gee_family()] (needs the
+#'     geepack package).
+#' }
+#' [mfpi()] supports the same models except Fine-Gray and GEE. See the
+#' `family` argument of [mfp2()] for details.
 #'
-#' Survival models are specified as separate families: `family = "cox"` for
-#' Cox proportional hazards and [survreg_family()] for the parametric
-#' distributions implemented by [survival::survreg()] are supported by both
-#' [mfp2()] and [mfpi()]. [finegray_family()] provides Fine--Gray proportional
-#' subdistribution hazards for [mfp2()] only.
-#'
-#' @section Modelling extensions:
-#' In addition to standard fractional-polynomial modelling, `mfp2` provides:
-#'
-#' - approximate cumulative distribution (ACD) transformations for selected
-#'   continuous predictors;
-#' - spike-at-zero (SAZ) modelling for semi-continuous predictors that contain
-#'   a distinct zero component and a positive continuous component;
-#' - restricted cubic spline and cubic B-spline terms with fixed knots and
-#'   nested candidate forms, selected alongside fractional polynomials and
-#'   compatible with exact-zero indicators and spike-at-zero selection;
-#' - interaction analysis between continuous, binary, or categorical predictors
-#'   and categorical groups through [mfpi()].
-#'
-#' Spike-at-zero modelling can be requested in the formula interface with
-#' `fp(x, spike = TRUE)` or in the matrix interface with
-#' `spike_vars = "x"`. The procedure assesses whether the final model should
-#' retain both the zero-component indicator and the positive continuous
-#' component, or only one of them.
-#' Covariates requested through `zero`, `catzero`, or `spike` must be
-#' nonnegative: `x = 0` defines the zero component and `x > 0` defines the
-#' positive component. Negative values are rejected and must be explicitly
-#' recoded if they should represent the zero group.
+#' @section Other features:
+#' \itemize{
+#'   \item Approximate cumulative distribution (ACD) transformations, set
+#'     with `fp(x, acd = TRUE)`.
+#'   \item Predictors with many zeros: a zero indicator (`catzero`) or
+#'     spike-at-zero selection (`spike`), which decides whether to keep the
+#'     positive component, the zero indicator, both or neither. These
+#'     predictors must not be negative.
+#'   \item Selection by p-values, AIC or BIC, set with `criterion`.
+#' }
 #'
 #' @section Getting started:
-#' See `vignette("mfp2-user-guide", package = "mfp2")` for an introduction
-#' to model fitting, interpretation, prediction, and plotting.
+#' Start with `vignette("mfp2-user-guide", package = "mfp2")`. More detail
+#' is in these vignettes:
+#' \itemize{
+#'   \item `vignette("mfp-methodology", package = "mfp2")`: the MFP
+#'     procedure.
+#'   \item `vignette("splines", package = "mfp2")`: spline terms.
+#'   \item `vignette("acd-transformations", package = "mfp2")`: ACD
+#'     transformations.
+#'   \item `vignette("spike-at-zero", package = "mfp2")`: predictors with
+#'     many zeros.
+#'   \item `vignette("interactions", package = "mfp2")`: interactions with
+#'     [mfpi()].
+#' }
 #'
-#' Further guidance is available in:
+#' The package includes the data sets [prostate], [gbsg], [art] and
+#' [advanced_prostate_cancer].
 #'
-#' - `vignette("mfp-methodology", package = "mfp2")` for MFP methodology;
-#' - `vignette("acd-transformations", package = "mfp2")` for ACD transformations;
-#' - `vignette("spike-at-zero", package = "mfp2")` for spike-at-zero;
-#' - `vignette("interactions", package = "mfp2")` for interaction analysis.
-#'
-#' @seealso
-#' [mfp2()], [fp()], [rcs()], [bs()], [mfpi()], [multinomial_family()], [ordinal_family()],
-#' [survreg_family()], [finegray_family()], [predict.mfp2()], [plot.mfp2()]
+#' @seealso [mfp2()], [fp()], [rcs()], [bs()], [mfpi()]
 #'
 #' @useDynLib mfp2, .registration = TRUE
 #' @importFrom Rcpp evalCpp

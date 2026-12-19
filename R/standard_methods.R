@@ -59,31 +59,6 @@ mfp2_estimated_power_df <- function(object) {
 }
 
 #' @rdname mfp2-methods
-#' @section Log-likelihood, AIC and BIC:
-#' Log-likelihood of the final model. The `df`
-#' attribute adds the number of estimated FP powers to the number of
-#' estimated model parameters, following the FP convention used in variable
-#' and function selection (an FP function of degree \eqn{m} has \eqn{2m}
-#' df). [AIC()] and [BIC()] therefore penalise the estimated powers. The
-#' value remains conditional on the selected model.
-#' @examples
-#' data("prostate", package = "mfp2")
-#' fit <- mfp2(lpsa ~ fp(cavol) + fp(weight) + svi, data = prostate,
-#'             verbose = FALSE)
-#'
-#' # Residual standard deviation of the final model.
-#' sigma(fit)
-#'
-#' # The df of the log-likelihood include the estimated FP powers,
-#' # so AIC() and BIC() penalise them.
-#' logLik(fit)
-#' AIC(fit)
-#' BIC(fit)
-#'
-#' # update() repeats the complete MFP procedure with modified arguments.
-#' fit_aic <- update(fit, criterion = "aic")
-#' fit_more <- update(fit, . ~ . + fp(age))
-#' get_selected_variable_names(fit_more)
 #' @export
 logLik.mfp2 <- function(object, ...) {
   ll <- NextMethod()
@@ -93,20 +68,12 @@ logLik.mfp2 <- function(object, ...) {
 }
 
 #' @rdname mfp2-methods
-#' @section Updating a model:
-#' Returns the call to [mfp2()], so that [update()]
-#' repeats the complete MFP procedure, including variable and function
-#' selection.
 #' @export
 getCall.mfp2 <- function(x, ...) {
   if (!is.null(x$call_mfp)) x$call_mfp else NextMethod()
 }
 
 #' @rdname mfp2-methods
-#' @param formula. For the formula interface, changes to the model formula
-#'   supplied to [mfp2()], as in [stats::update.formula()].
-#' @param evaluate If `TRUE` (default), the updated call is evaluated;
-#'   otherwise it is returned.
 #' @export
 update.mfp2 <- function(object, formula., ..., evaluate = TRUE) {
   call <- getCall(object)
@@ -164,7 +131,6 @@ mfp2_selection_error <- function(generic) {
 anova.mfp2 <- function(object, ...) mfp2_selection_error("anova")
 
 #' @rdname mfp2-methods
-#' @param scope Not used.
 #' @export
 drop1.mfp2 <- function(object, scope, ...) mfp2_selection_error("drop1")
 
@@ -443,10 +409,7 @@ model.frame.mfpi <- function(formula, ...) {
 
 # Family specifications ----------------------------------------------------------
 
-#' @rdname mfp2_families
-#' @section Printing:
-#' Print a family specification and its settings.
-#' @param x A family specification created by one of the constructors.
+#' @rdname mfp2-methods
 #' @export
 print.mfp2_family <- function(x, ...) {
   label <- switch(

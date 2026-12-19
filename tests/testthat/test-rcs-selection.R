@@ -114,7 +114,7 @@ test_that("rcs compares the maximum spline with linear and removal", {
   expect_length(linear$term_to_columns$x, 1L)
   if (requireNamespace("ggplot2", quietly = TRUE)) {
     expect_equal(plot(linear, terms = "x", partial_only = TRUE)$labels$title,
-                 "x: linear")
+                 "linear")
   }
 
   dat$y <- rep(c(-1, 1), 60)
@@ -228,7 +228,7 @@ test_that("RCS zero indicator remains separate in term prediction and plots", {
   if (requireNamespace("ggplot2", quietly = TRUE)) {
     graph <- plot(fit, terms = "x", partial_only = TRUE)
     expect_s3_class(graph, "ggplot")
-    expect_equal(graph$labels$title, "x: rcs(df=3) + zero indicator")
+    expect_equal(graph$labels$title, "rcs(df=3) + zero indicator")
   }
 })
 

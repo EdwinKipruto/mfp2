@@ -5,22 +5,25 @@
 \alias{art}
 \title{Artificial Data with a Continuous Response}
 \format{
-The dataset has 250 observations and 11 variables (1 response and 10 covariates)
+A data frame with 250 rows and 11 variables:
 \describe{
-  \item{y}{Continuous response variable.}
-  \item{x1, x3, x5-x7, x10}{Continuous covariates.}
-  \item{x2}{Binary variable.}
-  \item{x4}{Ordinal variable with 3 levels.}
-  \item{x8}{Binary variable.}
-  \item{x9}{Nominal variable with 3 levels.}
+\item{y}{Continuous outcome.}
+\item{x1, x3, x5, x6, x7, x10}{Continuous predictors.}
+\item{x2, x8}{Binary predictors (0/1).}
+\item{x4}{Ordinal predictor with levels 1, 2 and 3.}
+\item{x9}{Nominal predictor with levels 1, 2 and 3.}
 }
+}
+\source{
+Royston, P. and Sauerbrei, W. (2008). \emph{Multivariable
+Model-Building}. Wiley.
 }
 \usage{
 data(art)
 }
 \description{
-The ART data set mimics the GBSG breast cancer study in terms of the
-distribution of predictors and correlation structure.
+Simulated data whose predictors copy the distributions and correlations
+of the GBSG breast cancer study (\link{gbsg}), with a continuous outcome.
 }
 \examples{
 data(art)

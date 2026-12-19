@@ -1,5 +1,6 @@
 ---
 title: "Modelling Spike-at-Zero Covariates with Fractional Polynomials"
+subtitle: 'Package version `r as.character(utils::packageVersion("mfp2"))`'
 author: "Edwin Kipruto and Willi Sauerbrei"
 output:
   rmarkdown::html_vignette:

@@ -5,25 +5,29 @@
 \alias{prostate}
 \title{Prostate Cancer Data}
 \format{
-A dataset with 97 observations and 9 variables.
+A data frame with 97 rows and 9 variables:
 \describe{
-  \item{obsno}{Observation number.}
-  \item{age}{Age in years.}
-  \item{svi}{Seminal vesicle invasion (yes/no).}
-  \item{pgg45}{Percentage Gleason score 4 or 5.}
-  \item{cavol}{Cancer volume (ml).}
-  \item{weight}{Prostate weight (g).}
-  \item{bph}{Amount of benign prostatic hyperplasia (g).}
-  \item{cp}{Amount of capsular penetration (g).}
-  \item{lpsa}{Log PSA concentration (outcome variable).}
+\item{obsno}{Observation number.}
+\item{age}{Age in years.}
+\item{svi}{Seminal vesicle invasion (0 = no, 1 = yes).}
+\item{pgg45}{Percentage of Gleason scores 4 or 5.}
+\item{cavol}{Cancer volume in ml.}
+\item{weight}{Prostate weight in g.}
+\item{bph}{Amount of benign prostatic hyperplasia in g.}
+\item{cp}{Amount of capsular penetration in g.}
+\item{lpsa}{Log PSA concentration (the outcome).}
 }
+}
+\source{
+Royston, P. and Sauerbrei, W. (2008). \emph{Multivariable
+Model-Building}. Wiley.
 }
 \usage{
 data(prostate)
 }
 \description{
-Dataset analysed in Royston and Sauerbrei (2008), *Multivariable Model-Building*,
-Wiley.
+Prostate-specific antigen (PSA) and clinical measures in 97 men before
+radical prostatectomy.
 }
 \examples{
 data(prostate)

@@ -169,24 +169,23 @@
 #' At least five observations and two groups must remain, with at least
 #' two observations per group, or three if any FP2 interaction is requested.
 #' These minimum counts do not guarantee that the models can be fitted.
-#' @param family The regression family or model. Default: `"gaussian"`.
-#' Supported GLM families are `"gaussian"`, `"binomial"`, `"poisson"`,
-#' `"Gamma"`, and `"inverse.gaussian"`, supplied as a name, function,
-#' or family object. Use [negbin_family()] for negative-binomial
-#' regression with a `"log"`, `"sqrt"`, or `"identity"` link (requires
-#' `fastglm`); `"negbin"` is shorthand for `negbin_family(link = "log")`.
-#' Use `"multinomial"` or [multinomial_family()]
-#' for outcomes with at least three classes, supplied as class labels
-#' or a matrix of class counts.
-#' Use `"ordinal"` or [ordinal_family()] for ordered outcomes with at
-#' least three categories (requires `rms` version 7.0-0 or later).
-#' An ordered factor sets the category order; otherwise numeric categories
-#' are ordered numerically and character or unordered-factor categories
-#' alphabetically.
-#' Use `"cox"` for right-censored survival data or [survreg_family()]
-#' for parametric survival regression. Both require a [survival::Surv()]
-#' response. The response must meet the selected family's requirements.
-#' Quasi-likelihood, GEE, and Fine--Gray models are not supported.
+#' @param family Model family. Default `"gaussian"`. One of:
+#'   \itemize{
+#'     \item A standard GLM family: `"gaussian"`, `"binomial"`, `"poisson"`,
+#'       `"Gamma"` or `"inverse.gaussian"`. Give it as a name (upper or lower
+#'       case), a function such as `poisson`, or a family object such as
+#'       `binomial(link = "probit")`. A name or function uses the family's
+#'       default link. A family object may use any link the family allows;
+#'       see [stats::family()]. Quasi families are not allowed.
+#'     \item `"cox"` for a Cox proportional-hazards model with a
+#'       right-censored [survival::Surv()] response.
+#'     \item A family specification from [negbin_family()],
+#'       [multinomial_family()], [ordinal_family()] or [survreg_family()].
+#'       The names `"negbin"`, `"multinomial"`, `"ordinal"` and `"survreg"`
+#'       are shorthand for these with their default settings.
+#'   }
+#'   GEE and Fine-Gray models are not supported. See [mfp2()] for the
+#'   response each family needs.
 #' @param fitter The GLM fitting method: `"base"` (default) or `"fastglm"`.
 #' The latter requires the optional `fastglm` package. Ordinary GLMs warn
 #' and retry with the base fitter if `fastglm` is unavailable or fitting

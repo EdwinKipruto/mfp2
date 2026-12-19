@@ -27,119 +27,120 @@ fp2(...)
 }
 \arguments{
 \item{x}{Continuous numeric predictor to include in the formula. Do not
-wrap a factor in `fp()`.}
+wrap a factor in \code{fp()}.}
 
-\item{df}{Maximum FP complexity: `1` for linear only, `2` for up to FP1,
-or `4` (default) for up to FP2. Higher positive even values permit
+\item{df}{Maximum FP complexity: \code{1} for linear only, \code{2} for up to FP1,
+or \code{4} (default) for up to FP2. Higher positive even values allow
 higher FP degrees.}
 
 \item{alpha}{Significance level for comparisons between functional forms
-under p-value selection. Default `0.05`. For eligible spike-at-zero
+under p-value selection. Default \code{0.05}. For eligible spike-at-zero
 terms, also controls tests that remove components.}
 
 \item{select}{Significance level for variable inclusion under p-value
-selection. Default `0.05`; use `1` to force inclusion. It does not
+selection. Default \code{0.05}; use \code{1} to force inclusion. It does not
 control inclusion under AIC or BIC selection.}
 
-\item{shift}{Numeric value added before FP transformation. `NULL` (default)
-inherits the setting from `mfp2()`; `0` disables shifting for this term.}
+\item{shift}{Numeric value added before FP transformation. \code{NULL} (default)
+inherits the setting from \code{mfp2()}; \code{0} disables shifting for this term.}
 
-\item{scale}{Positive divisor applied after shifting. `NULL` (default)
-inherits the setting from `mfp2()`; `1` disables scaling for this term.
-With `zero`, `catzero`, or `spike`, the automatic scale is `1`.}
+\item{scale}{Positive divisor applied after shifting. \code{NULL} (default)
+inherits the setting from \code{mfp2()}; \code{1} disables scaling for this term.
+With \code{zero}, \code{catzero}, or \code{spike}, the automatic scale is \code{1}.}
 
-\item{center}{Whether to center the fitted terms. Default `TRUE`.}
+\item{center}{Whether to center the fitted terms. Default \code{TRUE}.}
 
 \item{acd}{Whether to request approximate cumulative distribution (ACD)
-modelling. Default `FALSE`.}
+modelling. Default \code{FALSE}.}
 
 \item{powers}{Numeric vector of candidate FP powers for this predictor.
-`NULL` (default) uses the global candidate set. Duplicate candidates
-are removed. With `fixed_powers = TRUE`, the vector is the exact power
-tuple to fit and duplicates are kept.}
+\code{NULL} (default) uses the global \code{powers} argument of \code{mfp2()} if it
+names this predictor, otherwise the default candidates. Duplicate
+candidates are removed. With \code{fixed_powers = TRUE}, the vector is the
+exact power tuple to fit and duplicates are kept.}
 
-\item{zero}{If `TRUE`, transform only values with `x > 0`; exact zeros
-contribute zero to the continuous component. Requires nonnegative `x`.
-Default `FALSE`.}
+\item{zero}{If \code{TRUE}, transform only the positive values; the positive
+component is zero in the zero group (x = 0). Requires nonnegative \code{x}.
+Default \code{FALSE}.}
 
-\item{catzero}{If `TRUE`, add a binary indicator for `x = 0` alongside
-the positive component. Implies `zero = TRUE`. Default `FALSE`.}
+\item{catzero}{If \code{TRUE}, add a zero indicator (1 for x = 0, 0 for
+x > 0) alongside the positive component. Implies \code{zero = TRUE}.
+Default \code{FALSE}.}
 
-\item{spike}{If `TRUE`, request spike-at-zero (SAZ) model selection,
-subject to eligibility checks. While eligible, it considers a positive
-component and a binary indicator for `x = 0`. Requires nonnegative `x`.
-Default `FALSE`.}
+\item{spike}{If \code{TRUE}, request spike-at-zero selection, subject to
+eligibility checks. The final model may keep both the zero indicator
+and the positive component, only one of them, or neither. Requires
+nonnegative \code{x}. Default \code{FALSE}.}
 
-\item{force_max_fp}{If `TRUE`, retain the most complex form permitted by
-`df` and bypass variable removal and functional-form simplification.
-For an eligible SAZ term, retain both components. Default `FALSE`.}
+\item{force_max_fp}{If \code{TRUE}, retain the most complex form allowed by
+\code{df} and bypass variable removal and functional-form simplification.
+For an eligible spike-at-zero term, retain both components. Default \code{FALSE}.}
 
-\item{acdx}{Deprecated alias for `acd`. Use `acd`; supplying both
+\item{acdx}{Deprecated alias for \code{acd}. Use \code{acd}; supplying both
 arguments is an error.}
 
-\item{fixed_powers}{If `TRUE`, use exactly the FP function given by
-`powers` instead of searching for one: `powers = 0` is \eqn{\log(x)},
-`powers = c(0, 1)` is \eqn{\beta_1 \log(x) + \beta_2 x}, and repeated
-powers follow the usual FP convention, so `powers = c(0, 0)` gives
-\eqn{\log(x)} and \eqn{\log(x)^2}. The order of `powers` does not matter.
-The FP degree is the number of powers and `df` is set to twice that
+\item{fixed_powers}{If \code{TRUE}, use exactly the FP function given by
+\code{powers} instead of searching for one: \code{powers = 0} is \eqn{\log(x)},
+\code{powers = c(0, 1)} is \eqn{\beta_1 \log(x) + \beta_2 x}, and repeated
+powers follow the usual FP convention, so \code{powers = c(0, 0)} gives
+\eqn{\log(x)} and \eqn{\log(x)^2}. The order of \code{powers} does not matter.
+The FP degree is the number of powers and \code{df} is set to twice that
 number. No functional form is selected: under p-value selection only the
-inclusion test (fixed function against removal, at level `select`) is
+inclusion test (fixed function against removal, at level \code{select}) is
 performed, and under AIC or BIC the fixed function is compared with
 removal. Because the powers are not estimated, the term counts one degree
 of freedom per power (plus one for a zero indicator), not two. This is
 valid only if the powers were chosen before looking at the data; choosing
 them after inspecting the data makes p-values and AIC/BIC too optimistic.
 A shift changes the function (for example \eqn{\log(x + 1)} instead of
-\eqn{\log(x)}); one is estimated automatically when `x` has
-non-positive values, so choose `shift` deliberately in that case.
+\eqn{\log(x)}); one is estimated automatically when \code{x} has
+non-positive values, so choose \code{shift} deliberately in that case.
 Scaling does not change the fitted function. Can be combined with
-`zero`, `catzero`, and `spike`, but not with `acd`. In [mfpi()], only
-adjustment variables may use fixed powers. Default `FALSE`.}
+\code{zero}, \code{catzero}, and \code{spike}, but not with \code{acd}. In \code{\link[=mfpi]{mfpi()}}, only
+adjustment variables may use fixed powers. Default \code{FALSE}.}
 
-\item{...}{Arguments passed by `fp2()` to `fp()`.}
+\item{...}{Arguments passed by \code{fp2()} to \code{fp()}.}
 }
 \value{
 The input vector with modelling options attached as attributes.
-  The options take effect when the term is used in an [mfp2()] or
-  [mfpi()] formula.
+The options take effect when the term is used in an \code{\link[=mfp2]{mfp2()}} or
+\code{\link[=mfpi]{mfpi()}} formula.
 }
 \description{
-Use `fp()` or `fp2()` inside an [mfp2()] or [mfpi()] formula to set
+Use \code{fp()} or \code{fp2()} inside an \code{\link[=mfp2]{mfp2()}} or \code{\link[=mfpi]{mfpi()}} formula to set
 fractional-polynomial (FP) options for one continuous predictor. In
-[mfp2()], continuous terms without `fp()` are also considered for FP
-selection, using its top-level settings. `fp()` and `fp2()` specify the
-same model term and record options for fitting; neither transforms the
-values when the formula is created.
+\code{\link[=mfp2]{mfp2()}}, continuous terms without \code{fp()} are also considered for FP
+selection, using the global arguments of \code{mfp2()}. \code{fp()} and \code{fp2()}
+specify the same model term and record options for fitting; neither
+transforms the values when the formula is created.
 }
 \details{
-`fp2()` was introduced to avoid a name conflict with `mfp::fp()`.
-That conflict is now resolved: formulas passed to `mfp2()` or `mfpi()`
-use this package's `fp()` even when `mfp` is attached.
+\code{fp2()} was introduced to avoid a name conflict with \code{mfp::fp()}.
+That conflict is now resolved: formulas passed to \code{mfp2()} or \code{mfpi()}
+use this package's \code{fp()} even when \code{mfp} is attached.
 
-Add categorical predictors to the formula without `fp()` or `fp2()`.
-Convert numeric category codes with `factor()`. To model a continuous
-predictor with a spline instead of a fractional polynomial, use [rcs()] or
-[bs()]; a predictor can appear in only one of these terms.
+Add categorical predictors to the formula without \code{fp()} or \code{fp2()}.
+Convert numeric category codes with \code{factor()}. To model a continuous
+predictor with a spline instead of a fractional polynomial, use \code{\link[=rcs]{rcs()}} or
+\code{\link[=bs]{bs()}}; a predictor can appear in only one of these terms.
 
+The default \code{df = 4} allows selection of a linear effect, a first-degree
+FP (FP1), or a second-degree FP (FP2). Selection may also remove the
+predictor. Use \code{df = 2} to allow at most FP1, or \code{df = 1} for a linear
+effect only. \code{df} is lowered for predictors with few distinct values; see
+\strong{Fractional-polynomial model selection} in \code{\link[=mfp2]{mfp2()}}.
 
-The default `df = 4` permits selection of a linear effect, a first-degree
-FP (FP1), or a second-degree FP (FP2). Selection may also exclude the
-predictor. Use `df = 2` to permit at most FP1, or `df = 1` for a linear
-effect only. The fitting procedure may reduce the permitted complexity
-when a predictor has few distinct values.
-
-Candidate powers default to `c(-2, -1, -0.5, 0, 0.5, 1, 2, 3)`. A power
-of zero represents a logarithm. `powers` changes the candidates searched;
+Candidate powers default to \code{c(-2, -1, -0.5, 0, 0.5, 1, 2, 3)}. A power
+of zero represents a logarithm. \code{powers} changes the candidates searched;
 it does not specify the powers of the final fitted function.
 
-Options set inside `fp()` apply to this term. `df`, `alpha`, `select`,
-and `center` have their own defaults in `fp()` and ignore the values
-supplied to the surrounding `mfp2()` call; set them inside `fp()` to
-change them. `shift`, `scale`, and `powers` default to `NULL` and use the
-top-level values unless set here. Under p-value selection, `select = 1`
-forces inclusion and `alpha = 1` prevents simplification of the permitted
-functional form.
+Options set inside \code{fp()} apply to this term. \code{df}, \code{alpha}, \code{select},
+and \code{center} have their own defaults in \code{fp()} and ignore the values
+supplied to the surrounding \code{mfp2()} call; set them inside \code{fp()} to
+change them. \code{shift}, \code{scale}, and \code{powers} default to \code{NULL} and use the
+global arguments of \code{mfp2()} unless set here. Under p-value selection,
+\code{select = 1} forces inclusion and \code{alpha = 1} prevents simplification of
+the allowed functional form.
 }
 \examples{
 data("prostate")
@@ -174,5 +175,5 @@ fit_fixed <- mfp2(
 
 }
 \seealso{
-[fp2()], [mfp2()], [mfpi()]
+\code{\link[=fp2]{fp2()}}, \code{\link[=mfp2]{mfp2()}}, \code{\link[=mfpi]{mfpi()}}
 }

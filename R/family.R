@@ -1,81 +1,69 @@
-#' @rdname mfp2_families
-#' @section Survival model families:
-#' Use \code{survreg_family()} to choose a parametric survival model and its
-#' distribution. Use \code{finegray_family()} to study a particular event
-#' when other event types may occur first.
+#' Specify a Parametric Survival Model
 #'
-#' Supply the resulting specification as the \code{family} argument to
-#' \code{mfp2()}. \code{survreg_family()} can also be used with
-#' \code{mfpi()}; Fine--Gray models cannot.
+#' Use `survreg_family()` with [mfp2()] or [mfpi()] to fit a parametric
+#' survival model, such as a Weibull or log-normal model, by
+#' [survival::survreg()].
 #'
-#' Both functions require a survival response. For Fine--Gray models, the
-#' response must identify the possible event types. Supply an \code{id}
-#' to \code{mfp2()} when observations use start and stop times.
-#' @param dist Survival-time distribution accepted by
-#'   [survival::survreg()]. The default is \code{"weibull"}.
-#' @param scale Scale of the chosen distribution. The default, \code{0},
-#'   estimates it from the data; a positive value fixes it.
-#' @param parms Optional parameters for the chosen distribution, as accepted
-#'   by [survival::survreg()].
-#' @param etype Event type of interest in a Fine--Gray model: one of the
-#'   event levels of the multi-state \code{Surv()} response, such as
-#'   \code{"cause1"}. If \code{NULL}, the first event type (the first
-#'   non-censoring level) is used. The censoring level cannot be used.
-#' @param timefix Whether to correct small differences in event times caused
-#'   by rounding. The default is \code{TRUE}.
+#' @details
+#' The response must be a [survival::Surv()] object with right-, left- or
+#' interval-censored times. Start and stop times are not allowed.
 #'
-#' @return For \code{survreg_family() and finegray_family()}: A family specification for the \code{family} argument of
-#'   [mfp2()]. The specification from \code{survreg_family()} can also be
-#'   used with [mfpi()].
+#' The built-in distributions are `"weibull"`, `"exponential"`,
+#' `"rayleigh"`, `"lognormal"`, `"loglogistic"`, `"loggaussian"`,
+#' `"extreme"`, `"logistic"`, `"gaussian"` and `"t"`. The exponential and
+#' Rayleigh distributions have a fixed scale, so any value given to `scale`
+#' is ignored with a warning.
+#'
+#' Strata in the model formula, given as `strata(...)`, allow a separate
+#' scale in each stratum. A fixed scale cannot be combined with more than
+#' one stratum.
+#'
+#' The shorthand `family = "survreg"` in `mfp2()` gives a Weibull model with
+#' an estimated scale.
+#'
+#' @param dist Distribution of survival times: one of the built-in names
+#'   above, or a distribution list as described in
+#'   [survival::survreg.distributions]. The default is `"weibull"`.
+#' @param scale Scale of the distribution. The default, `0`, estimates it
+#'   from the data. A positive value fixes it.
+#' @param parms Optional distribution parameter. Of the built-in
+#'   distributions, only `"t"` uses one: a single number, at least 3, giving
+#'   its degrees of freedom, which default to 4. For other built-in
+#'   distributions, `parms` gives an error.
+#'
+#' @return A family specification to supply as the `family` argument of
+#'   [mfp2()] or [mfpi()].
+#'
+#' @seealso [mfp2()], [mfpi()], [survival::survreg()]
 #'
 #' @examples
-#' survreg_spec <- survreg_family(dist = "weibull")
-#' finegray_spec <- finegray_family(etype = "cause1")
-#'
 #' \donttest{
-#' # Parametric Weibull survival model.
 #' data("gbsg")
-#' fit_survreg <- mfp2(
+#'
+#' # Weibull model.
+#' fit_weibull <- mfp2(
 #'   survival::Surv(rectime, censrec) ~ age + nodes,
 #'   data = gbsg,
-#'   family = survreg_spec,
+#'   family = survreg_family(dist = "weibull"),
 #'   df = 1,
 #'   select = 1,
 #'   cycles = 1,
 #'   verbose = FALSE
 #' )
+#' coef(fit_weibull)
 #'
-#' # Fine--Gray model for the first of two competing event types.
-#' set.seed(42)
-#' n <- 160
-#' x <- stats::rnorm(n)
-#' cause1_time <- stats::rexp(n, rate = exp(0.3 * x) / 8)
-#' cause2_time <- stats::rexp(n, rate = exp(-0.2 * x) / 10)
-#' censor_time <- stats::rexp(n, rate = 1 / 15)
-#' event <- ifelse(
-#'   censor_time < pmin(cause1_time, cause2_time), 0L,
-#'   ifelse(cause1_time <= cause2_time, 1L, 2L)
-#' )
-#' competing_data <- data.frame(
-#'   time = pmin(cause1_time, cause2_time, censor_time),
-#'   event = factor(
-#'     event,
-#'     levels = 0:2,
-#'     labels = c("censor", "cause1", "cause2")
-#'   ),
-#'   x = x
-#' )
-#' fit_finegray <- mfp2(
-#'   survival::Surv(time, event) ~ x,
-#'   data = competing_data,
-#'   family = finegray_spec,
+#' # Log-t model with 5 degrees of freedom, set through parms.
+#' fit_t <- mfp2(
+#'   survival::Surv(log(rectime), censrec) ~ age + nodes,
+#'   data = gbsg,
+#'   family = survreg_family(dist = "t", parms = 5),
 #'   df = 1,
 #'   select = 1,
 #'   cycles = 1,
 #'   verbose = FALSE
 #' )
+#' coef(fit_t)
 #' }
-#' @seealso [survival::survreg()], [mfp2()], [mfpi()]
 #' @export
 survreg_family <- function(dist = "weibull", scale = 0, parms = NULL) {
   scale_supplied <- !missing(scale)
@@ -130,28 +118,85 @@ survreg_family <- function(dist = "weibull", scale = 0, parms = NULL) {
   )
 }
 
-#' @param strata_action How \code{strata()} terms in the model formula affect
-#'   a Fine--Gray model:
+#' Specify a Fine-Gray Competing-Risks Model
+#'
+#' Use `finegray_family()` with [mfp2()] to fit a Fine-Gray model for one
+#' event type when other event types may occur first. The model estimates
+#' effects on the subdistribution hazard of the chosen event, using
+#' [survival::finegray()] and [survival::coxph()].
+#'
+#' @details
+#' The response must be a multi-state [survival::Surv()] object, in which
+#' the event variable is a factor whose first level is censoring and whose
+#' other levels are the event types. For start and stop times, also supply
+#' the `id` argument of `mfp2()`. With one row per subject, `id` is
+#' optional. [mfpi()] does not support Fine-Gray models.
+#'
+#' The shorthand `family = "finegray"` in `mfp2()` uses the first event type
+#' as the event of interest.
+#'
+#' @param etype Event type of interest: one of the event levels of the
+#'   response, such as `"cause1"`. If `NULL` (the default), the first event
+#'   type is used. The censoring level cannot be used.
+#' @param timefix Whether to correct small differences in event times caused
+#'   by rounding. The default is `TRUE`.
+#' @param strata_action How `strata(...)` terms in the model formula are
+#'   used:
 #'   \describe{
-#'     \item{\code{"both"}}{The default. Allows both the censoring pattern
-#'       and the baseline event pattern to differ between strata.}
-#'     \item{\code{"censoring"}}{Allows the censoring pattern to differ
-#'       between strata, while using a common baseline event pattern.}
-#'     \item{\code{"baseline"}}{Allows the baseline event pattern to differ
-#'       between strata, while estimating a common censoring pattern.}
+#'     \item{`"both"`}{The default. Both the censoring pattern and the
+#'       baseline hazard of the event may differ between strata.}
+#'     \item{`"censoring"`}{The censoring pattern may differ between strata,
+#'       with a common baseline hazard.}
+#'     \item{`"baseline"`}{The baseline hazard may differ between strata,
+#'       with a common censoring pattern.}
 #'   }
+#'
+#' @return A family specification to supply as the `family` argument of
+#'   [mfp2()].
 #'
 #' @references
 #' Fine JP, Gray RJ (1999). A proportional hazards model for the
-#' subdistribution of a competing risk. \emph{Journal of the American
-#' Statistical Association}, 94(446), 496--509.
-#' \doi{10.1080/01621459.1999.10474144}
+#' subdistribution of a competing risk. *Journal of the American Statistical
+#' Association*, 94(446), 496--509. \doi{10.1080/01621459.1999.10474144}
 #'
 #' Zhou B, Latouche A, Rocha V, Fine JP (2011). Competing risks regression
-#' for stratified data. \emph{Biometrics}, 67(2), 661--670.
+#' for stratified data. *Biometrics*, 67(2), 661--670.
 #' \doi{10.1111/j.1541-0420.2010.01493.x}
 #'
-#' @rdname mfp2_families
+#' @seealso [mfp2()], [survival::finegray()]
+#'
+#' @examples
+#' \donttest{
+#' # Simulated data with two competing event types.
+#' set.seed(42)
+#' n <- 160
+#' x <- stats::rnorm(n)
+#' cause1_time <- stats::rexp(n, rate = exp(0.3 * x) / 8)
+#' cause2_time <- stats::rexp(n, rate = exp(-0.2 * x) / 10)
+#' censor_time <- stats::rexp(n, rate = 1 / 15)
+#' event <- ifelse(
+#'   censor_time < pmin(cause1_time, cause2_time), 0L,
+#'   ifelse(cause1_time <= cause2_time, 1L, 2L)
+#' )
+#' competing_data <- data.frame(
+#'   time = pmin(cause1_time, cause2_time, censor_time),
+#'   event = factor(event, levels = 0:2,
+#'                  labels = c("censor", "cause1", "cause2")),
+#'   x = x
+#' )
+#'
+#' # Model the subdistribution hazard of cause1.
+#' fit_finegray <- mfp2(
+#'   survival::Surv(time, event) ~ x,
+#'   data = competing_data,
+#'   family = finegray_family(etype = "cause1"),
+#'   df = 1,
+#'   select = 1,
+#'   cycles = 1,
+#'   verbose = FALSE
+#' )
+#' coef(fit_finegray)
+#' }
 #' @export
 finegray_family <- function(etype = NULL, timefix = TRUE,
                             strata_action = c("both", "censoring", "baseline")) {
@@ -183,54 +228,53 @@ finegray_family <- function(etype = NULL, timefix = TRUE,
 }
 
 
-#' @rdname mfp2_families
-#' @section GEE family:
-#' Use \code{gee_family()} with [mfp2()] to model outcomes measured more
-#' than once within independent groups, such as repeated measurements from
-#' the same person. Supply the group identifier through \code{mfp2()}'s
-#' \code{id} argument. If measurement order matters, supply \code{waves}.
+#' Specify a GEE Model
 #'
-#' All three selection criteria in [mfp2()] are available for GEE models.
-#' The default is \code{criterion = "aic"}, which uses QICu. BIC selection
-#' uses a BIC-like score based on quasi-likelihood, and p-value selection
-#' uses approximate tests for GEE. Under AIC or BIC selection,
-#' \code{select = 1} does not force a predictor into the model; use the
-#' \code{keep} argument of [mfp2()] instead.
-#' @param family Response family: a family object, function, or name for
-#'   \code{gaussian}, \code{binomial}, \code{poisson}, or \code{Gamma},
-#'   with any link the family supports, for example
-#'   \code{binomial(link = "probit")}. The default is
-#'   \code{stats::gaussian()}.
-#' @param corstr Assumed pattern of association between measurements in
-#'   the same group: \code{"exchangeable"} (default),
-#'   \code{"independence"}, or \code{"ar1"}.
-#' @param std.err Method for calculating standard errors:
-#'   \code{"san.se"} (the default), \code{"jack"}, \code{"j1s"}, or
-#'   \code{"fij"}. \code{"san.se"} gives robust sandwich standard errors
-#'   with the finite-cluster correction \eqn{K/(K-1)}, where \eqn{K} is the
-#'   number of clusters, as in Stata's \code{xtgee}; they are therefore
-#'   slightly larger than those reported by [geepack::geeglm()]. The
-#'   jackknife estimators are used unchanged.
+#' Use `gee_family()` with [mfp2()] to fit a model by generalized estimating
+#' equations (GEE). GEE models suit outcomes measured more than once within
+#' independent groups, such as repeated measurements on the same person.
+#'
+#' @details
+#' Supply the group identifier through the `id` argument of `mfp2()`. If the
+#' order of measurements within a group matters, for example with
+#' `corstr = "ar1"`, also supply `waves`. GEE models require the geepack
+#' package. [mfpi()] does not support GEE models.
+#'
+#' All three selection criteria of `mfp2()` are available. The default,
+#' `criterion = "aic"`, uses QICu. BIC selection uses a BIC-like score based
+#' on quasi-likelihood. P-value selection uses approximate tests for GEE.
+#' Under AIC or BIC selection, `select = 1` does not keep a predictor in the
+#' model. Use the `keep` argument of `mfp2()` instead.
+#'
+#' @param family Response family: a family object, function or name for
+#'   `gaussian`, `binomial`, `poisson` or `Gamma`, with any link the family
+#'   allows, for example `binomial(link = "probit")`. The default is
+#'   `gaussian()`.
+#' @param corstr Assumed pattern of association between measurements in the
+#'   same group: `"exchangeable"` (the default), `"independence"` or `"ar1"`.
+#' @param std.err Method for standard errors: `"san.se"` (the default),
+#'   `"jack"`, `"j1s"` or `"fij"`. `"san.se"` gives robust sandwich standard
+#'   errors with the small-sample correction \eqn{K/(K-1)}, where \eqn{K} is
+#'   the number of groups. The other three are jackknife estimators.
 #' @param reference_dispersion Optional positive value that scales the
-#'   quasi-likelihood part of GEE AIC and BIC scores. The score divides
-#'   that part by this value; the penalty for model complexity is not
-#'   divided by it. If \code{NULL} (the default), \code{mfp2()} estimates
-#'   the value. It does not set the scale used for the final model's
-#'   standard errors. It cannot be supplied with p-value selection.
-#' @param qbic_penalty For BIC selection, whether the complexity penalty
-#'   uses the number of independent \code{"clusters"} (default) or the
-#'   number of \code{"observations"}. This setting does not affect AIC
-#'   or p-value selection.
+#'   quasi-likelihood part of the AIC and BIC scores. The penalty for model
+#'   complexity is not scaled. If `NULL` (the default), `mfp2()` estimates
+#'   it. It does not affect the standard errors of the final model, and it
+#'   cannot be used with p-value selection.
+#' @param qbic_penalty For BIC selection, whether the complexity penalty uses
+#'   the number of groups (`"clusters"`, the default) or the number of
+#'   observations (`"observations"`). It has no effect on AIC or p-value
+#'   selection.
 #'
-#' @return For \code{gee_family()}: A family specification to supply as the \code{family} argument
-#'   of [mfp2()].
+#' @return A family specification to supply as the `family` argument of
+#'   [mfp2()].
 #'
 #' @references
 #' Pan, W. (2001). Akaike's information criterion in generalized estimating
-#' equations. \emph{Biometrics}, 57, 120--125.\cr
-#' Halekoh, U., Højsgaard, S. and Yan, J. (2006). The R package geepack
-#' for generalized estimating equations. \emph{Journal of Statistical
-#' Software}, 15(2), 1--11.
+#' equations. *Biometrics*, 57, 120--125.\cr
+#' Halekoh, U., Højsgaard, S. and Yan, J. (2006). The R package geepack for
+#' generalized estimating equations. *Journal of Statistical Software*,
+#' 15(2), 1--11.
 #'
 #' @seealso [mfp2()], [geepack::geeglm()]
 #'
@@ -335,32 +379,40 @@ gee_family <- function(family = stats::gaussian(),
 }
 
 
-#' @rdname mfp2_families
-#' @section Multinomial family:
-#' Use \code{multinomial_family()} with [mfp2()] or [mfpi()] when the outcome
-#' has at least three categories with no natural order. Choose one category
-#' as the reference; the model describes each other category in relation
-#' to it.
+#' Specify a Multinomial Logistic Model
 #'
-#' Each predictor has one selected linear or curved form shared across the
-#' category comparisons. The strength and direction of its association
-#' may differ between categories.
+#' Use `multinomial_family()` with [mfp2()] or [mfpi()] when the outcome has
+#' at least three categories with no natural order. One category is the
+#' reference, and the model compares each other category with it. The
+#' final model is fitted by [nnet::multinom()].
+#'
+#' @details
+#' Each predictor has one selected form, such as the same FP powers or the
+#' same spline df, for all comparisons with the reference category. The
+#' size and direction of its effect may differ between categories.
 #'
 #' The response can be a factor, a vector of character or numeric category
-#' labels, or a numeric matrix of category counts. It must contain at least
-#' three categories. Counts must be nonnegative whole numbers, every row
-#' must have at least one count, and every category must be represented in
-#' the weighted data.
-#' @param reference Optional reference category. For a factor response,
-#'   give a factor level; for a count-matrix response, give a column name
-#'   or its one-based column number. If \code{NULL}, the first factor level
-#'   or count-matrix column is used. Character and numeric category labels
-#'   are converted to factor levels before the reference is chosen.
+#' labels, or a numeric matrix of counts with one column per category. It
+#' must have at least three categories, and every category must appear in
+#' the data, including any unused factor levels. Counts must be
+#' non-negative whole numbers, and every row must have at least one count.
 #'
-#' @return For \code{multinomial_family()}: A family specification to supply as the \code{family} argument
-#'   of [mfp2()] or [mfpi()].
+#' The shorthand `family = "multinomial"` in `mfp2()` uses the first
+#' category as the reference.
+#'
+#' @param reference Optional reference category. For a factor response,
+#'   give a factor level. For a count matrix, give a column name or column
+#'   number. Character and numeric labels are converted to factor levels
+#'   first, so give one of those labels. If `NULL` (the default), the first
+#'   factor level or matrix column is used.
+#'
+#' @return A family specification to supply as the `family` argument of
+#'   [mfp2()] or [mfpi()].
+#'
+#' @seealso [mfp2()], [mfpi()], [nnet::multinom()]
 #'
 #' @examples
+#' # Simulated outcome with three categories, A, B and C.
 #' set.seed(43)
 #' n <- 150
 #' multinomial_data <- data.frame(
@@ -381,6 +433,7 @@ gee_family <- function(family = stats::gaussian(),
 #'   character(1)
 #' ))
 #'
+#' # Compare B and C with the reference category A.
 #' fit_multinomial <- mfp2(
 #'   y ~ x1 + x2,
 #'   data = multinomial_data,
@@ -390,14 +443,15 @@ gee_family <- function(family = stats::gaussian(),
 #'   cycles = 1,
 #'   verbose = FALSE
 #' )
+#' coef(fit_multinomial)
+#'
+#' # Predicted probability of each category.
 #' predict(
 #'   fit_multinomial,
 #'   newdata = multinomial_data[1:3, ],
 #'   type = "response",
 #'   se.fit = FALSE
 #' )
-#'
-#' @seealso [mfp2()], [mfpi()]
 #' @export
 multinomial_family <- function(reference = NULL) {
   if (!is.null(reference) &&
@@ -416,29 +470,39 @@ multinomial_family <- function(reference = NULL) {
 }
 
 
-#' @rdname mfp2_families
-#' @section Ordinal family:
-#' Use \code{ordinal_family()} with [mfp2()] or [mfpi()] when the outcome
-#' has categories with a meaningful order, such as low, medium, and high.
-#' The default \code{"logistic"} link gives a proportional-odds model.
-#' The optional \pkg{rms} package (version 7.0-0 or later) is required.
+#' Specify an Ordinal Cumulative-Link Model
 #'
-#' Supply the outcome as an ordered factor to specify the category order.
-#' Numeric outcomes are ordered from smallest to largest. Character
-#' outcomes and unordered factors are ordered alphabetically; \code{mfp2()}
-#' reports the order it has assumed. If alphabetical order is not the
-#' intended order, convert the outcome to an ordered factor before fitting.
+#' Use `ordinal_family()` with [mfp2()] or [mfpi()] when the outcome has at
+#' least three categories with a natural order, such as low, medium and
+#' high. The default `"logistic"` link gives a proportional-odds model. The
+#' final model is fitted by [rms::orm()], which needs the rms package,
+#' version 7.0-0 or later.
 #'
-#' A positive predictor coefficient indicates an association with higher
-#' outcome categories. Optional case weights must be finite and strictly
-#' positive. They are used without normalisation in selection and final fitting.
-#' BIC uses the number of fitted rows as its sample size.
-#' @param link Relationship used to model the ordered outcome. Choose
-#'   \code{"logistic"} (default), \code{"probit"}, \code{"loglog"},
-#'   \code{"cloglog"}, or \code{"cauchit"}.
+#' @details
+#' The order of the categories is taken from the outcome:
+#' \itemize{
+#'   \item An ordered factor keeps its own level order.
+#'   \item Numbers are ordered from smallest to largest.
+#'   \item Text values and unordered factors are ordered alphabetically,
+#'     and a message shows the order used. The level order of an unordered
+#'     factor is not used.
+#' }
+#' To set the order yourself, make the outcome an ordered factor.
 #'
-#' @return For \code{ordinal_family()}: A family specification to supply as the \code{family} argument
-#'   of [mfp2()] or [mfpi()].
+#' Each predictor has the same effect at every cut-point between lower and
+#' higher categories. A positive coefficient means that higher values of
+#' the predictor go with higher outcome categories. Case weights must be
+#' positive and are used as given.
+#'
+#' The shorthand `family = "ordinal"` in `mfp2()` uses the logistic link.
+#'
+#' @param link Link function: `"logistic"` (the default), `"probit"`,
+#'   `"loglog"`, `"cloglog"` or `"cauchit"`.
+#'
+#' @return A family specification to supply as the `family` argument of
+#'   [mfp2()] or [mfpi()].
+#'
+#' @seealso [mfp2()], [mfpi()], [rms::orm()]
 #'
 #' @examples
 #' ordinal_family()
@@ -447,6 +511,7 @@ multinomial_family <- function(reference = NULL) {
 #' \donttest{
 #' if (requireNamespace("rms", quietly = TRUE) &&
 #'     utils::packageVersion("rms") >= "7.0-0") {
+#'   # Simulated outcome with four ordered categories.
 #'   set.seed(44)
 #'   n <- 180
 #'   ordinal_data <- data.frame(
@@ -472,15 +537,12 @@ multinomial_family <- function(reference = NULL) {
 #'     cycles = 1,
 #'     verbose = FALSE
 #'   )
-#'   predict(
-#'     fit_ordinal,
-#'     newdata = ordinal_data[1:3, ],
-#'     type = "response"
-#'   )
-#' }
-#' }
+#'   coef(fit_ordinal)
 #'
-#' @seealso [mfp2()], [mfpi()]
+#'   # Predicted probability of each category.
+#'   predict(fit_ordinal, newdata = ordinal_data[1:3, ], type = "response")
+#' }
+#' }
 #' @export
 ordinal_family <- function(link = c("logistic", "probit", "loglog",
                                     "cloglog", "cauchit")) {
@@ -493,55 +555,50 @@ ordinal_family <- function(link = c("logistic", "probit", "loglog",
 }
 
 
-#' @rdname mfp2_families
-#' @section Negative-binomial family:
-#' Use \code{negbin_family()} with [mfp2()] or [mfpi()] for overdispersed
-#' count outcomes. The regression coefficients and the negative-binomial
-#' dispersion parameter \eqn{\theta} are estimated jointly by maximum
-#' likelihood with [fastglm::fastglm_nb()], using the variance function
-#' \eqn{\mu + \mu^2 / \theta}.
+#' Specify a Negative-Binomial Model
 #'
-#' When the data show no overdispersion, the likelihood is highest as
-#' \eqn{\theta \to \infty}. The fit is then the Poisson limit: \eqn{\theta}
-#' is reported as `Inf`, the coefficients and log-likelihood are those of the
-#' Poisson model, and a single message is shown for the final model. Such
-#' fits are valid and are used in model selection like any other.
+#' Use `negbin_family()` with [mfp2()] or [mfpi()] for count outcomes with
+#' more variation than a Poisson model allows (overdispersion). The
+#' regression coefficients and the dispersion parameter \eqn{\theta} are
+#' estimated together by maximum likelihood with [fastglm::fastglm_nb()],
+#' using the variance \eqn{\mu + \mu^2 / \theta}. This needs the fastglm
+#' package, version 0.1.5 or later.
 #'
-#' \code{family = "negbin"} is shorthand for
-#' \code{negbin_family(link = "log")} and gives the same model.
+#' @details
+#' The response must contain non-negative whole-number counts.
 #'
-#' The response must contain finite, nonnegative integer counts.
+#' If the data show no overdispersion, \eqn{\theta} is estimated as `Inf`
+#' and the fit equals the Poisson model. A message says so for the final
+#' model. Such fits are valid and are used in model selection like any
+#' other.
 #'
-#' Coefficients, fitted functions, contrasts, and \code{type = "link"}
-#' predictions are on the scale of the chosen link: the log mean, the
-#' square root of the mean, or the mean itself. \code{type = "response"}
-#' predictions are expected counts. Response-scale standard errors use the
-#' delta method with the derivative of the chosen inverse link. An offset
-#' is added to the linear predictor on the same link scale; for example,
-#' \code{log(exposure)} is the usual exposure offset only for the log link.
+#' Coefficients, fitted functions, contrasts and `type = "link"`
+#' predictions are on the scale of the link: the log of the mean, the
+#' square root of the mean, or the mean itself. `type = "response"` gives
+#' expected counts. An offset is added on the link scale, so `log(exposure)`
+#' is the usual exposure offset only with the log link.
 #'
-#' The log link gives a positive mean for every linear predictor. The square-root
-#' and identity links do not: the square-root link requires a positive linear
-#' predictor, and the identity link requires a positive mean, for every
-#' observation. A fit that does not meet these requirements, or does not
-#' converge, is not used. During the FP power search such a candidate is
-#' skipped and reported in a warning, as for other candidates that cannot be
-#' fitted. If the null, linear, or final model cannot be fitted, model fitting
-#' stops with an error. The link is never changed, and fitted values are never
-#' adjusted, to make a fit succeed. Positive covariates, such as those with
-#' a positive \code{shift}, help keep these links valid.
+#' The log link always gives a positive mean. The square-root link needs a
+#' positive linear predictor, and the identity link needs a positive mean,
+#' for every observation. A model that breaks this rule, or does not
+#' converge, is not used. During the FP power search, such a model is
+#' skipped with a warning. If the null, linear or final model cannot be
+#' fitted, `mfp2()` stops with an error. The link and fitted values are
+#' never changed to make a fit work. Positive predictors, for example ones
+#' made positive with `shift`, help these links stay valid.
 #'
-#' Negative-binomial models require the suggested \pkg{fastglm} package
-#' (version 0.1.5 or later). Generalized estimating equations via
-#' [gee_family()] do not support negative-binomial responses.
-#' @param link Link function relating the expected count \eqn{\mu} to the
-#'   linear predictor \eqn{\eta}. One of \code{"log"} (the default,
-#'   \eqn{\log\mu = \eta}), \code{"sqrt"} (\eqn{\sqrt{\mu} = \eta}), or
-#'   \code{"identity"} (\eqn{\mu = \eta}). These are the links supported by
-#'   [fastglm::fastglm_nb()].
+#' The shorthand `family = "negbin"` in `mfp2()` gives the same model as
+#' `negbin_family(link = "log")`. GEE models ([gee_family()]) do not
+#' support negative-binomial responses.
 #'
-#' @return For \code{negbin_family()}: A family specification to supply as the \code{family} argument
-#'   of [mfp2()] or [mfpi()].
+#' @param link Link between the expected count \eqn{\mu} and the linear
+#'   predictor \eqn{\eta}: `"log"` (the default, \eqn{\log\mu = \eta}),
+#'   `"sqrt"` (\eqn{\sqrt{\mu} = \eta}) or `"identity"` (\eqn{\mu = \eta}).
+#'
+#' @return A family specification to supply as the `family` argument of
+#'   [mfp2()] or [mfpi()].
+#'
+#' @seealso [mfp2()], [mfpi()], [fastglm::fastglm_nb()]
 #'
 #' @examples
 #' negbin_family()
@@ -549,6 +606,7 @@ ordinal_family <- function(link = c("logistic", "probit", "loglog",
 #'
 #' if (requireNamespace("fastglm", quietly = TRUE) &&
 #'     utils::packageVersion("fastglm") >= "0.1.5") {
+#'   # Simulated counts whose square-root mean is linear in x.
 #'   set.seed(45)
 #'   n <- 200
 #'   count_data <- data.frame(x = stats::runif(n, 1, 4))
@@ -564,10 +622,11 @@ ordinal_family <- function(link = c("logistic", "probit", "loglog",
 #'     family = negbin_family(link = "sqrt"),
 #'     verbose = FALSE
 #'   )
+#'   coef(fit_sqrt)
+#'
+#'   # Expected counts.
 #'   predict(fit_sqrt, newdata = count_data[1:3, ], type = "response")
 #' }
-#'
-#' @seealso [mfp2()], [mfpi()], [fastglm::fastglm_nb()]
 #' @export
 negbin_family <- function(link = c("log", "sqrt", "identity")) {
   link <- mfp2_validate_negbin_link(link, default_allowed = TRUE)

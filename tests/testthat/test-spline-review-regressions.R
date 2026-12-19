@@ -139,7 +139,7 @@ test_that("B-spline predictions reuse training metadata beyond boundaries", {
   x <- seq(0, 1, length.out = 150)
   dat <- data.frame(x = x, y = sin(8 * x) + 0.02 * cos(31 * x))
   knots <- c(0.25, 0.5, 0.75)
-  fit <- mfp2(y ~ bs(x, knots = knots, Boundary.knots = c(0, 1), select = 1, alpha = 1),
+  fit <- mfp2(y ~ bs(x, knots = knots, boundary_knots = c(0, 1), select = 1, alpha = 1),
               data = dat, select = 1, alpha = 1, verbose = FALSE)
   ref <- stats::lm(y ~ splines::bs(x, knots = knots,
                        Boundary.knots = c(0, 1)), data = dat)

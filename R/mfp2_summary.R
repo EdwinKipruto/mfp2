@@ -18,142 +18,88 @@
 #                                     two methods stay in exact agreement.
 #
 # =============================================================================
-#' @rdname mfp2-methods
-#' @section Summary:
-#' Produces a structured, MFP-aware summary of a fitted [mfp2()] model. Unlike
-#' the raw model-specific summary output, this
-#' method separates interpretable linear terms from fractional-polynomial (FP)
-#' and other nonlinear terms, whose individual coefficients are curve
-#' parameters rather than per-unit effect sizes.
+#' Summarise a Fitted `mfp2` Model
 #'
-#' For multinomial models, the structured summary reports the common selected
-#' functional forms and an outcome-specific coefficient table containing the
-#' estimate, standard error, z statistic, and p-value for each non-reference
-#' logit. Model-fit values are reported as minus twice the log likelihood.
+#' `summary()` reports the model selected by [mfp2()]: the function chosen
+#' for each predictor, the coefficients of linear terms, a joint test for
+#' each nonlinear term, and the model fit.
 #'
-#' The summary is organised into the following sections:
+#' @details
+#' The printed summary has these parts:
 #' \itemize{
-#'   \item \strong{Selection Overview}: a compact overview of the selected
-#'     functional form for each variable.
-#'   \item \strong{Ordinal Intercepts}: for ordinal models, the estimated
-#'     threshold intercepts with standard errors, Wald statistics, p-values,
-#'     and confidence intervals.
-#'   \item \strong{Linear Terms}: variables entering the model as a single
-#'     linear term (including binary-only spike variables and factor levels),
-#'     with the coefficient, standard error, test statistic, p-value, and
-#'     confidence interval. GLM coefficients are always reported on their
-#'     fitted link scale; supported survival models additionally report the
-#'     usual exponentiated effect when it has a standard interpretation.
-#'   \item \strong{Nonlinear Terms}: one row per variable modelled by an FP1,
-#'     FP2, RCS, B-spline, ACD, or spike/catzero compound form. Each row reports a joint
-#'     likelihood-ratio test (LRT) of all of that variable's terms, using the
-#'     package's selection-adjusted degrees of freedom (for spline terms, the
-#'     number of retained spline and zero-indicator coefficients). The LRT compares the
-#'     final MFP model with an otherwise unchanged model that omits the variable.
-#'   \item \strong{Model Fit}: full-linear and final-MFP deviances for GLMs,
-#'     or minus twice the fitted likelihood for survival models (partial
-#'     likelihood for Cox and Fine--Gray), with model degrees of freedom.
-#'     GEE models instead show selection scores for AIC/BIC, and omit this
-#'     block for p-value selection.
+#'   \item **Selection Overview**: the selected function and df for each
+#'     predictor, including those removed from the model.
+#'   \item **Ordinal Intercepts**: for ordinal models, the intercepts with
+#'     standard errors, tests and confidence intervals.
+#'   \item **Linear Terms**: predictors that enter as a single linear term,
+#'     including binary predictors and factor levels, with the coefficient,
+#'     standard error, test statistic, p-value and 95% confidence interval.
+#'     For Cox and other survival models where it has a standard meaning,
+#'     the exponentiated coefficient, such as the hazard ratio, is also
+#'     shown.
+#'   \item **Nonlinear Terms**: one row for each predictor with an FP,
+#'     spline, ACD or spike-at-zero function. Its individual coefficients
+#'     describe a curve and are not effects on their own, so the row gives a
+#'     joint likelihood-ratio test instead. The test compares the final
+#'     model with the same model without that predictor. Its df follow the
+#'     FP convention (FP1 = 2, FP2 = 4). For splines, the df are the number
+#'     of spline coefficients plus any zero indicator.
+#'   \item **Model Fit**: the deviance (or minus twice the log-likelihood)
+#'     of the full linear model and of the final model, with their df.
+#'     For GEE models, the selection scores are shown instead.
 #' }
 #'
-#' The joint LRT is a diagnostic: the variable was selected by the MFP
-#' procedure, not by this test. The degrees of freedom follow the
-#' Royston--Sauerbrei convention used throughout the package (2 df per FP1,
-#' 4 df per FP2), so the reported p-values acknowledge the FP power search
-#' rather than treating the powers as fixed in advance.
+#' The joint tests are for information only. The predictors were selected
+#' by the MFP procedure, not by these tests, and the p-values treat the
+#' selected model as fixed.
 #'
-#' Coefficients for nonlinear terms are omitted from the default output. Set
-#' \code{formulas = TRUE} to append the fitted-function formulas, or
-#' \code{basis = TRUE} to append the individual fitted basis coefficients.
-#' For spline terms, formulas use short basis labels such as \code{RCS_1(x)}
-#' and \code{BS_1(x)} and show fitted centering constants for centered columns.
-#' The basis coefficient table shows the fitted knots and identifies any
-#' retained zero indicator separately. For an active ACD
-#' component, either option also prints the fitted definition of
-#' \eqn{A(x)}, including the scale used during fitting. Set
-#' \code{raw = TRUE} to obtain the underlying model-specific summary object
-#' instead.
+#' The 95% confidence intervals use the multiplier 1.96. For other levels,
+#' use [confint()].
 #'
-#' The structured header names the fitted model and its link where applicable.
-#' It also reports interpretation-critical nuisance parameters: the
-#' distribution, fixed or estimated scale, scale strata, and censoring pattern
-#' for `survreg` models; estimated or fixed dispersion for Gaussian, Gamma, and
-#' inverse-Gaussian GLMs; and the estimated theta for negative-binomial models
-#' (`Inf` at the Poisson limit).
-#' Ordinal and multinomial headers additionally report unweighted frequencies
-#' of the responses used for fitting.
-#' @section Coefficient statistics:
-#' The linear-terms table reports the coefficient statistics from the applicable
-#' GLM, Cox, or `survreg` summary. For a robust Cox fit, it uses the robust
-#' standard error so that the estimate, test statistic, and p-value remain
-#' consistent. When these statistics cannot be read directly from a compatible
-#' model summary, they are calculated from the fitted coefficients and
-#' [stats::vcov()] when possible.
+#' For multinomial models, the summary shows the selected function for each
+#' predictor and one coefficient table for each non-reference category.
 #'
-#' @param formulas Logical. If \code{TRUE}, append the fitted-function formula
-#'   for each nonlinear variable. Default \code{FALSE}.
-#' @param basis Logical. If \code{TRUE}, append a table of the individual fitted
-#'   basis coefficients for nonlinear terms. Default \code{FALSE}.
-#' @param raw Logical. If \code{TRUE}, bypass the structured summary and return
-#'   the raw model-specific summary object, with
-#'   the fitting call replaced by the original [mfp2()] call. Default
-#'   \code{FALSE}.
-#' @param notes Logical. If \code{FALSE}, suppress the explanatory model-df note
-#'   when the structured summary is printed. Default \code{TRUE}.
-#' @return For \code{summary()}:
-#' When \code{raw = FALSE}, an object of class \code{"summary.mfp2"}: a list
-#' with components \code{call}, \code{family}, \code{criterion},
-#' \code{converged}, \code{n}, \code{nevents}, model-specific components
-#' \code{distribution}, \code{scale}, \code{scale_fixed}, \code{dispersion},
-#' \code{dispersion_fixed},
-#' \code{scale_strata}, \code{distribution_parameters}, \code{censoring},
-#' \code{link}, \code{theta}, and \code{response_frequencies}, plus \code{function_table},
-#' \code{linear_terms}, \code{nonlinear_terms}, \code{basis} (or \code{NULL}),
-#' \code{formulas} (or \code{NULL}), \code{acd_definitions} (or
-#' \code{NULL}), \code{ordinal_intercepts} (a threshold-inference data frame
-#' for ordinal models, otherwise \code{NULL}), \code{fit},
-#' \code{raw_summary}, and \code{notes}. For compatibility with earlier
-#' versions, it also contains \code{coefficients}, \code{cov.scaled} and
-#' \code{cov.unscaled} when the underlying summary provides them (for example
-#' for GLM-type models); these are not printed. For multinomial models,
-#' \code{linear_terms}, \code{nonlinear_terms}, \code{basis},
-#' \code{formulas}, \code{acd_definitions}, \code{ordinal_intercepts}, and
-#' \code{fit} are replaced by \code{coefficients} (the outcome-specific
-#' coefficient table), \code{model_fit_values}, \code{multinomial},
-#' \code{class_levels}, \code{reference_class}, \code{n_logits}, and
-#' \code{digits}. A dedicated \code{print} method renders these. When
-#' \code{raw = TRUE}, the underlying summary object.
+#' @param object A fitted [mfp2()] object.
+#' @param x An object returned by `summary()`.
+#' @param formulas Whether to add the fitted function of each nonlinear
+#'   predictor as a formula. Default `FALSE`.
+#' @param basis Whether to add a table of the individual basis
+#'   coefficients of nonlinear terms, with the fitted knots of spline
+#'   terms. Default `FALSE`.
+#' @param raw Whether to return the summary of the underlying fit, for
+#'   example from [stats::summary.glm()], instead. Default `FALSE`.
+#' @param notes Whether to print the note that explains the df in Model
+#'   Fit. Default `TRUE`.
+#' @param digits Number of decimal places to print. Default `3`.
+#' @param ... Not used.
+#'
+#' @return
+#' `summary()`: an object of class `"summary.mfp2"`. This is a list whose
+#' most useful components are `linear_terms` and `nonlinear_terms`, data
+#' frames with the tables above, and `raw_summary`, the summary of the
+#' underlying fit. For multinomial models, `coefficients` holds the
+#' coefficient table. With `raw = TRUE`, the summary of the underlying fit.
+#'
+#' `print()`: `x`, invisibly.
+#'
+#' @seealso [mfp2()], [confint.mfp2()], [print.mfp2()]
 #'
 #' @examples
 #' data("prostate")
+#' fit <- mfp2(lpsa ~ fp(age) + fp(cavol) + fp(weight) + svi,
+#'             data = prostate, verbose = FALSE)
+#' summary(fit)
 #'
-#' fit <- mfp2(
-#'   lpsa ~ fp(age) + svi,
-#'   data = prostate,
-#'   select = 1,
-#'   alpha = 1,
-#'   verbose = FALSE
-#' )
-#'
+#' # The tables are also available as data frames.
 #' fit_summary <- summary(fit)
-#'
-#' # The standardized coefficient statistics for selected linear terms.
 #' fit_summary$linear_terms
+#' fit_summary$nonlinear_terms
 #'
-#' # The original model-specific coefficient table remains available.
-#' fit_summary$raw_summary$coefficients
-#'
-#' # Spline terms are summarised as one term; basis = TRUE also shows the
-#' # coefficients of the individual basis columns.
+#' # A spline term is summarised as one term. formulas and basis add the
+#' # fitted function and the coefficients of its basis columns.
 #' fit_bs <- mfp2(lpsa ~ bs(cavol, df = 6) + svi, data = prostate,
 #'                verbose = FALSE)
-#' summary(fit_bs)
-#' summary(fit_bs, basis = TRUE)
-#'
-#' @seealso [mfp2()], [print.mfp2()], [stats::summary.glm()],
-#'   [survival::summary.coxph()], [survival::summary.survreg()]
-#'
+#' summary(fit_bs, formulas = TRUE, basis = TRUE)
 #' @export
 summary.mfp2 <- function(object,
                          formulas = FALSE,
@@ -3741,13 +3687,7 @@ mfp2_format_model_fit_block <- function(values, digits, heading_printer,
   }
 }
 
-#' @rdname mfp2-methods
-#' @section Printing a summary:
-#' Renders the structured summary produced by [summary.mfp2()].
-#' @return For \code{print.summary.mfp2()}: Invisibly returns \code{x}.
-#'
-#' @seealso [summary.mfp2()], [print.mfp2()]
-#'
+#' @rdname summary.mfp2
 #' @export
 print.summary.mfp2 <- function(x, notes = x$notes, ...) {
   validate_logical_vector(notes, "notes", allowed_lengths = 1L)

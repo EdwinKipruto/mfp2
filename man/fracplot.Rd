@@ -27,89 +27,89 @@ fracplot(
 )
 }
 \arguments{
-\item{model}{A fitted object of class `"mfp2"`.}
+\item{model}{A fitted object of class \code{"mfp2"}.}
 
-\item{terms}{Names of the variables to plot, for example,
-`c("age", "cavol")`. By default (`NULL`), requests all variables kept in
-the final model. See **Choosing terms**.}
+\item{terms}{Names of the variables to plot, for example
+\code{c("age", "cavol")}. The default, \code{NULL}, plots all variables kept in
+the final model. See \strong{Choosing terms}.}
 
-\item{partial_only}{Whether to show only the fitted effect and confidence
-interval. Defaults to `FALSE`. See **Component-plus-residual plots**.}
+\item{partial_only}{If \code{TRUE}, term plots show only the fitted function
+and its confidence interval, without component-plus-residual points.
+Default \code{FALSE}. Contrast plots never show these points. See
+\strong{Component-plus-residual plots}.}
 
-\item{type}{Either `"terms"` (default) or `"contrasts"`.
-See **Choosing the plot type**.}
+\item{type}{Either \code{"terms"} (default) or \code{"contrasts"}. See \strong{Choosing
+the plot type}.}
 
-\item{ref}{Named list of reference values for contrast plots, for example,
-`list(age = 50)`. See **Contrasts and reference values**.}
+\item{ref}{Named list of reference values for contrast plots, for example
+\code{list(age = 50)}. See \strong{Contrasts and reference values}.}
 
-\item{terms_seq}{Either `"data"` or `"equidistant"`.
-See **Evaluation values** for their meaning and defaults.}
+\item{terms_seq}{Either \code{"data"} or \code{"equidistant"}. The default is
+\code{"data"} for term plots and \code{"equidistant"} for contrast plots. See
+\strong{Evaluation values}.}
 
-\item{alpha}{Significance level for confidence intervals. The default,
-`0.05`, gives 95 percent intervals. See **Confidence intervals**.}
+\item{alpha}{Significance level for the confidence intervals. The
+default, \code{0.05}, gives 95 percent intervals. See \strong{Confidence
+intervals}.}
 
-\item{show_titles}{Whether to show titles describing the fitted
-transformation or variable representation. Defaults to `TRUE`.}
+\item{show_titles}{If \code{TRUE} (default), show a title above each plot
+describing the fitted form, for example \code{FP(0)}, \code{Categorical} or
+\code{rcs(df=3)}.}
 
-\item{show_grid}{Whether to show the major and minor panel grid lines of
-[ggplot2::theme_bw()]. Defaults to `FALSE`, which draws plots without
-grid lines.}
+\item{show_grid}{If \code{TRUE}, show the major and minor grid lines of
+\code{\link[ggplot2:theme_bw]{ggplot2::theme_bw()}}. Default \code{FALSE}, which draws plots without grid
+lines.}
 
-\item{color_points}{Colour of component-plus-residual points, for example,
-`"grey60"` or `"#AAAAAA"`. All colour arguments accept ggplot2 colour
-names or hexadecimal codes. See [ggplot2::aes_colour_fill_alpha].}
+\item{color_points}{Colour of the component-plus-residual points. Default
+\code{"#AAAAAA"} (grey). All colour arguments accept ggplot2 colour names,
+such as \code{"blue"}, or hexadecimal codes. See
+\link[ggplot2:aes_colour_fill_alpha]{ggplot2::aes_colour_fill_alpha}.}
 
-\item{color_line}{Colour of fitted curves and fitted points for binary
-predictors and factors, for example, `"black"` or `"blue"`. Also used
-for the zero endpoint of a term fitted with `zero = TRUE` alone.}
+\item{color_line}{Colour of fitted curves, and of fitted points for
+binary predictors and factors. Default \code{"black"}. Also used for the zero
+point of a term fitted with \code{zero = TRUE} alone.}
 
-\item{color_line_spike}{Colour of the separate zero endpoint for a
-`catzero` or spike-at-zero term with a continuous component,
-for example, `"red"`.}
+\item{color_line_spike}{Colour of the separate zero point of a \code{catzero}
+or spike-at-zero term with a continuous part. Default \code{"black"}.}
 
-\item{color_fill}{Fill colour of confidence bands, for example,
-`"lightblue"` or `"#56B4E9"`.}
+\item{color_fill}{Fill colour of the confidence bands. Default
+\code{"#000000"} (black), made light by \code{alpha_fill}.}
 
-\item{shape}{Shape of component-plus-residual points. Common ggplot2
-shape codes include `1` for open circles and `16` for solid circles.
-The default is `16`. See [ggplot2::scale_shape()].}
+\item{shape}{Shape of the component-plus-residual points. Common ggplot2
+codes are \code{1} for open circles and \code{16} (default) for solid circles.
+See \code{\link[ggplot2:scale_shape]{ggplot2::scale_shape()}}.}
 
-\item{size_points}{Numeric size of component-plus-residual points,
-in millimetres, for example, `1` or `2`. The default is `1`.
-See [ggplot2::geom_point()].}
+\item{size_points}{Size of the component-plus-residual points, in
+millimetres. Default \code{1}. See \code{\link[ggplot2:geom_point]{ggplot2::geom_point()}}.}
 
-\item{size_points_spike}{Numeric size of fitted points for binary
-predictors, factors, and zero endpoints.
-For example, use `3` for larger points. The default is `2`.
-See [ggplot2::geom_point()].}
+\item{size_points_spike}{Size of the fitted points for binary predictors,
+factors and zero points. Default \code{2}. See \code{\link[ggplot2:geom_point]{ggplot2::geom_point()}}.}
 
-\item{linetype}{Line style of fitted curves, for example, `"solid"`,
-`"dashed"`, or `"dotted"`. The default is `"solid"`.
-See [ggplot2::scale_linetype()].}
+\item{linetype}{Line style of fitted curves, for example \code{"solid"}
+(default), \code{"dashed"} or \code{"dotted"}. See \code{\link[ggplot2:scale_linetype]{ggplot2::scale_linetype()}}.}
 
-\item{linewidth}{Numeric width of fitted curves, for example, `0.5`
-or `1`. Larger values produce thicker lines. The default is `1`.
-See [ggplot2::geom_line()].}
+\item{linewidth}{Width of fitted curves. Larger values give thicker
+lines. Default \code{1}. See \code{\link[ggplot2:geom_line]{ggplot2::geom_line()}}.}
 
-\item{alpha_fill}{Confidence-band transparency, from `0` (transparent)
-to `1` (opaque).}
+\item{alpha_fill}{Transparency of the confidence bands, from \code{0}
+(transparent) to \code{1} (opaque). Default \code{0.1}.}
 }
 \value{
-A `ggplot2` object for one plotted term, or a named list for two or more
+A \code{ggplot2} object for one plotted term, or a named list for two or more
 plotted terms. An empty list is returned when there are no plots. This is
-identical to [plot.mfp2()] called with the same arguments (including colours).
+identical to \code{\link[=plot.mfp2]{plot.mfp2()}} called with the same arguments (including colours).
 }
 \description{
-`fracplot()` is retained temporarily for compatibility with code written
-for earlier versions of `mfp2`. Use [plot.mfp2()] or `plot()` instead.
+\code{fracplot()} is retained temporarily for compatibility with code written
+for earlier versions of \code{mfp2}. Use \code{\link[=plot.mfp2]{plot.mfp2()}} or \code{plot()} instead.
 }
 \details{
-The function forwards its arguments to [plot.mfp2()] and returns the same
-plot objects, except that its own defaults for `color_line` and
-`color_line_spike` are `"red"`, whereas [plot.mfp2()] uses `"black"`.
+The function forwards its arguments to \code{\link[=plot.mfp2]{plot.mfp2()}} and returns the same
+plot objects, except that its own defaults for \code{color_line} and
+\code{color_line_spike} are \code{"red"}, whereas \code{\link[=plot.mfp2]{plot.mfp2()}} uses \code{"black"}.
 The sections referred to in the argument
-descriptions, such as **Choosing terms**, are on the help page of
-[plot.mfp2()].
+descriptions, such as \strong{Choosing terms}, are on the help page of
+\code{\link[=plot.mfp2]{plot.mfp2()}}.
 }
 \examples{
 data("prostate")
@@ -136,5 +136,5 @@ if (requireNamespace("ggplot2", quietly = TRUE)) {
 
 }
 \seealso{
-[plot.mfp2()]
+\code{\link[=plot.mfp2]{plot.mfp2()}}
 }

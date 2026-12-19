@@ -140,7 +140,7 @@ test_that("default B-spline boundaries span positive values with catzero", {
 test_that("predictions at zero use the indicator only, with user knots too", {
   dat <- spline_zero_data()
   for (term in c("rcs(x, knots = c(-1, 1, 3, 6), catzero = TRUE)",
-                 "bs(x, knots = c(2, 5), Boundary.knots = c(1, 20), catzero = TRUE)")) {
+                 "bs(x, knots = c(2, 5), boundary_knots = c(1, 20), catzero = TRUE)")) {
     fit <- suppressWarnings(mfp2(stats::as.formula(paste("y ~", term)),
                                  data = dat, select = 1, alpha = 1,
                                  verbose = FALSE))

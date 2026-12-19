@@ -37,6 +37,7 @@ that can use log terms without a retained zero indicator
 * New `confint()`, `anova()`, and `family()` methods for `mfpi` objects, and
   a `print()` method for family specifications.
 
+
 ## Negative-binomial models
 
 * Negative-binomial models now require fastglm 0.1.5 or later.
@@ -45,6 +46,18 @@ that can use log terms without a retained zero indicator
 
 ## Changes in behaviour
 
+* The distinct-value limit on FP `df` is now applied in the same way to every
+  predictor, whether `df` is the global value, the `fp()` default, a value set
+  in `fp(x, df = )`, or a named entry in the matrix interface: two or three
+  distinct values allow `df = 1`, and four or five allow at most `df = 2`.
+  Previously, `fp(x)` and named `df` entries kept `df = 4` for predictors with
+  four or five distinct values. A warning is given only when a `df` you set
+  for a predictor is lowered. `force_max_fp` keeps the most complex form
+  allowed after this limit.
+* `rcs()`, `bs()`, `rcs_spec()` and `bs_spec()` with automatic knots now model
+  a predictor with fewer than five distinct values (positive values with
+  `catzero` or `spike`) as linear, with a warning, instead of stopping with an
+  error. Supplied knots that cannot be estimated still give an error.
 * `logLik()` for `mfp2` objects counts the estimated FP powers in its df, so
   `AIC()` and `BIC()` penalise them.
 * `anova()`, `drop1()`, and `add1()` for `mfp2` objects, and single-model
@@ -83,10 +96,14 @@ that can use log terms without a retained zero indicator
   Factor levels keep capped intervals.
 * `plot()`: the confidence band is drawn beneath the residual points and the
   fitted curve, so an opaque band (`alpha_fill = 1`) no longer hides them.
+* `plot()`: spline plot titles no longer repeat the variable name, which is
+  already on the x axis. For example, `age: bs(df=4)` is now `bs(df=4)`.
 * `sigma()`, `cooks.distance()`, and `rstandard()` now work for binomial,
   Poisson, and negative-binomial models.
-* Help pages are consolidated in `?"mfp2-methods"`, `?"mfpi-methods"`,
-  `?mfp2_families`, and `?spline_terms`.
+* Help pages are consolidated in `?"mfp2-methods"` and `?"mfpi-methods"`,
+  and `summary()` has its own page, `?summary.mfp2`.
+  Each model family has its own page, such as `?gee_family` and
+  `?negbin_family`. Spline terms are documented in `?rcs` and `?bs`.
 * The `pima` dataset has been removed at the request of the data collectors.
 * Automatic `rcs()` knots no longer fail for small samples in which a
   frequent extreme value, such as many zeros, leaves fewer than five other

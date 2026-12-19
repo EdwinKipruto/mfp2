@@ -138,13 +138,13 @@ test_that("automatic B-spline knots use the values inside the boundary knots", {
   set.seed(7)
   d <- data.frame(x = x, y = x^2 + rnorm(90, sd = 0.1))
   fit <- suppressWarnings(mfp2(
-    y ~ bs(x, df = 4, Boundary.knots = c(4.6, 5.4), force_max = TRUE),
+    y ~ bs(x, df = 4, boundary_knots = c(4.6, 5.4), force_max = TRUE),
     data = d, verbose = FALSE
   ))
   expect_equal(fit$spline_specs$x$knots, 5)
   messages <- character(0L)
   withCallingHandlers(
-    mfp2(y ~ bs(x, df = 6, Boundary.knots = c(4.6, 5.4)), data = d,
+    mfp2(y ~ bs(x, df = 6, boundary_knots = c(4.6, 5.4)), data = d,
          verbose = FALSE),
     warning = function(w) {
       messages <<- c(messages, conditionMessage(w))
@@ -160,7 +160,7 @@ test_that("automatic B-spline knots use the values inside the boundary knots", {
           rep(5.25, 5), rep(6, 30))
   d3 <- data.frame(x = x3, y = x3^3 + rnorm(length(x3), sd = 0.1))
   fit3 <- suppressWarnings(mfp2(
-    y ~ bs(x, df = 6, Boundary.knots = c(4.4, 5.6), force_max = TRUE),
+    y ~ bs(x, df = 6, boundary_knots = c(4.4, 5.6), force_max = TRUE),
     data = d3, verbose = FALSE
   ))
   expect_equal(fit3$spline_specs$x$df, 6L)
@@ -169,8 +169,9 @@ test_that("automatic B-spline knots use the values inside the boundary knots", {
                  x3, df = 6, Boundary.knots = c(4.4, 5.6))), "knots")))
 
   few <- data.frame(x = rep(1:3, 20), y = rnorm(60))
-  expect_error(mfp2(y ~ bs(x), data = few, verbose = FALSE),
-               "need at least 5 distinct values; found 3")
+  expect_warning(fit_few <- mfp2(y ~ bs(x), data = few, verbose = FALSE),
+                 "only 3 distinct values; .* modelled as linear")
+  expect_equal(fit_few$spline_specs$x$df, 1L)
 })
 
 test_that("spline calls are found in parsed terms, not in text", {
@@ -211,4 +212,16 @@ test_that("knot matrices and very large df are checked clearly", {
          verbose = FALSE),
     "`df` in rcs_spec\\(\\) for `x` must be a whole number of at least 1"
   ))
+})
+
+test_that("bs() rejects Boundary.knots and points to boundary_knots", {
+  set.seed(11)
+  d <- data.frame(x = runif(60), y = rnorm(60))
+  expect_error(bs(d$x, Boundary.knots = c(0, 1)), "Use `boundary_knots` instead")
+  expect_error(mfp2(y ~ bs(x, Boundary.knots = c(0, 1)), data = d, verbose = FALSE),
+               "boundary_knots")
+  expect_error(bs(d$x, foo = 1), "Unused argument")
+  fit <- mfp2(y ~ bs(x, boundary_knots = c(-0.1, 1.1), select = 1), data = d,
+              verbose = FALSE)
+  expect_equal(fit$spline_specs$x$boundary_knots, c(-0.1, 1.1))
 })

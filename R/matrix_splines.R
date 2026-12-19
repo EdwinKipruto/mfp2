@@ -1,37 +1,11 @@
-#' @rdname spline_terms
-#' @section Splines in the matrix interface:
-#' These constructors describe a raw numeric column in `mfp2(x, y, splines = ...)`.
-#' They do not evaluate a basis. Knots omitted here are chosen from the rows
-#' used for fitting, then held fixed during selection and prediction. The
-#' selected forms are the same as for [bs()] and [rcs()] in a formula; see
-#' [mfp2()] (section **Spline terms**). A spline column can also be named in
-#' `catzero_vars`, `spike_vars` or `force_max_fp_vars`, and in named
-#' `select`, `alpha`, `center`, and `keep` settings, but not in `df`, `shift`,
-#' `scale`, `powers`, `zero_vars`, `acd_vars`, `fixed_powers_vars`, or
-#' `term_groups`.
-#' @param boundary_knots Optional pair of B-spline boundary knots; defaults
-#'   to the range of the fitted predictor, or of its positive fitted values
-#'   when the column is in `catzero_vars` or `spike_vars`.
-#' @return For \code{bs_spec() and rcs_spec()}: A specification for one entry of `splines` in `mfp2.default()`.
-#' @seealso [bs()], [rcs()], [mfp2()]
-#' @examples
-#' x <- as.matrix(prostate[c("age", "cavol", "weight")])
-#' fit <- mfp2(x, prostate$lpsa,
-#'             splines = list(age = bs_spec(df = 5), weight = rcs_spec(df = 3)),
-#'             verbose = FALSE)
-#' fit$spline_selected_df
-#'
-#' # The short form uses automatic knots and the default maximum df.
-#' fit_short <- mfp2(x, prostate$lpsa, splines = c(age = "bspline"),
-#'                   verbose = FALSE)
-#' predict(fit_short, newdata = x[1:3, ])
+#' @rdname bs
 #' @export
 bs_spec <- function(df = NULL, knots = NULL, boundary_knots = NULL) {
   structure(list(type = "bspline", df = df, knots = knots,
                  boundary_knots = boundary_knots), class = "mfp2_spline_spec")
 }
 
-#' @rdname spline_terms
+#' @rdname rcs
 #' @export
 rcs_spec <- function(df = NULL, knots = NULL) {
   structure(list(type = "rcs", df = df, knots = knots,
@@ -161,6 +135,19 @@ prepare_matrix_splines <- function(x, splines, subset, df, df_missing,
     }
     use_indicator <- (requested_catzero && has_zero && !binary) || eligible
     knot_values <- if (use_indicator) fitted[fitted > 0] else fitted
+    # Automatic knots need at least five distinct values (positive values when
+    # exact zeros have their own indicator). With fewer, model the column as
+    # linear, with a warning, instead of stopping. Supplied knots are never
+    # changed.
+    distinct_count <- length(unique(knot_values[is.finite(knot_values)]))
+    if (is.null(supplied) && user_df > 1L && distinct_count < 5L) {
+      warning(if (type == "bspline") "bs" else "rcs", "(", term, ") has only ",
+              distinct_count, " distinct ", if (use_indicator) "positive " else "",
+              "values; automatic knots need at least 5, so it is modelled as ",
+              "linear (df = 1).", call. = FALSE)
+      type <- "rcs"
+      user_df <- 1L
+    }
     if (type == "bspline") {
       boundaries <- request$boundary_knots
       # With zero handling the spline describes positive values only, so the
@@ -246,24 +233,18 @@ matrix_spline_settings <- function(prepared, df, alpha, select, center,
   # Check the user's FP values before cardinality defaults can round them,
   # so the same input is rejected with or without a spline column.
   validate_fp_df_values(df_values[!raw %in% spline])
-  # Preserve the original matrix interface's cardinality limits for FP
-  # predictors. Only the spline columns are subsequently forced to df=1 in
-  # the expanded design; their actual maximum is stored in the spline spec.
-  raw_design <- prepared$x[, raw, drop = FALSE]
-  if (isTRUE(df_setting$global_scalar)) {
-    df_values <- assign_df(raw_design, df_default = df_values)
+  # The distinct-value cap for FP columns is applied once, later, by
+  # mfp2.default() on the expanded design; it warns only for df set for a
+  # column (a named entry), so record which entries were named here.
+  df_typed <- if (isTRUE(df_setting$global_scalar)) {
+    stats::setNames(rep(FALSE, length(raw)), raw)
   } else {
-    defaulted <- !df_setting$supplied
-    if (any(defaulted)) {
-      defaults <- assign_df(raw_design, df_default = df_values)
-      df_values[defaulted] <- defaults[defaulted]
-    }
-    df_values[vapply(seq_along(raw), function(i) {
-      length(unique(raw_design[, i])) <= 3L
-    }, logical(1L))] <- 1L
+    df_setting$supplied
   }
   df_out <- expand(df_values)
   df_out[sources %in% spline] <- 1L
+  df_typed_out <- expand(df_typed)
+  df_typed_out[sources %in% spline] <- FALSE
   # A pre-existing term_groups block is already a fixed linear term. A new
   # spline beside it must not turn its global FP default into an explicit df=4.
   for (group in setdiff(names(prepared$groups), spline)) {
@@ -292,7 +273,7 @@ matrix_spline_settings <- function(prepared, df, alpha, select, center,
   if (length(intersect(names(powers), spline_columns))) {
     stop("`powers` cannot be specified for a spline column.", call. = FALSE)
   }
-  list(df = df_out, alpha = alpha_out, select = select_out,
+  list(df = df_out, df_typed = df_typed_out, alpha = alpha_out, select = select_out,
        center = center_out,
        shift = expand_numeric(shift, "shift", 0),
        scale = expand_numeric(scale, "scale", 1), powers = powers)

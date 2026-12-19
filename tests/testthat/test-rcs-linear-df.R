@@ -23,7 +23,7 @@ test_that("rcs(df = 1) matches fp(x, df = 1) and tests inclusion only", {
   expect_true(is.na(removed$spline_selected_df[["age"]]))
   if (requireNamespace("ggplot2", quietly = TRUE)) {
     expect_equal(plot(fit, terms = "age", partial_only = TRUE,
-                      show_knots = TRUE)$labels$title, "age: linear")
+                      show_knots = TRUE)$labels$title, "linear")
   }
   expect_no_error(utils::capture.output(print(fit), summary(fit)))
 })

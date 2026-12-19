@@ -271,17 +271,19 @@ test_that("mfpi() rejects spline terms with a clear error", {
                "does not support spline terms: bs\\(x\\)")
 })
 
-test_that("splines on predictors with few distinct values fail clearly or shrink", {
+test_that("splines on predictors with few distinct values become linear or shrink", {
   set.seed(110)
   n <- 200
   z <- rnorm(n)
   for (k in 2:4) {
     dat <- data.frame(x = sample(seq_len(k), n, TRUE), z = z)
     dat$y <- dat$x + z + rnorm(n)
-    expect_error(mfp2(y ~ bs(x) + z, data = dat, verbose = FALSE),
-                 "bs\\(x\\): Automatic B-spline knots need at least 5 distinct values")
-    expect_error(mfp2(y ~ rcs(x) + z, data = dat, verbose = FALSE),
-                 "rcs\\(x\\): Automatic RCS knots need at least 5 distinct values")
+    expect_warning(fit_bs <- mfp2(y ~ bs(x) + z, data = dat, verbose = FALSE),
+                   "bs\\(x\\) has only [0-9] distinct values; .* modelled as linear")
+    expect_equal(fit_bs$spline_specs$x$df, 1L)
+    expect_warning(fit_rcs <- mfp2(y ~ rcs(x) + z, data = dat, verbose = FALSE),
+                   "rcs\\(x\\) has only [0-9] distinct values; .* modelled as linear")
+    expect_equal(fit_rcs$spline_specs$x$df, 1L)
   }
   dat <- data.frame(x = sample(1:6, n, TRUE), z = z)
   dat$y <- sin(dat$x) + z + rnorm(n)
@@ -289,8 +291,10 @@ test_that("splines on predictors with few distinct values fail clearly or shrink
                  "maximum df reduced from 6 to 5")
   expect_equal(fit$spline_specs$x$df, 5L)
   x <- cbind(x = sample(1:3, n, TRUE), z = z)
-  expect_error(mfp2(x, dat$y, splines = c(x = "bspline"), verbose = FALSE),
-               "at least 5 distinct values")
+  expect_warning(fit_matrix <- mfp2(x, dat$y, splines = c(x = "bspline"),
+                                    verbose = FALSE),
+                 "bs\\(x\\) has only 3 distinct values; .* modelled as linear")
+  expect_equal(fit_matrix$spline_specs$x$df, 1L)
 })
 
 test_that("B-spline knots come from observations inside the boundary knots", {
@@ -298,14 +302,14 @@ test_that("B-spline knots come from observations inside the boundary knots", {
   n <- 200
   dat <- data.frame(x = runif(n, 0, 4), z = rnorm(n))
   dat$y <- sin(dat$x) + dat$z + rnorm(n)
-  expect_warning(fit <- mfp2(y ~ bs(x, Boundary.knots = c(1, 3)) + z,
+  expect_warning(fit <- mfp2(y ~ bs(x, boundary_knots = c(1, 3)) + z,
                              data = dat, verbose = FALSE),
                  "lie outside the boundary knots")
   inside <- dat$x[dat$x >= 1 & dat$x <= 3]
   expect_equal(fit$spline_specs$x$df, 6L)
   expect_equal(fit$spline_specs$x$knots,
                as.numeric(stats::quantile(inside, 1:3 / 4)))
-  expect_no_warning(mfp2(y ~ bs(x, Boundary.knots = c(-1, 5)) + z,
+  expect_no_warning(mfp2(y ~ bs(x, boundary_knots = c(-1, 5)) + z,
                          data = dat, verbose = FALSE))
 })
 

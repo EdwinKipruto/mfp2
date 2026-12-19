@@ -5,33 +5,37 @@
 \alias{advanced_prostate_cancer}
 \title{Advanced Prostate Cancer Trial Data}
 \format{
-A dataset with 475 observations (338 deaths) and 17 variables.
+A data frame with 475 rows and 17 variables:
 \describe{
-  \item{patnr}{Patient number.}
-  \item{age}{Age at diagnosis in years (continuous).}
-  \item{wt}{Standardized weight (continuous).}
-  \item{sbp}{Systolic blood pressure (continuous).}
-  \item{dbp}{Diastolic blood pressure (continuous).}
-  \item{sz}{Size of primary tumour (continuous).}
-  \item{ap}{Serum acid phosphatase (continuous).}
-  \item{hg}{Haemoglobin (g/100 ml) (continuous).}
-  \item{sg}{Gleason stage-grade category (continuous).}
-  \item{pf}{Performance status (binary).}
-  \item{hx}{History of cardiovascular disease (binary).}
-  \item{bm}{Presence of bone metastases (binary).}
-  \item{stage}{Stage 4 vs stage 3 (binary).}
-  \item{ekg}{Abnormal electrocardiogram (binary).}
-  \item{rx}{Treatment group (binary).}
-  \item{survtime}{Time to death (overall survival).}
-  \item{cens}{Censoring (0 = censored, 1 = event).}
-  }
+\item{patnr}{Patient number.}
+\item{age}{Age at diagnosis in years.}
+\item{wt}{Weight in kg.}
+\item{sbp}{Systolic blood pressure.}
+\item{dbp}{Diastolic blood pressure.}
+\item{sz}{Size of the primary tumour in mm.}
+\item{ap}{Serum acid phosphatase.}
+\item{hg}{Haemoglobin.}
+\item{sg}{Combined index of tumour stage and grade.}
+\item{pf}{Performance status (0/1).}
+\item{hx}{History of cardiovascular disease (0 = no, 1 = yes).}
+\item{bm}{Bone metastases (0 = no, 1 = yes).}
+\item{stage}{Clinical stage (3 or 4).}
+\item{ekg}{Abnormal electrocardiogram (0 = no, 1 = yes).}
+\item{rx}{Treatment (0 = placebo, 1 = treatment).}
+\item{survtime}{Time to death or censoring, in months.}
+\item{cens}{Event indicator (0 = censored, 1 = died).}
+}
+}
+\source{
+Royston, P. and Sauerbrei, W. (2008). \emph{Multivariable
+Model-Building}. Wiley.
 }
 \usage{
 data(advanced_prostate_cancer)
 }
 \description{
-Dataset analysed in Royston and Sauerbrei (2008), *Multivariable Model-Building*,
-Wiley.
+Overall survival of 475 men with advanced prostate cancer in a
+randomised trial, with 338 deaths.
 }
 \examples{
 data(advanced_prostate_cancer)

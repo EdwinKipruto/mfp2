@@ -11,7 +11,7 @@ test_that("formula spline prediction does not replay external tuning objects", {
     list(term = "rcs(x, df = size, knots = locations, center = do_center, select = 1, alpha = 1)",
          size = 3L, locations = c(0.1, 1, 2.5, 3.9)),
     list(term = paste0("mfp2::bs(x, df = size, knots = locations, ",
-                       "Boundary.knots = boundaries, center = do_center, select = 1, alpha = 1)"),
+                       "boundary_knots = boundaries, center = do_center, select = 1, alpha = 1)"),
          size = 5L, locations = c(1, 2.5))
   )
   for (case in cases) {
@@ -211,7 +211,7 @@ test_that("catzero spline columns are zero at exact zeros, as for FP", {
   dat <- data.frame(x = c(rep(0, 40), seq(0.1, 3, length.out = 160)))
   dat$y <- 3 * (dat$x == 0) + sin(dat$x) + 0.03 * cos(seq_len(nrow(dat)))
   for (form in list(y ~ rcs(x, knots = c(-2, -0.5, 0.5, 2), catzero = TRUE, select = 1, alpha = 1),
-                    y ~ bs(x, knots = c(0.5, 2), Boundary.knots = c(-2, 4),
+                    y ~ bs(x, knots = c(0.5, 2), boundary_knots = c(-2, 4),
                             catzero = TRUE, select = 1, alpha = 1))) {
     fit <- mfp2(form, data = dat, select = 1, alpha = 1, verbose = FALSE)
     expect_true(fit$catzero[["x"]])

@@ -200,7 +200,7 @@ for this term. Centering changes the intercept but not fitted predictions.
 among nested models; `splines::bs()` constructs a basis directly.
 With `verbose = TRUE`, each cycle prints spline candidates and their total
 model degrees of freedom; plot titles show the selected form, for example
-`age: bs(df=4)`.
+`bs(df=4)`.
 
 The numeric matrix interface can select splines alongside ordinary fractional
 polynomials. Give the raw columns in `x`; knots are chosen on the fitting rows
@@ -605,15 +605,17 @@ Function-level help is available through:
 ```r
 ?mfp2
 ?fp
-?spline_terms
+?rcs
+?bs
 ?mfpi
 ?"mfp2-methods"
-?mfp2_families
+?summary.mfp2
 ?multinomial_family
 ?ordinal_family
 ?survreg_family
 ?finegray_family
 ?gee_family
+?negbin_family
 ?predict.mfp2
 ?plot.mfp2
 ```

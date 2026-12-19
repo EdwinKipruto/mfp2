@@ -27,7 +27,7 @@
 \alias{terms.mfpi}
 \alias{model.matrix.mfpi}
 \alias{model.frame.mfpi}
-\title{Methods for `mfpi` Objects}
+\title{Methods for \code{mfpi} Objects}
 \usage{
 \method{coef}{mfpi}(object, term = NULL, model = c("best", "all"), ...)
 
@@ -78,52 +78,52 @@
 \method{model.frame}{mfpi}(formula, ...)
 }
 \arguments{
-\item{object, x}{A fitted [mfpi()] object, or an object returned by one of
+\item{object, x}{A fitted \code{\link[=mfpi]{mfpi()}} object, or an object returned by one of
 its methods, as indicated in each section.}
 
 \item{term}{Optional character vector naming continuous variables whose
-term-specific interaction models should be extracted. When `NULL`, all
-available terms in the requested `model` scope are returned.}
+term-specific interaction models should be extracted. When \code{NULL}, all
+available terms in the requested \code{model} scope are returned.}
 
 \item{model}{Character scalar indicating which stored interaction models are
-eligible. `"best"` (the default) uses interactions retained by the MFPI
-selection criterion; `"all"` uses every evaluated term-specific winner,
+eligible. \code{"best"} (the default) uses interactions retained by the MFPI
+selection criterion; \code{"all"} uses every evaluated term-specific winner,
 whether retained or not.}
 
 \item{...}{Not used, except where stated.}
 
 \item{digits}{Optional number of digits used for printing: decimal places for
-`print.mfpi()`, `print.summary.mfpi()`, and the prediction print methods,
+\code{print.mfpi()}, \code{print.summary.mfpi()}, and the prediction print methods,
 and significant digits for coefficients.}
 
 \item{parm}{Optional coefficient names or positions. Only used when a single
 interaction model is requested.}
 
-\item{level}{The confidence level. Default `0.95`.}
+\item{level}{The confidence level. Default \code{0.95}.}
 
 \item{scope}{Not used.}
 
-\item{formula}{An `"mfpi"` object.}
+\item{formula}{An \code{"mfpi"} object.}
 }
 \value{
 For \code{coef()}:
 If one interaction model is requested, a named numeric vector of regression
-coefficients with class `"mfpi_coef"`. If several interaction models are
-requested, a named list with class `"mfpi_coef_list"`, with one coefficient
+coefficients with class \code{"mfpi_coef"}. If several interaction models are
+requested, a named list with class \code{"mfpi_coef_list"}, with one coefficient
 vector per interaction. The printed labels are user-facing; the original
-fitted coefficient names are retained in the `raw_names` attribute of each
+fitted coefficient names are retained in the \code{raw_names} attribute of each
 coefficient vector.
 
 For \code{vcov()}:
 If one interaction model is requested, a numeric square matrix with row and
-column names matching [coef.mfpi()]. If several interaction models are
-requested, a named list with class `"mfpi_vcov_list"`, containing one matrix
+column names matching \code{\link[=coef.mfpi]{coef.mfpi()}}. If several interaction models are
+requested, a named list with class \code{"mfpi_vcov_list"}, containing one matrix
 per interaction. The original fitted coefficient names are retained in the
-`raw_names` attribute of each matrix.
+\code{raw_names} attribute of each matrix.
 
-For \code{print.mfpi_coef()}: Invisibly returns `x`.
+For \code{print.mfpi_coef()}: Invisibly returns \code{x}.
 
-For \code{print.mfpi_vcov_list()}: Invisibly returns `x`.
+For \code{print.mfpi_vcov_list()}: Invisibly returns \code{x}.
 
 For \code{print()}: \code{x} invisibly.
 
@@ -132,58 +132,58 @@ For \code{print.mfpi_prediction()}: \code{x} invisibly.
 For \code{print.mfpi_prediction_list()}: \code{x} invisibly.
 
 For \code{summary()}: An object of class \code{"summary.mfpi"}. In addition to the fields
-  needed to reproduce the MFPI Steps 1--3 display, the object contains
-  \code{regression_displays}, a named list of structured coefficient displays
-  for retained interaction models. Each display contains readable coefficient
-  metadata, the corresponding model-conditional coefficient statistics, and
-  model-specific nuisance metadata. Retained negative-binomial models report
-  their own theta, while retained `survreg` models report their own scale(s).
-  The normalized \code{family_string} is retained. Multinomial summaries also
-  retain \code{class_levels}, \code{reference_class}, and \code{n_logits};
-  ordinal summaries retain \code{ordinal_levels}, \code{ordinal_link}, and
-  \code{n_intercepts}.
-  Printing the object produces the four-step summary described above.
+needed to reproduce the MFPI Steps 1--3 display, the object contains
+\code{regression_displays}, a named list of structured coefficient displays
+for retained interaction models. Each display contains readable coefficient
+metadata, the corresponding model-conditional coefficient statistics, and
+model-specific nuisance metadata. Retained negative-binomial models report
+their own theta, while retained \code{survreg} models report their own scale(s).
+The normalized \code{family_string} is retained. Multinomial summaries also
+retain \code{class_levels}, \code{reference_class}, and \code{n_logits};
+ordinal summaries retain \code{ordinal_levels}, \code{ordinal_link}, and
+\code{n_intercepts}.
+Printing the object produces the four-step summary described above.
 
 For \code{print.summary.mfpi()}: \code{x} invisibly.
 }
 \description{
 Methods for printing, summarising, and extracting information from a model
-fitted by [mfpi()]. Prediction and plotting are documented in
-[predict.mfpi()] and [plot.mfpi()].
+fitted by \code{\link[=mfpi]{mfpi()}}. Prediction and plotting are documented in
+\code{\link[=predict.mfpi]{predict.mfpi()}} and \code{\link[=plot.mfpi]{plot.mfpi()}}.
 }
 \details{
-An `"mfpi"` object is not a single fitted model. For each variable in
-`interaction_vars` it holds a model without and a model with the
+An \code{"mfpi"} object is not a single fitted model. For each variable in
+\code{interaction_vars} it holds a model without and a model with the
 interaction, both containing the adjustment model selected in Stage 1.
-Accordingly, `coef()`, `vcov()`, `confint()`, and `predict()` return one
+Accordingly, \code{coef()}, \code{vcov()}, \code{confint()}, and \code{predict()} return one
 result per interaction model (a named list when several are requested),
-`anova()` returns the table of interaction tests, and `print()` and
-`summary()` report the deviance, AIC, and BIC of every model compared.
+\code{anova()} returns the table of interaction tests, and \code{print()} and
+\code{summary()} report the deviance, AIC, and BIC of every model compared.
 
-Generics that require one fitted model, namely `fitted()`, `residuals()`,
-`deviance()`, `df.residual()`, `sigma()`, `logLik()` (and hence `AIC()` and
-`BIC()`), `drop1()`, `add1()`, `terms()`, `model.matrix()`, and
-`model.frame()`, give an informative error that names the method to use
-instead. [update()] repeats the complete MFPI procedure. All estimates and
+Generics that require one fitted model, namely \code{fitted()}, \code{residuals()},
+\code{deviance()}, \code{df.residual()}, \code{sigma()}, \code{logLik()} (and hence \code{AIC()} and
+\code{BIC()}), \code{drop1()}, \code{add1()}, \code{terms()}, \code{model.matrix()}, and
+\code{model.frame()}, give an informative error that names the method to use
+instead. \code{\link[=update]{update()}} repeats the complete MFPI procedure. All estimates and
 intervals are conditional on the selected adjustment model and FP powers.
 }
 \section{Coefficients}{
 
 Extracts regression coefficients from the term-specific interaction models
-stored in an [mfpi()] fit. Because MFPI evaluates each continuous variable in
+stored in an \code{\link[=mfpi]{mfpi()}} fit. Because MFPI evaluates each continuous variable in
 a separate interaction model, the method returns one coefficient vector when
 a single interaction is requested and a named collection when several
 interactions are requested.
 
-`mfpi()` does not fit all selected interactions together in one joint final
-model. Each variable in `interaction_vars` has its own term-specific interaction
-model. Consequently, `coef.mfpi()` reports coefficients from those stored
+\code{mfpi()} does not fit all selected interactions together in one joint final
+model. Each variable in \code{interaction_vars} has its own term-specific interaction
+model. Consequently, \code{coef.mfpi()} reports coefficients from those stored
 interaction models rather than from the first-stage MFP adjustment model.
 
 By default, only interactions retained by the MFPI selection criterion are
-available (`model = "best"`). Set `model = "all"` to extract the fitted
+available (\code{model = "best"}). Set \code{model = "all"} to extract the fitted
 interaction model for every evaluated variable, including interactions that
-were not retained. Use `term` to select one or more continuous variables.
+were not retained. Use \code{term} to select one or more continuous variables.
 
 The printed representation is designed for interpretation. For each
 interaction it reports the interaction variable, grouping variable, FLEX
@@ -207,7 +207,7 @@ MFP metadata to recover readable variable or transformation labels where
 available. A model intercept, when present, is also shown separately.
 
 Transformation labels identify the FP basis before centering. When the MFPI
-fit uses `center = TRUE`, the corresponding fitted design columns are centered
+fit uses \code{center = TRUE}, the corresponding fitted design columns are centered
 using the stored MFPI centering constants; the coefficient estimates are
 therefore coefficients of those centered design columns.
 
@@ -219,31 +219,31 @@ Multinomial results contain the slope coefficients for each non-reference
 logit; their class-specific intercepts are not included.
 
 The transformation labels reflect the interaction model actually fitted.
-Thus, under `flex4`, different group levels can display different FP
+Thus, under \code{flex4}, different group levels can display different FP
 transformations. Repeated FP powers use the standard repeated-power form;
-for example, powers `c(-2, -2)` are displayed as `x^-2` and
-`x^-2 * log(x)` (with any fitted shift included in `x`).
+for example, powers \code{c(-2, -2)} are displayed as \code{x^-2} and
+\code{x^-2 * log(x)} (with any fitted shift included in \code{x}).
 }
 
 \section{Variance-covariance matrices}{
 
 Extracts estimated variance-covariance matrices from the term-specific
-interaction models stored in an [mfpi()] fit. The method uses the same model
+interaction models stored in an \code{\link[=mfpi]{mfpi()}} fit. The method uses the same model
 scope, term selection, coefficient order, and user-facing labels as
-[coef.mfpi()].
+\code{\link[=coef.mfpi]{coef.mfpi()}}.
 
-Each continuous variable evaluated by `mfpi()` has a separate interaction
+Each continuous variable evaluated by \code{mfpi()} has a separate interaction
 model. There is therefore no single covariance matrix spanning coefficients
-from different MFPI interactions. When one term is requested, `vcov.mfpi()`
+from different MFPI interactions. When one term is requested, \code{vcov.mfpi()}
 returns that model's ordinary covariance matrix. When several terms are
 requested, it returns a named list containing one covariance matrix per
 term-specific model.
 
-Row and column names correspond exactly to `names(coef(object, ...))` for the
+Row and column names correspond exactly to \code{names(coef(object, ...))} for the
 same interaction model. Group-specific FP coefficients are labelled using the
 original group levels and readable FP transformations. Group-variable
-coefficients use labels such as `treatment [Drug A]`; the reference level is
-shown by the `coef()` print method rather than encoded as a pairwise contrast
+coefficients use labels such as \verb{treatment [Drug A]}; the reference level is
+shown by the \code{coef()} print method rather than encoded as a pairwise contrast
 in the coefficient name.
 
 The covariance matrices are conditional on the functional forms and model
@@ -253,7 +253,7 @@ by FP power selection, adjustment-model selection, or interaction selection.
 
 \section{Printing coefficients}{
 
-Prints coefficients returned by [coef.mfpi()] in a user-facing form. For
+Prints coefficients returned by \code{\link[=coef.mfpi]{coef.mfpi()}} in a user-facing form. For
 each interaction model, the selected interaction powers are shown for every
 group level, followed by separate tables for group-specific FP terms,
 group-variable coefficients, and adjustment coefficients. These methods are
@@ -262,9 +262,9 @@ called automatically and are not normally invoked directly.
 
 \section{Printing several covariance matrices}{
 
-Prints a compact index when [vcov.mfpi()] returns covariance matrices for
+Prints a compact index when \code{\link[=vcov.mfpi]{vcov.mfpi()}} returns covariance matrices for
 several term-specific interaction models. Individual matrices can be
-displayed by requesting a single `term`.
+displayed by requesting a single \code{term}.
 }
 
 \section{Printing}{
@@ -278,8 +278,8 @@ is printed immediately below it. Full diagnostics remain available in the
 returned object.
 
 The header reports the original call and fitted model type. Step 1 displays
-`df_initial` and `df_final`. For a grouped adjustment term,
-`df_initial` counts all member design columns in the initial model.
+\code{df_initial} and \code{df_final}. For a grouped adjustment term,
+\code{df_initial} counts all member design columns in the initial model.
 Step 2 reports the grouping variable, interaction-selection criterion and
 rule, and the p-value adjustment method when applicable. The candidate table
 retains the stored metric names except that \code{pvalue} is printed as
@@ -327,7 +327,7 @@ Prints each term-specific \code{"mfpi_prediction"} in an
 Produces a structured summary of an \code{"mfpi"} fit.
 
 The printed summary has four steps. Steps 1--3 are the same model-building
-display produced by [print.mfpi()]: the selected adjustment model, all
+display produced by \code{\link[=print.mfpi]{print.mfpi()}}: the selected adjustment model, all
 interaction candidates, and the final interaction-selection summary. Step 4
 reports regression results for retained interaction models using MFPI-specific
 labels rather than the raw output of the underlying regression model.
@@ -340,12 +340,12 @@ underlined interaction heading and reports its FP form and interaction powers
 for every group level. Regression coefficients are then separated into:
 
 \enumerate{
-  \item group-specific FP terms, displayed using the original group labels
-    and readable FP transformations;
-  \item group-variable coefficients, with the fitted reference level stated
-    explicitly;
-  \item a model intercept when the underlying model contains one; and
-  \item adjustment coefficients.
+\item group-specific FP terms, displayed using the original group labels
+and readable FP transformations;
+\item group-variable coefficients, with the fitted reference level stated
+explicitly;
+\item a model intercept when the underlying model contains one; and
+\item adjustment coefficients.
 }
 
 Centered basis terms report their stored centering constants using the same
@@ -364,7 +364,7 @@ power selection.
 Group-variable coefficients are coefficients of the fitted regression
 parameterization. When a group-by-continuous interaction is present, they are
 not overall comparisons between group levels; group comparisons depend on
-the interacting variable and should be obtained from [predict.mfpi()].
+the interacting variable and should be obtained from \code{\link[=predict.mfpi]{predict.mfpi()}}.
 
 Coefficient-level p-values are also conditional on the selected functional
 forms and do not account for uncertainty introduced by adjustment-model, FP,
@@ -375,9 +375,9 @@ selection result.
 
 \section{Printing a summary}{
 
-Displays the four-step MFPI summary produced by [summary.mfpi()].
+Displays the four-step MFPI summary produced by \code{\link[=summary.mfpi]{summary.mfpi()}}.
 
-Steps 1--3 are delegated to [print.mfpi()] so that \code{print(fit)} and
+Steps 1--3 are delegated to \code{\link[=print.mfpi]{print.mfpi()}} so that \code{print(fit)} and
 \code{print(summary(fit))} use the same adjustment-model and interaction-
 selection output. Step 4 adds a compact regression display for each retained
 interaction model.
@@ -414,23 +414,23 @@ MFPI interaction-selection result.
 \section{Confidence intervals}{
 
 Wald confidence intervals for the coefficients of
-the term-specific interaction models, computed from [coef.mfpi()] and
-[vcov.mfpi()] with the same `term` and `model` arguments. Returns a matrix
+the term-specific interaction models, computed from \code{\link[=coef.mfpi]{coef.mfpi()}} and
+\code{\link[=vcov.mfpi]{vcov.mfpi()}} with the same \code{term} and \code{model} arguments. Returns a matrix
 for one interaction model and a named list of matrices for several. The
 intervals are conditional on the selected FP powers and adjustment model.
 Individual FP coefficients are rarely of direct interest; use
-[predict.mfpi()] with `se.fit = TRUE`, or [plot.mfpi()], for confidence
+\code{\link[=predict.mfpi]{predict.mfpi()}} with \code{se.fit = TRUE}, or \code{\link[=plot.mfpi]{plot.mfpi()}}, for confidence
 intervals of the fitted functions and of the differences between groups.
 }
 
 \section{Interaction tests}{
 
 The interaction tests (Step 2 of the printed
-output) as an `"anova"` table, with one row per evaluated interaction
+output) as an \code{"anova"} table, with one row per evaluated interaction
 variable: the deviance of the interaction model, the deviance difference
 from the model without interaction, its df, the information-criterion
-difference when `criterion` is `"aic"` or `"bic"`, the p value, and the
-adjusted p value when `p_adjust_method` is used. Row names give the
+difference when \code{criterion} is \code{"aic"} or \code{"bic"}, the p value, and the
+adjusted p value when \code{p_adjust_method} is used. Row names give the
 variable and its interaction form; the heading lists the selected
 interactions.
 }
@@ -539,16 +539,16 @@ if (requireNamespace("ggplot2", quietly = TRUE) &&
 }
 }
 \seealso{
-[mfpi()], [predict.mfpi()], [plot.mfpi()]
+\code{\link[=mfpi]{mfpi()}}, \code{\link[=predict.mfpi]{predict.mfpi()}}, \code{\link[=plot.mfpi]{plot.mfpi()}}
 
-[mfpi()], [vcov.mfpi()], [summary.mfpi()], [predict.mfpi()]
+\code{\link[=mfpi]{mfpi()}}, \code{\link[=vcov.mfpi]{vcov.mfpi()}}, \code{\link[=summary.mfpi]{summary.mfpi()}}, \code{\link[=predict.mfpi]{predict.mfpi()}}
 
-[coef.mfpi()], [mfpi()], [summary.mfpi()], [predict.mfpi()]
+\code{\link[=coef.mfpi]{coef.mfpi()}}, \code{\link[=mfpi]{mfpi()}}, \code{\link[=summary.mfpi]{summary.mfpi()}}, \code{\link[=predict.mfpi]{predict.mfpi()}}
 
-[mfpi()], [summary.mfpi()]
+\code{\link[=mfpi]{mfpi()}}, \code{\link[=summary.mfpi]{summary.mfpi()}}
 
-[mfpi()], [print.mfpi()], [coef.mfpi()], [vcov.mfpi()],
-  [predict.mfpi()], [plot.mfpi()]
+\code{\link[=mfpi]{mfpi()}}, \code{\link[=print.mfpi]{print.mfpi()}}, \code{\link[=coef.mfpi]{coef.mfpi()}}, \code{\link[=vcov.mfpi]{vcov.mfpi()}},
+\code{\link[=predict.mfpi]{predict.mfpi()}}, \code{\link[=plot.mfpi]{plot.mfpi()}}
 
-[summary.mfpi()], [print.mfpi()], [coef.mfpi()], [vcov.mfpi()]
+\code{\link[=summary.mfpi]{summary.mfpi()}}, \code{\link[=print.mfpi]{print.mfpi()}}, \code{\link[=coef.mfpi]{coef.mfpi()}}, \code{\link[=vcov.mfpi]{vcov.mfpi()}}
 }

@@ -73,9 +73,11 @@ data("prostate", package = "mfp2")
 
 # Spline types
 
-Throughout, the degrees of freedom (df) of a spline term are the number
-of regression coefficients it adds to a model that already contains an
-intercept. This is the same convention used for the coefficients of FP
+The complexity of a spline term is set by its degrees of freedom (df).
+For a restricted cubic spline, the df follow from the number of knots,
+as in Harrell (2015). For a cubic B-spline, they follow from the cubic
+degree and the number of interior knots. The df are set in `rcs()` or
+`bs()`; the global `df` argument of `mfp2()` does not apply to spline
 terms.
 
 ## Restricted cubic splines
@@ -91,21 +93,21 @@ f(x) = \beta_1 x + \sum_{j=1}^{k-2} \beta_{j+1} S_j(x),
 $$
 
 where $S_1, \dots, S_{k-2}$ are nonlinear basis functions built from
-truncated cubic terms $(x - t_j)_+^3$. A term with $k$ knots therefore
-has
+truncated cubic terms $(x - t_j)_+^3$. A spline with $k$ knots,
+counting the two boundary knots, therefore has
 
 $$
-\text{df} = k - 1
+\text{df} = k - 1,
 $$
 
-coefficients: one linear and $k - 2$ nonlinear. `rcs(x, df = 4)` uses
-five knots; the default is `df = 4`. `rcs(x, df = 1)` is the linear term
-without knots; as for `fp(x, df = 1)`, only its inclusion is tested.
-For `bs()` the smallest `df` is 4.
+one linear part and $k - 2$ nonlinear parts. `rcs(x, df = 4)` allows at
+most five knots; the default is `df = 4`. With this default, `mfp2()`
+chooses among exclusion, a linear effect, and splines with df 2, 3 or 4
+(3, 4 or 5 knots). `rcs(x, df = 1)` is the linear term without knots; as
+for `fp(x, df = 1)`, only its inclusion is tested.
 
 When knots are not supplied, they are placed at the quantiles of $x$
-recommended by Harrell (2015, Table 2.3), which are also used by
-`rms::rcs()`:
+recommended by Harrell (2015, Table 2.3):
 
 | Knots $k$ | df | Quantiles                                          |
 |-----------|----|----------------------------------------------------|
@@ -115,34 +117,32 @@ recommended by Harrell (2015, Table 2.3), which are also used by
 | 6         | 5  | 0.05, 0.23, 0.41, 0.59, 0.77, 0.95                 |
 | 7         | 6  | 0.025, 0.1833, 0.3417, 0.50, 0.6583, 0.8167, 0.975 |
 
-As in `rms`, when fewer than 100 observations are available, the outer
-knots are placed at the fifth smallest and fifth largest values (when a
-frequent extreme value leaves fewer than five other observations, `rms`
-stops with an error, whereas `mfp2` keeps the quantile knots). Also as
-in `rms`, when the smallest or largest value is frequent (at least the
-proportion given by `options(fractied)`, default 0.05) but interior values
-are not, a knot is placed at the next distinct value and the remaining
-knots at quantiles of the values beyond it; when there are few distinct
-values, the interior distinct values are used as knots. One difference
-from `rms`: if heavily tied values force the alternative rule and it gives
-more knots than requested, `mfp2` keeps the two outer knots and the
-interior knots nearest the standard quantiles, so the requested df is
-never exceeded. The knots depend only on $x$, not on the outcome.
+If the smallest or largest value is frequent (at least the proportion
+set by `options(fractied)`, default 0.05), a knot is placed just inside
+it. With fewer than 100 observations, the outer knots move to the fifth
+smallest and fifth largest values, except on a side that already has
+such a knot, or when fewer than five other observations remain. If
+heavily tied values give more knots than requested, the two outer knots
+and the interior knots nearest the standard quantiles are kept, so the
+requested df is never exceeded. The knots depend only on $x$, not on the
+outcome.
 
 ## Cubic B-splines
 
-A cubic B-spline with boundary knots $a < b$ and $K$ interior knots is
-represented by $K + 4$ local basis functions that sum to one at every
-$x$. Because they sum to one, the full set reproduces the intercept,
-so one function is dropped, as in `splines::bs()` with its default
-`intercept = FALSE`. A term with $K$ interior knots therefore has
+A cubic B-spline is always cubic, and the model supplies its own
+intercept. A cubic curve without knots therefore uses 3 df (for $x$,
+$x^2$ and $x^3$), and each interior knot adds one more. A B-spline with
+$K$ interior knots thus has
 
 $$
-\text{df} = K + 3
+\text{df} = K + 3.
 $$
 
-coefficients. `bs(x, df = 6)` has three interior knots; the default is
-`df = 6`. By default, the boundary knots are the range of the data and
+`bs(x, df = 6)` allows at most three interior knots; the default is
+`df = 6`. With this default, `mfp2()` chooses among exclusion, a linear
+effect, and B-splines with df 4, 5 or 6 (1, 2 or 3 interior knots).
+There is no cubic candidate without knots, so the smallest is `df = 4`.
+By default, the boundary knots are the range of the data and
 the interior knots are placed at equally spaced quantiles, so the
 interior knots for `df = 6` are at the 25th, 50th and 75th
 percentiles. With user-supplied boundary knots, the quantiles are those of
@@ -164,9 +164,9 @@ value, including zero and negative values, and the knots are placed on
 the original scale of the covariate. Spline terms are therefore always
 fitted with shift 0 and scale 1. In both interfaces, a single `shift`
 or `scale` value applies to FP terms only, and a shift or scale
-requested for a spline term itself gives an error. This also means that the fitted spline function, its knots
-and its predictions are all expressed directly in the units of the
-covariate.
+requested for a spline term itself gives an error. This also means that
+the fitted spline function, its knots and its predictions are all
+expressed directly in the units of the covariate.
 
 ## Behaviour outside the boundary knots
 
@@ -230,8 +230,9 @@ test procedure used for FPs (Royston and Sauerbrei, 2008, Section
 4.10). It requires the maximum df of the spline and two significance
 levels, `select` for inclusion and `alpha` for the functional form.
 As for `fp()`, both are set per term, for example
-`rcs(x, select = 0.01, alpha = 0.05)`; their default `0.05` takes
-precedence over the `select` and `alpha` arguments of `mfp2()`.
+`rcs(x, select = 0.01, alpha = 0.05)`. If they are not set in the term,
+the term's default of 0.05 is used, not the global `select` and `alpha`
+arguments of `mfp2()`.
 For `rcs(x, df = 4)` it runs as follows:
 
 1. Test RCS(4) against the null model using 4 df and the `select`
@@ -346,7 +347,7 @@ fit_mixed
 The selected model contains a restricted cubic spline with 3 df for
 `x5`, an FP1 function with power 0, that is $\log(x6)$, for `x6`, and
 linear effects for `x1`, `x3` and `x10`. The categorical covariates
-are selected as single terms, and `x2`, `x7` and `x9` are excluded.
+are selected as single terms, and `x2`, `x7` and `x9` are removed.
 The spline and FP functions can be plotted together:
 
 ```{r mixed-plot, eval=has_ggplot2, fig.height=4}
@@ -466,8 +467,8 @@ Knots can be supplied with the `knots` argument of `rcs()`, `bs()`,
 `rcs_spec()` and `bs_spec()`. For RCS terms, the knots include both
 boundary knots, and the df is the number of knots minus one. For
 B-spline terms, `knots` gives the interior knots; the two boundary knots
-are supplied as `Boundary.knots` in `bs()` or `boundary_knots` in
-`bs_spec()`. The df is the number of interior knots plus three.
+are supplied as `boundary_knots` in both `bs()` and `bs_spec()`. The df
+is the number of interior knots plus three.
 If `df` is omitted, it is inferred from the knots. Nested
 candidates are then formed from subsets of the supplied knots as
 described above.
@@ -482,9 +483,12 @@ fit_knots <- mfp2(
 
 Here four knots give `df = 3`. Some practical limits apply:
 
-- Automatic knots require at least five distinct values.
-- If tied values lead to fewer distinct knot locations than requested,
-  the maximum df is reduced and a warning is given.
+- With automatic knots, a covariate with fewer than five distinct values
+  (positive values with `catzero` or `spike`) is modelled as linear, with
+  a warning.
+- If tied values give fewer knots than requested, or the spline cannot be
+  estimated, the maximum df is lowered with a warning, but not below
+  df = 2.
 - With user-supplied B-spline boundary knots inside the data range,
   automatic interior knots are placed using the observations inside
   the boundaries.

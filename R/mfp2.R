@@ -13,8 +13,11 @@
 #' Models can be specified with a formula and data frame or with a numeric
 #' predictor matrix and an outcome. Both interfaces use the same selection
 #' procedure. The formula interface is preferred for most users because it
-#' handles categorical predictors automatically. The matrix interface requires
-#' categorical predictors to be coded as numeric columns.
+#' handles categorical predictors automatically. Continuous predictors not
+#' wrapped in [fp()], [rcs()] or [bs()] are still assessed for nonlinearity,
+#' using the `df` argument (default 4). The matrix interface requires
+#' categorical predictors to be coded as numeric columns; use `term_groups`
+#' to treat related columns as one predictor.
 #' Supported regression models include Gaussian, binomial, Poisson, Gamma,
 #' inverse Gaussian, negative binomial, multinomial, and ordinal models.
 #' For time-to-event outcomes, `mfp2()` supports Cox, parametric survival,
@@ -39,12 +42,13 @@
 #' powers are `c(-2, -1, -0.5, 0, 0.5, 1, 2, 3)`.
 #'
 #' The `df` setting limits the maximum FP degree: `df = 1` allows only a
-#' linear effect, `df = 2` allows up to FP1, and the default `df = 4`
-#' allows up to FP2. Higher degrees can be allowed. Predictors with only
-#' two or three distinct values are restricted to `df = 1`. With four or
-#' five distinct values, a default or global `df` is capped at `2`, but
-#' an explicitly set predictor-specific value is retained. Selection may
-#' still omit a predictor or choose a simpler form. Predictors in `keep`
+#' linear effect, and `df = 2m` allows up to FPm, so `df = 2` allows up to
+#' FP1 and the default `df = 4` allows up to FP2. The maximum is also
+#' limited by the number of distinct values: predictors with two or three
+#' distinct values are restricted to `df = 1`, and predictors with four or
+#' five are capped at `df = 2`. This applies whether `df` is the default or
+#' set for that predictor; a warning is given when a value you set is
+#' lowered. Selection may still omit a predictor or choose a simpler form. Predictors in `keep`
 #' cannot be omitted, but their functional forms may still be selected.
 #' A selected FP1 with power `1` has the same fitted basis as the fixed
 #' linear form, but retains the FP power-search degrees of freedom. The
@@ -64,14 +68,19 @@
 #' details.
 #'
 #' @section Spline terms:
-#' A continuous predictor can be modelled with a restricted cubic spline,
-#' `rcs(x, df = 4)`, or a cubic B-spline, `bs(x, df = 6)`, in the formula
-#' interface. In the matrix interface, name the column in `splines`, for
-#' example `splines = c(age = "bspline", bmi = "rcs")`, or use [bs_spec()]
-#' and [rcs_spec()] for explicit knots or a different maximum df. A spline's
-#' `df` is its maximum number of coefficients, not an FP degree: an RCS with
+#' A continuous predictor can be modelled with a restricted cubic spline or
+#' a cubic B-spline. In the formula interface, use [rcs()] or [bs()], for
+#' example `rcs(x, df = 3)`. In the matrix interface, use `splines` with a
+#' named list of [rcs_spec()] or [bs_spec()], for example
+#' `splines = list(age = bs_spec(df = 5), bmi = rcs_spec(df = 3))`; a named
+#' character vector such as `splines = c(age = "bspline", bmi = "rcs")`
+#' uses the default settings. The default maximum `df` is 4 for RCS and 6
+#' for B-splines; when knots are supplied, `df` follows from them. A
+#' spline's `df` is its maximum number of coefficients: an RCS with
 #' `df = 4` has five knots, and a B-spline with `df = 6` has three interior
-#' knots. The `df` argument of `mfp2()` applies to FP terms only.
+#' knots. The global `df` argument of `mfp2()` does not apply to spline
+#' terms. With automatic knots, if the predictor has too few distinct values
+#' for the requested `df`, the maximum is lowered with a warning.
 #'
 #' Knots are placed once from the fitting observations, using the
 #' `rms::rcs()` rules for RCS and interior quantiles for B-splines, and are
@@ -91,12 +100,12 @@
 #' of `df`, at level `alpha`; the first form that does not fit significantly
 #' worse than the maximum is selected, and the maximum is kept if all are
 #' significantly worse. With `"aic"` or `"bic"`, the candidate (including
-#' removal) with the lowest score is selected. The top-level `keep`
-#' setting applies to spline terms. In a formula, as for `fp()`,
-#' `select` and `alpha` are set per term in `rcs()` or `bs()` (default `0.05`)
-#' and take precedence over the top-level values; in the matrix interface,
-#' the top-level `select` and `alpha` apply, and named values can target
-#' spline columns.
+#' exclusion) with the lowest score is selected. To stop a spline predictor
+#' from being removed, list it in the `keep` argument of `mfp2()`; `rcs()`
+#' and `bs()` have no `keep` option. In a formula, `select` and `alpha` are
+#' set per term in `rcs()` or `bs()` (default `0.05`) and take precedence
+#' over the top-level values; in the matrix interface, the top-level
+#' `select` and `alpha` apply, and named values can target spline columns.
 #'
 #' The selected number of spline coefficients is stored in `fp_powers` and
 #' `spline_selected_df`; a value of `1` means a linear effect, and `0` means
@@ -105,41 +114,45 @@
 #' Spline terms may use `catzero` or `spike` handling for a nonnegative
 #' predictor with exact zeros; automatic knots are then placed using the
 #' positive values only. With `catzero`, the zero indicator is part of every
-#' retained form. With `spike`, p-value selection has two stages, as for FP
-#' terms: stage 1 selects the spline df as above with the indicator in every
-#' non-null model; stage 2 tests dropping the indicator (1 df) and dropping
-#' the spline (its selected df) at level `alpha`, keeps the component(s)
-#' whose removal is significant, and keeps the one with the lower BIC when
-#' neither is. With `"aic"` or `"bic"`, the spline-only,
-#' spline-plus-indicator and indicator-only forms all compete. As for FP
-#' spike terms, a spike spline enters the backfitting cycles as linear plus
-#' indicator. `keep` prevents removal, but stage 2 can still retain only the
-#' indicator. As for FP terms, the spline-only candidate gives the zero group
-#' the value at which every spline column is zero, so comparisons with it
-#' depend on the spline type; the model with the indicator treats the zeros
-#' and the positive values as two subpopulations. See [rcs()] for details.
+#' retained form. With `spike`, p-value selection has two stages: stage 1
+#' selects the spline df as above with the indicator in every non-null
+#' model; stage 2 tests dropping the indicator (1 df) and dropping the
+#' spline (its selected df) at level `alpha`, keeps the component(s) whose
+#' removal is significant, and keeps the one with the lower BIC when neither
+#' is. With `"aic"` or `"bic"`, the spline-only, spline-plus-indicator and
+#' indicator-only forms all compete. A spike spline enters the backfitting
+#' cycles as linear plus indicator. `keep` prevents removal, but stage 2 can
+#' still retain only the indicator. The spline-only candidate gives the zero
+#' group the value at which every spline column is zero, so comparisons with
+#' it depend on the spline type; the model with the indicator treats the
+#' zeros and the positive values as two subpopulations. See [rcs()] for
+#' details.
 #'
-#' Spline terms are centered by default; set
-#' `center = FALSE` inside `rcs()` or `bs()` to leave a formula spline
-#' uncentered. They cannot use FP powers (including fixed powers), ACD,
-#' `zero` handling, shifting, scaling, `force_max_fp`, or `term_groups`. Spline calls must appear as
-#' standalone formula terms, automatic knots need
-#' at least five distinct values, and [mfpi()] does not support spline terms.
-#' `mfp2()` formulas take no interaction terms; use [mfpi()] for interactions.
-#' B-splines are extrapolated as cubic polynomials beyond their boundary
-#' knots, whereas RCS terms are linear there. See [rcs()], [bs()], and
-#' [bs_spec()] for details.
+#' Spline terms are centered by default; set `center = FALSE` inside
+#' `rcs()` or `bs()` to leave a formula spline uncentered. They cannot use
+#' powers (including fixed powers), ACD, `zero` handling, shifting,
+#' scaling, `force_max_fp`, or `term_groups`. Spline calls must appear as
+#' standalone formula terms. With automatic knots, a predictor with fewer
+#' than five distinct values (positive values, for `catzero` or `spike`) is
+#' modelled as linear, with a warning; explicit knots that cannot be
+#' estimated give an error. [mfpi()] does not support spline terms.
+#' `mfp2()` formulas take no interaction terms; use [mfpi()] for
+#' interactions. B-splines are extrapolated as cubic polynomials beyond
+#' their boundary knots, whereas RCS terms are linear there. See [rcs()],
+#' [bs()], and [bs_spec()] for details.
 #'
 #' @section Formula and matrix interfaces:
 #' For most users, the formula interface is the simpler choice:
 #' `mfp2(formula, data, ...)`. It handles factors automatically. Use [fp()]
-#' or [fp2()] to set options for individual continuous predictors; other
-#' predictors, including those added with `.`, use the applicable top-level
-#' settings. An `fp()` term has its own default `select = 0.05`, so set
-#' `select` inside the term if a different value is needed. Formulas may
-#' also include `offset()` and, for survival models, `strata()`. Terms that
-#' create several columns, other than factors, [rcs()] and [bs()] (for
-#' example `poly(x, 3)`, `splines::bs(x)` or `splines::ns(x)`), are not
+#' or [fp2()] for fractional polynomials, or [rcs()] or [bs()] for splines,
+#' to choose the form and set options for individual continuous predictors.
+#' Other predictors, including those added with `.`, use the `mfp2()`
+#' arguments such as `df`, `select` and `alpha`. Terms written with `fp()`,
+#' `fp2()`, `rcs()` or `bs()` have their own `select` and `alpha` (default
+#' `0.05`), so set these inside the term if different values are needed.
+#' Formulas may also include `offset()` and, for survival models,
+#' `strata()`. Terms that create several columns, other than factors,
+#' [rcs()] and [bs()] (for example `poly(x, 3)`, `splines::bs(x)` or `splines::ns(x)`), are not
 #' supported and give an error; use `term_groups` in the matrix interface
 #' for a fixed block of columns.
 #'
@@ -158,9 +171,9 @@
 #' and `"Gamma"` or `"inverse.gaussian"` for positive numeric outcomes.
 #' Use [negbin_family()] for negative-binomial count regression with a
 #' `"log"`, `"sqrt"`, or `"identity"` link; `"negbin"` is shorthand for
-#' `negbin_family(link = "log")`. The first five also accept a GLM family
-#' function or object, so you can choose a link supported by [stats::glm()].
-#' Quasi families are not supported.
+#' `negbin_family(link = "log")`. The first five can also be given as a
+#' family with a link, for example `binomial(link = "probit")`, using any
+#' link supported by [stats::glm()]. Quasi families are not supported.
 #'
 #' Binomial responses may be values from 0 to 1, a two-level factor, or a
 #' two-column matrix of success and failure counts. For a factor, the first
@@ -177,8 +190,9 @@
 #' For survival outcomes, use `"cox"` with a right-censored [survival::Surv()]
 #' response, [survreg_family()] for parametric survival regression, or
 #' [finegray_family()] for competing risks with a multi-state `Surv`
-#' response. The character values `"survreg"` and `"finegray"` use the
-#' respective default settings.
+#' response. `"survreg"` is shorthand for a Weibull model, and `"finegray"`
+#' takes the first event type as the event of interest; use the functions
+#' to choose otherwise.
 #'
 #' For clustered observations, use [gee_family()] with a Gaussian,
 #' binomial, Poisson, or Gamma response family. The response follows the
@@ -189,8 +203,8 @@
 #' identifies clusters; the package groups their observations before fitting.
 #' The optional `waves` argument specifies visit order within clusters.
 #' [gee_family()] sets the response family, working correlation,
-#' standard-error method, and scale settings. The final model is returned
-#' as a `geeglm` object.
+#' standard-error method, and the settings used for AIC and BIC selection.
+#' The final model is returned as a `geeglm` object.
 #'
 #' The default selection criterion for GEE models is `criterion = "aic"`;
 #' all other families default to `criterion = "pvalue"`.
@@ -212,12 +226,12 @@
 #' of clusters by default (or observations if
 #' `gee_family(qbic_penalty = "observations")`).
 #' The reference dispersion is estimated once from a full model containing all
-#' predictors at their maximum allowed FP degrees, unless supplied through
-#' `gee_family(reference_dispersion = ...)`. Reference powers are fixed from
-#' the permitted sets before the one reference fit. Geepack continues to
-#' estimate scale for each GEE
-#' fit; that fitted scale is used for fitting and reporting, not for these
-#' information-criterion comparisons. \eqn{p} counts
+#' predictors at their maximum allowed FP degree or spline `df`, unless
+#' supplied through `gee_family(reference_dispersion = ...)`. Its FP powers
+#' are chosen from the allowed sets without fitting candidate models.
+#' geepack continues to estimate scale for each GEE fit; that fitted scale is
+#' used for fitting and reporting, not for these information-criterion
+#' comparisons. \eqn{p} counts
 #' mean-model coefficients, including the intercept, plus an allowance for
 #' selecting FP powers. The first is an MFP-adjusted QICu score; the second
 #' is a package-specific BIC-like score.
@@ -232,8 +246,9 @@
 #' positive inputs. By default, `mfp2()` adds a shift when needed and chooses
 #' a power-of-ten scale for ordinary FP predictors to keep values numerically
 #' manageable during selection. ACD predictors may be shifted but are not
-#' scaled. Use `shift = 0` or `scale = 1` to turn off the corresponding
-#' automatic step for ordinary FP predictors.
+#' scaled, and spline terms are never shifted or scaled. Use `shift = 0` or
+#' `scale = 1` to turn off the corresponding automatic step for ordinary FP
+#' predictors.
 #'
 #' Predictors with exact-zero handling (`zero`, `catzero`, or `spike`) that
 #' contain exact zeros are not scaled automatically (their automatic scale is
@@ -277,10 +292,10 @@
 #' mfp2(y ~ age + race, data = dat, keep = "race")
 #' }
 #'
-#' Factors are not FP-transformed, and ACD and zero options do not apply
-#' to them. Ordered factors use their configured contrasts, which are
-#' polynomial by default. They are tested as a whole, rather than with a
-#' single trend test.
+#' Factors are not FP-transformed or modelled with splines, and ACD and zero
+#' options do not apply to them. Ordered factors use their configured
+#' contrasts, which are polynomial by default. They are tested as a whole,
+#' rather than with a single trend test.
 #'
 #' In the matrix interface, create the indicator or contrast columns yourself.
 #' Use `term_groups` to select columns representing one categorical predictor
@@ -305,8 +320,9 @@
 #' In the matrix interface, specify predictors in `acd_vars`. In a formula,
 #' use `fp(x, acd = TRUE)`. Model selection considers ACD-based forms,
 #' ordinary fractional polynomials, a linear effect, and exclusion of the
-#' predictor. If the predictor has fewer than five distinct values, standard
-#' MFP is used instead. ACD predictors may be shifted but are not scaled.
+#' predictor. If the predictor has fewer than five distinct values, it is
+#' modelled as an ordinary FP term instead, with a warning. ACD predictors
+#' may be shifted but are not scaled.
 #' Selection uses the ACD function-selection procedure with
 #' `criterion = "pvalue"`; with `"aic"` or `"bic"`, candidate models are
 #' compared using the chosen criterion.
@@ -325,14 +341,17 @@
 #' exact zeros.
 #'
 #' \itemize{
-#'   \item `zero` applies the continuous transformation to positive values
-#'     only. Its value at zero is set to zero before centering.
-#'   \item `catzero` transforms positive values in the same way as `zero`
-#'     and adds a binary variable that equals 1 when the predictor is zero
-#'     and 0 otherwise.
-#'   \item `spike` uses the spike-at-zero selection algorithm to decide whether
-#'   the final model includes the positive-value function, the zero indicator,
-#'   both, or neither.
+#'   \item `zero` applies the transformation to the positive values only.
+#'     The resulting positive component is zero in the zero group (x = 0),
+#'     before centering.
+#'   \item `catzero` uses the same positive component and adds a binary
+#'     indicator for the zero group (the zero indicator), equal to 1 when
+#'     x = 0 and 0 when x > 0.
+#'   \item `spike` uses the spike-at-zero selection algorithm to decide
+#'     whether the final model keeps both the zero indicator and the
+#'     positive component ("continuous + binary"), the positive component
+#'     only ("continuous only"), the zero indicator only ("binary only"),
+#'     or neither.
 #' }
 #'
 #' In the matrix interface, use `zero_vars`, `catzero_vars`, or `spike_vars`.
@@ -341,31 +360,31 @@
 #' `spike` request includes both `catzero` and `zero` handling. If ACD is
 #' also requested, its transformation uses positive values only.
 #' For spline terms, use `rcs(x, catzero = TRUE)` or `bs(x, spike = TRUE)` in
-#' a formula, or `catzero_vars` and `spike_vars` in the matrix interface. As
-#' for FP terms, the spline then describes the positive values only: its
+#' a formula, or `catzero_vars` and `spike_vars` in the matrix interface.
+#' The spline then describes the positive values only: its
 #' columns are zero at exact-zero rows (before centering), automatic knots
 #' are placed from the positive fitting values, and default B-spline boundary
-#' knots span the positive fitting values. `zero` alone does not apply to
-#' splines, which are defined at zero.
+#' knots span the positive fitting values. `zero` alone cannot be used with
+#' spline terms and gives an error.
 #' `catzero` retains the indicator with each selected spline form. With
 #' `spike`, selection considers the spline plus indicator, the spline alone,
-#' the indicator alone, and removal. When spike is ineligible, only an
+#' the indicator alone, and exclusion. When spike is ineligible, only an
 #' explicitly requested `catzero` remains. See **Spline terms**.
 #'
 #' Negative values cause an error and are never treated as zeros. These
-#' options do not apply to binary predictors. `zero` and `catzero` are
-#' ignored if the predictor has no exact zeros.
+#' options do not apply to binary predictors, and `zero` and `catzero` do
+#' not apply if the predictor has no exact zeros; in both cases they are
+#' turned off with a warning.
 #'
 #' Spike-at-zero selection requires at least `min_saz_prop` of observations
 #' with zero values and at least that proportion with positive values.
 #' The default is `0.10`. If either group is too small, spike-at-zero
-#' selection is skipped. Separately requested `zero` or `catzero` handling
-#' remains in effect. With `criterion = "pvalue"`, spike-at-zero selection uses
-#' a two-stage procedure controlled by `select` and `alpha`. With
-#' `criterion = "aic"` or `"bic"`, it uses a one-stage procedure that
-#' compares all candidate models directly. Further details on spike-at-zero
-#' modelling are given by Kipruto and Sauerbrei (2026).
-#'
+#' selection is skipped with a warning. Separately requested `zero` or
+#' `catzero` handling remains in effect. With `criterion = "pvalue"`,
+#' spike-at-zero selection uses a two-stage procedure controlled by `select`
+#' and `alpha`. With `criterion = "aic"` or `"bic"`, it uses a one-stage
+#' procedure that compares all candidate models directly. Further details on
+#' spike-at-zero modelling are given by Kipruto and Sauerbrei (2026).
 #'
 #' @section Subsetting:
 #' When you use `subset`, `mfp2()` determines automatic shifts and scales
@@ -374,7 +393,8 @@
 #' differ from a fit where the data were subset before calling `mfp2()`.
 #' Zero handling (`zero`, `catzero` and `spike`) is decided on the selected
 #' observations: if they contain no exact zeros, the option is turned off
-#' with a warning.
+#' with a warning. Spline knots are also placed using the selected
+#' observations.
 #'
 #' In the formula interface, you can select rows using a column of `data`.
 #' For example, if `dat` has a column called `group`, this fits the model
@@ -385,8 +405,9 @@
 #' }
 #'
 #' In the matrix interface, supply a logical vector or unique row numbers.
-#' The package applies the subset to `x`, `y`, `weights`, `offset`, and
-#' `strata` together. Row numbers retain the order you specify.
+#' The package applies the subset to `x`, `y`, `weights`, `offset`,
+#' `strata`, `id`, and `waves` together. Row numbers retain the order you
+#' specify.
 #'
 #' Use `subset` when analyses of different groups should use shifts and
 #' scales determined from the same full dataset. For cross-validation or
@@ -398,8 +419,9 @@
 #' `Surv(time, event)` with `0` for censoring and `1` for an event. For
 #' stratification, use `strata()` in a formula or the `strata` argument with
 #' matrix input. The separate `strata` argument in the formula interface is
-#' deprecated. Cox settings such as `ties`, `nocenter`, and `control` follow
-#' [survival::coxph()].
+#' deprecated. Cox settings such as `nocenter` and `control` follow
+#' [survival::coxph()]; `ties` may be `"efron"` (default) or `"breslow"`,
+#' but not `"exact"`.
 #'
 #' Parametric survival models use [survreg_family()] and return a `survreg`
 #' object. Here, `strata` allows separate scale parameters, as in
@@ -420,17 +442,32 @@
 #' class is the reference; use `multinomial_family(reference = ...)` to
 #' choose another.
 #'
-#' For each continuous predictor, the selected FP powers are shared across
-#' classes, but each non-reference class has its own coefficients. Selection
-#' degrees of freedom account for both the class-specific coefficients and
-#' the search for shared powers. The final fit inherits from `multinom`.
+#' Each continuous predictor has one functional form for all classes, while
+#' each non-reference class has its own coefficients for that form:
+#' \itemize{
+#'   \item For an FP term, the same FP powers are selected for all classes.
+#'     The degrees of freedom used in selection count the coefficients of
+#'     every non-reference class plus the search for the shared powers.
+#'   \item For a spline term, the same spline `df` (and knots) is selected for
+#'     all classes. The degrees of freedom used in selection count the spline
+#'     coefficients of every non-reference class.
+#' }
+#' The final fit inherits from `multinom`.
 #'
 #' @section Ordinal models:
-#' Use [ordinal_family()] when the outcome has at least three categories
-#' with a meaningful order. An ordered factor specifies that order.
-#' Otherwise, numeric values are ordered from smallest to largest, and
-#' character values and unordered factor levels are ordered alphabetically.
-#' For example, to set the order of named categories:
+#' Use `family = "ordinal"` or [ordinal_family()] when the outcome has at
+#' least three categories with a natural order, such as low, medium and high.
+#'
+#' The order of the categories is taken from the outcome as follows:
+#' \itemize{
+#'   \item An ordered factor keeps its own level order.
+#'   \item Numbers are ordered from smallest to largest.
+#'   \item Text values and unordered factors are ordered alphabetically. The
+#'     level order of an unordered factor is not used. A message shows the
+#'     order that was applied.
+#' }
+#'
+#' To set the order yourself, make the outcome an ordered factor:
 #'
 #' \preformatted{
 #' severity <- factor(
@@ -440,14 +477,13 @@
 #' )
 #' }
 #'
-#' The default `link = "logistic"` fits a proportional-odds model. It uses
-#' the same fitted function for each predictor when comparing higher outcome
-#' categories with lower ones. The final fit is an `orm` object and requires
-#' the optional `rms` package (version 7.0-0 or later). See [ordinal_family()]
-#' for case weights, other links, and
-#' how to interpret coefficient signs.
+#' The default `link = "logistic"` fits a proportional-odds model. Each
+#' predictor has the same effect at every cut-point between lower and higher
+#' categories. The final fit is an `orm` object and needs the `rms` package,
+#' version 7.0-0 or later. See [ordinal_family()] for case weights, other
+#' links, and how to interpret coefficient signs.
 #'
-#' @section Compatibility with the `mfp` package:
+#' @section Compatibility with the `mfp`, `splines` and `rms` packages:
 #' Both `mfp` and `mfp2` provide `fp()`. In formulas passed to `mfp2()`
 #' or `mfpi()`, `fp()` always uses the `mfp2` version, even when both
 #' packages are loaded. `fp()` and [fp2()] are equivalent in these formulas:
@@ -457,14 +493,18 @@
 #' fit2 <- mfp2(y ~ fp2(x1) + fp2(x2), data = dat)
 #' }
 #'
+#' In the same way, `bs()` and `rcs()` in an `mfp2()` formula always use the
+#' `mfp2` versions, even when the `splines` or `rms` package is loaded.
+#' Writing `splines::bs(x)` or `rms::rcs(x)` in full gives an error.
+#'
 #' @section Convergence and inference:
 #' MFP selection usually converges within 2–4 cycles. With `verbose = TRUE`,
 #' progress messages report when it converges. Lack of convergence involves
 #' oscillation between two or more models and is extremely rare. If selection
-#' does not converge within the allowed number of `cycles`, `mfp2()`
-#' returns the model obtained after the final cycle. Consider
-#' increasing `cycles`, changing `select` or `alpha`, or using
-#' `criterion = "aic"` or `"bic"`.
+#' does not converge within the allowed number of `cycles` (default 5),
+#' `mfp2()` gives a warning and returns the model obtained after the final
+#' cycle. Consider increasing `cycles`, changing `select` or `alpha`, or
+#' using `criterion = "aic"` or `"bic"`.
 #'
 #' Standard errors, confidence intervals, and p-values from the final model
 #' do not account for uncertainty from selecting predictors or their
@@ -484,17 +524,15 @@
 #' zero, catzero, or spike-at-zero modelling. Columns not listed are handled
 #' individually. A column named in `splines` cannot also appear in
 #' `term_groups`.
-#' @param splines For `mfp2.default()`, a named vector such as
-#'   `c(age = "bspline", bmi = "rcs")` for automatic knots, or a named list
-#'   of [bs_spec()] and [rcs_spec()] values for explicit knots and spline df.
-#'   Names must identify raw numeric columns of `x`. A spline's maximum df
-#'   is set only through `bs_spec(df = )` or `rcs_spec(df = )` (defaults 6 and
-#'   4, or inferred from supplied knots); the `df` argument applies to FP
-#'   columns only, and a named `df` entry for a spline column is an error.
-#'   `catzero_vars` and `spike_vars` apply by raw column name.
+#' @param splines For `mfp2.default()`, the columns of `x` to model with
+#'   splines. Use a named list of [rcs_spec()] or [bs_spec()], for example
+#'   `list(age = bs_spec(df = 5), bmi = rcs_spec(df = 3))`, or a named
+#'   character vector such as `c(age = "bspline", bmi = "rcs")` for the
+#'   default settings. Names must be numeric columns of `x`. Naming a spline
+#'   column in `df` is an error. See **Spline terms**.
 #' @param formula For `mfp2.formula()`, a model formula. Use [fp()] or [fp2()]
-#'   to set variable-specific FP, ACD, zero, catzero, or SAZ options, and
-#'   [rcs()] or [bs()] for spline terms. See **Spline terms**.
+#'   to set variable-specific FP, ACD, zero, catzero, or spike-at-zero
+#'   options, and [rcs()] or [bs()] for spline terms. See **Spline terms**.
 #'   Families that estimate an intercept do not support formulas containing
 #'   `0` or `-1` to omit it; these formulas are rejected. Cox and Fine--Gray
 #'   formulas are exempt because those models have no ordinary intercept.
@@ -513,67 +551,58 @@
 #' `subset` removes a response category, the matrix must have column names.
 #' When predicting for new data, supply the matching offset.
 #' @param subset Optional observations used for model selection and fitting.
-#' Formula calls accept an expression evaluated in `data` and the formula
-#' environment. Matrix calls accept a logical vector or unique numeric/integer
-#' row positions. Automatic shift and scale values are estimated before the
-#' subset is applied. See the Subsetting section.
-#' @param cycles Maximum number of MFP backfitting cycles. Default `5`.
-#' @param scale Divisor used when preparing predictors for FP selection.
-#' `NULL` chooses scales automatically; `1` turns off automatic scaling.
-#' In `mfp2.default()`, use a named value such as `c(age = 10)` to set
-#' one column's scale. In formulas, a single unnamed value applies to every
-#' term that does not set its own; use `fp()` or `fp2()` for one term.
-#' Binary and ACD predictors always use scale `1`. Predictors with exact-zero
-#' handling (`zero`, `catzero`, or `spike`) use an automatic scale of `1`; an
-#' explicitly supplied scale is still used. Spline terms are never scaled; in
-#' `mfp2.default()`, a named scale for a spline column is an error. See
-#' **Shifting, scaling, and centering**.
-#' @param shift Value added to predictors before FP transformation.
-#' `NULL` chooses shifts automatically; `0` turns off automatic shifting.
-#' In `mfp2.default()`, use a named value such as `c(age = 20)` to set
-#' one column's shift. In formulas, a single unnamed value applies to every
-#' term that does not set its own; use `fp()` or `fp2()` for one term.
-#' Binary and linear predictors, and those using exact-zero handling,
-#' always have shift `0`. Spline terms are never shifted; in
-#' `mfp2.default()`, a named shift for a spline column is an error. See
-#' **Shifting, scaling, and centering**.
-#' @param df Maximum FP complexity: `1` allows linear only, `2` allows up
-#' to FP1, and `4` allows up to FP2. The default is `4`. Selection may
-#' choose a simpler form or omit the predictor. In `mfp2.default()`, use
-#' a named value such as `c(age = 2)` for one column. In `mfp2.formula()`,
-#' the top-level value applies only to terms outside `fp()` or `fp2()`;
-#' those terms default to `df = 4` unless set explicitly, for example
-#' `fp(age, df = 2)`. Predictors with few distinct values may be limited
-#' to a simpler form. `df` does not apply to spline terms: set their maximum
-#' number of coefficients with `rcs(x, df = )` or `bs(x, df = )` in a formula,
-#' or with [rcs_spec()] or [bs_spec()] in `splines`. A single matrix `df`
-#' value applies to FP columns only, and a named `df` entry for a spline
-#' column is an error. See **Fractional-polynomial model selection** and
-#' **Spline terms**.
-#' @param center If `TRUE` (default), center predictors after any FP or ACD
-#' transformation; `FALSE` leaves them uncentered. Continuous terms use
-#' their mean and binary terms use their lower observed value in the data.
-#' Centering does not change fitted values. In `mfp2.default()`,
-#' use one logical value for all predictors or a named vector for selected
-#' columns; unspecified columns use `TRUE`. In `mfp2.formula()`, the
-#' top-level value applies only to terms outside `fp()`, `fp2()`, `rcs()`, or
-#' `bs()`; set `center` inside a term to choose its behavior.
-#' @param family Model family; default `"gaussian"`. Supported GLM families
-#' are `"gaussian"`, `"binomial"`, `"poisson"`, `"Gamma"`, and
-#' `"inverse.gaussian"`, supplied as a name, function, or family object.
-#' Quasi families are not supported. Use [negbin_family()] for
-#' negative-binomial models, choosing a `"log"` (default), `"sqrt"`, or
-#' `"identity"` link; `"negbin"` is shorthand for
-#' `negbin_family(link = "log")`. Use `"multinomial"` or
-#' [multinomial_family()] for multinomial models;
-#' `"ordinal"` or [ordinal_family()] for cumulative-link ordinal models;
-#' `"cox"` for Cox models; [survreg_family()] for parametric survival
-#' models; [finegray_family()] for Fine--Gray models; or [gee_family()]
-#' for generalized estimating equations. GEE supports Gaussian,
-#' binomial, Poisson, and Gamma response families, but not
-#' negative-binomial responses.
-#' @param fitter Backend for GLM candidate fits during the FP search.
-#' `"base"` (default) uses [stats::glm.fit()]; `"fastglm"` uses the
+#' In a formula call, give an expression evaluated in `data` and then in the
+#' formula environment. In a matrix call, give a logical vector or unique row
+#' numbers. See **Subsetting**.
+#' @param cycles Maximum number of selection cycles. Default `5`. See
+#' **Convergence and inference**.
+#' @param scale Divisor applied to FP predictors during selection. `NULL`
+#' (default) chooses it automatically, and `1` turns automatic scaling off.
+#' In `mfp2.default()`, a single value applies to all columns, and a named
+#' value such as `c(age = 10)` sets one column. In a formula, a single value
+#' applies to every term that does not set its own. Use `fp(x, scale = )`
+#' for one term. See **Shifting, scaling, and centering**.
+#' @param shift Value added to FP predictors before transformation. `NULL`
+#' (default) chooses it automatically, and `0` turns automatic shifting off.
+#' In `mfp2.default()`, a single value applies to all columns, and a named
+#' value such as `c(age = 20)` sets one column. In a formula, a single value
+#' applies to every term that does not set its own. Use `fp(x, shift = )`
+#' for one term. See **Shifting, scaling, and centering**.
+#' @param df Maximum FP complexity: `1` allows a linear effect only, and
+#' `2m` allows up to FPm. The default `4` allows up to FP2. In
+#' `mfp2.default()`, a single value applies to all FP columns, and a named
+#' value such as `c(age = 2)` sets one column. In a formula, this value
+#' applies to continuous terms written without `fp()`, `fp2()`, `rcs()` or
+#' `bs()`. Use `fp(x, df = )` for one term. Predictors with few distinct
+#' values get a lower maximum. `df` does not apply to spline terms. See
+#' **Fractional-polynomial model selection** and **Spline terms**.
+#' @param center If `TRUE` (default), center predictors after
+#' transformation. `FALSE` leaves them uncentered. In `mfp2.default()`, use
+#' one logical value for all predictors or a named vector for selected
+#' columns. Unspecified columns use `TRUE`. In a formula, this value applies
+#' to terms written without `fp()`, `fp2()`, `rcs()` or `bs()`. Set `center`
+#' inside those terms to choose it for them. See **Shifting, scaling, and
+#' centering**.
+#' @param family Model family. Default `"gaussian"`. One of:
+#'   \itemize{
+#'     \item A standard GLM family: `"gaussian"`, `"binomial"`, `"poisson"`,
+#'       `"Gamma"` or `"inverse.gaussian"`. Give it as a name (upper or lower
+#'       case), a function such as `poisson`, or a family object such as
+#'       `binomial(link = "probit")`. A name or function uses the family's
+#'       default link. A family object may use any link the family allows;
+#'       see [stats::family()]. Quasi families are not allowed.
+#'     \item `"cox"` for a Cox proportional-hazards model with a
+#'       right-censored [survival::Surv()] response.
+#'     \item A family specification from [negbin_family()],
+#'       [multinomial_family()], [ordinal_family()], [survreg_family()],
+#'       [finegray_family()] or [gee_family()]. The names `"negbin"`,
+#'       `"multinomial"`, `"ordinal"`, `"survreg"` and `"finegray"` are
+#'       shorthand for these with their default settings.
+#'   }
+#'   See **Model families and responses** for the response each family
+#'   needs.
+#' @param fitter Backend for GLM candidate fits during selection.
+#' `"base"` (default) uses [stats::glm.fit()]. `"fastglm"` uses the
 #' optional `fastglm` package. If `fastglm` is unavailable, ordinary GLMs
 #' use the base backend with a warning. Negative-binomial models
 #' always use `fastglm` and require version 0.1.5 or later. Survival,
@@ -581,43 +610,34 @@
 #' this setting.
 #' @param criterion Model-selection criterion: `"pvalue"`, `"aic"`, or
 #' `"bic"`. If `NULL` (default), `"aic"` is used for GEE models
-#' ([gee_family()]) and `"pvalue"` for all other families. Supply
-#' `criterion = "pvalue"` explicitly to use robust Wald p-value selection for
-#' GEE models. With `"pvalue"`, `select` controls predictor
-#' inclusion and `alpha` controls FP and spline functional-form and
-#' spike-at-zero component comparisons. With `"aic"` or `"bic"`, the model
-#' with the lowest score is selected. For GEE models, `"aic"` and `"bic"` use
-#' quasi-likelihood based scores (QIC and QBIC); see
-#' **Generalized estimating equations**.
-#' @param select Significance level for predictor inclusion when
-#' `criterion = "pvalue"`; default `0.05`. In `mfp2.default()`, a single
-#' value applies to all predictors. A named vector sets the selection level
-#' for the specified predictors; all others use the default of `0.05`. In
-#' `mfp2.formula()`, the top-level value applies only to terms outside
-#' `fp()` or `fp2()`, including spline terms; `fp()` and `fp2()` terms each
-#' default to `0.05` unless set explicitly, for example
-#' `fp(x, select = 1)`. Under p-value selection, `select = 1` forces
-#' inclusion. For spike-at-zero terms, `select`
-#' controls initial inclusion; `alpha` controls subsequent component
-#' removal. `select` does not affect AIC or BIC selection; use `keep`
-#' to retain a term under those criteria.
+#' ([gee_family()]) and `"pvalue"` for all other families. With `"pvalue"`,
+#' `select` controls whether a predictor is kept and `alpha` controls the
+#' choice of its form. With `"aic"` or `"bic"`, the model with the lowest
+#' score is selected. See **Generalized estimating equations** for the GEE
+#' scores.
+#' @param select Significance level for keeping a predictor when
+#' `criterion = "pvalue"`. Default `0.05`. In `mfp2.default()`, a single
+#' value applies to all predictors, and a named vector sets values for the
+#' named predictors. In a formula, this value applies to terms written
+#' without `fp()`, `fp2()`, `rcs()` or `bs()`. Those terms have their own
+#' `select` (default `0.05`). `select = 1` keeps the predictor in the model.
+#' `select` has no effect with AIC or BIC; use `keep` instead. For
+#' spike-at-zero terms, see **Zero, catzero, and spike-at-zero modelling**.
 #' @param alpha Significance level for choosing between FP or spline forms
-#' when `criterion = "pvalue"`; default `0.05`. A simpler form is chosen only
-#' when its comparison p-value is greater than `alpha`, so `alpha = 1`
-#' prevents this simplification. For spike-at-zero terms, `alpha` also
-#' controls tests that remove either component. In `mfp2.default()`,
-#' a single value applies to all predictors. A named vector sets values
-#' for specified predictors; all others use `0.05`. In
-#' `mfp2.formula()`, the top-level value applies only to terms outside
-#' `fp()` or `fp2()`, including spline terms. Set `alpha` within `fp()` or
-#' `fp2()` to change it for those terms. `alpha` does not affect AIC or BIC
-#' selection.
+#' when `criterion = "pvalue"`. Default `0.05`. A simpler form is chosen
+#' only when its comparison p-value is greater than `alpha`, so `alpha = 1`
+#' prevents simplification. In `mfp2.default()`, a single value applies to
+#' all predictors, and a named vector sets values for the named predictors.
+#' In a formula, this value applies to terms written without `fp()`,
+#' `fp2()`, `rcs()` or `bs()`. Those terms have their own `alpha` (default
+#' `0.05`). `alpha` has no effect with AIC or BIC. For spike-at-zero terms,
+#' see **Zero, catzero, and spike-at-zero modelling**.
 #' @param keep Character vector naming predictors to retain in the final
 #' model under any selection criterion. For a formula interface, use a
-#' predictor name  from the formula, such as `keep = "age"`. For a matrix
+#' predictor name from the formula, such as `keep = "age"`. For a matrix
 #' interface, use a column name from `x` or a name in `term_groups`. Keeping a
 #' predictor does not prevent selection of a simpler functional form.
-#' @param xorder Order in which predictors are examined during backfitting:
+#' @param xorder Order in which predictors are examined during selection:
 #' `"ascending"` (default), `"descending"`, or `"original"`.
 #' To rank predictors, each is tested as a whole by removing it from
 #' the full starting model. `"ascending"` visits the smallest
@@ -625,37 +645,32 @@
 #' the input term order.
 #' @param powers Optional named list of candidate FP powers for individual
 #' predictors, for example `list(age = c(0, 1, 2))`. Predictors not named
-#' use `c(-2, -1, -0.5, 0, 0.5, 1, 2, 3)`, where `0` denotes a
-#' logarithm. Each list element must contain at least one finite numeric
-#' power; duplicate powers are removed. Use the predictor's column name
-#' as the list name. To allow only a linear effect, set `df = 1`. Powers
-#' supplied inside `fp()` or `fp2()` take precedence over this list.
-#' Powers cannot be given for spline terms. For predictors in
-#' `fixed_powers_vars`, the vector is the exact FP power tuple to fit,
-#' not a candidate set, and duplicates are kept.
-#' @param ties Method for handling tied event times in Cox and Fine--Gray models.
-#' Supported values are `"efron"` (default) and `"breslow"`. `"exact"` is not
-#' supported. The argument has no effect for other families. See
-#' [survival::coxph()] for details.
+#' use the default powers (see **Fractional-polynomial model selection**).
+#' Each list element must contain at least one finite numeric power, and
+#' duplicate powers are removed. Use the predictor's column name as the list
+#' name. To allow only a linear effect, set `df = 1`. Powers supplied inside
+#' `fp()` or `fp2()` take precedence over this list. Powers cannot be given
+#' for spline terms. For predictors in `fixed_powers_vars`, the vector is
+#' the exact FP power tuple to fit, not a candidate set, and duplicates are
+#' kept.
+#' @param ties Method for tied event times in Cox and Fine--Gray models:
+#' `"efron"` (default) or `"breslow"`. Ignored for other families. See
+#' **Survival models**.
 #' @param strata Optional stratification for Cox, parametric survival, and
 #' Fine--Gray models. In `mfp2.default()`, supply one stratum label per
 #' observation as a vector or factor. To stratify by several variables,
 #' supply a matrix or data frame with one variable per column. In
 #' `mfp2.formula()`, put `strata(...)` in the formula. The separate
-#' `strata` argument is deprecated for formula fits; if both are supplied,
-#' the formula term takes precedence.
+#' `strata` argument is deprecated for formula fits. If both are supplied,
+#' the formula term takes precedence. See **Survival models**.
 #' @param id A subject or cluster identifier, with one value per observation.
 #' Use the same ID for observations from the same subject or cluster. IDs
-#' cannot be missing. Fine--Gray models require `id` for start--stop
-#' multi-state data; it is optional when there is one row per subject. GEE
-#' models always require `id` and group observations by cluster before
-#' fitting, preserving their order within each cluster. Fitted values,
-#' residuals, predictions without `newdata` and the stored data are
-#' returned in the order of the rows used for fitting (after `subset`),
-#' not the grouped order. `gee_input_row_order` records the grouped order
-#' used by the engine objects `geese` and `data`. In formula fits,
-#' `id` is looked up first in `data`, then in the formula environment. It
-#' is not used by other model families.
+#' cannot be missing. GEE models always require `id`. Fine--Gray models
+#' require it for start--stop multi-state data, and it is optional when
+#' there is one row per subject. Other families do not use it. Fitted
+#' values, residuals, and predictions without `newdata` are returned in the
+#' order of the rows used for fitting (after `subset`). In formula fits,
+#' `id` is looked up first in `data`, then in the formula environment.
 #' @param waves Optional index giving the order of repeated observations
 #' within each `id` cluster in GEE models. Supply one positive integer per
 #' observation; values must be unique within each cluster. `waves` does not
@@ -667,11 +682,10 @@
 #' [survival::coxph()]. Set `NULL` to allow all predictor columns to be
 #' centered. Ignored for other model families.
 #' @param acd_vars Character vector naming continuous columns of `x` to
-#' consider for approximate cumulative distribution (ACD) modelling.
-#' ACD functions are compared with simpler alternatives and need not be
-#' selected. Applies only to `mfp2.default()`; in formulas, use
-#' `fp(x, acd = TRUE)` or `fp2(x, acd = TRUE)`. Spline columns cannot use
-#' ACD. See **ACD modelling**.
+#' consider for approximate cumulative distribution (ACD) modelling. Applies
+#' only to `mfp2.default()`. In formulas, use `fp(x, acd = TRUE)` or
+#' `fp2(x, acd = TRUE)`. Spline columns cannot use ACD. See **ACD
+#' modelling**.
 #' @param acdx Deprecated compatibility alias for `acd_vars` in
 #' `mfp2.default()`. Use `acd_vars` in matrix interface.
 #' @param ftest Logical. If `TRUE`, use F-tests for selection in ordinary
@@ -687,62 +701,60 @@
 #' survival models, and [geepack::geese.control()] for GEE models.
 #' Multinomial models accept `maxit` (default 1000), `reltol`, `abstol`,
 #' `trace`, and `MaxNWts`; ordinal models accept `maxit`, `eps`, `tol`, and `trace`.
-#' @param zero_vars Names of nonnegative continuous predictors with exact zeros.
-#' Only positive values are transformed; zeros remain zero before centering.
-#' If a predictor is also in `acd_vars`, ACD is fitted using only its positive
-#' values. The shift is fixed at zero. Applies to `mfp2.default()` only; in
-#' formulas, use `fp(x, zero = TRUE)`. Negative values are rejected. Spline
-#' columns cannot use `zero_vars`. See zero and spike-at-zero modelling
-#' section.
+#' @param zero_vars Names of nonnegative continuous predictors whose
+#' transformation is applied to positive values only, with zeros kept at
+#' zero. Applies only to `mfp2.default()`. In formulas, use
+#' `fp(x, zero = TRUE)`. Spline columns cannot use `zero_vars`. See
+#' **Zero, catzero, and spike-at-zero modelling**.
 #' @param catzero_vars Names of nonnegative continuous predictors with exact
-#' zeros. Positive values are transformed, and a separate indicator for zero
-#' values is added to the model. This also enables `zero_vars` behavior for
-#' each predictor. Applies to `mfp2.default()` only; in formulas, use
-#' `fp(x, catzero = TRUE)`. Negative values are rejected. For a spline
-#' column, the spline is evaluated on positive values, is zero at exact
-#' zeros, and the indicator is added alongside it; in formulas, use
-#' `rcs(x, catzero = TRUE)` or
-#' `bs(x, catzero = TRUE)`. See the zero and spike-at-zero modelling section.
+#' zeros. As for `zero_vars`, and a separate indicator for zero values is
+#' added to the model. Applies only to `mfp2.default()`. In formulas, use
+#' `fp(x, catzero = TRUE)`, `rcs(x, catzero = TRUE)` or
+#' `bs(x, catzero = TRUE)`. Spline columns may be named here. See
+#' **Zero, catzero, and spike-at-zero modelling**.
 #' @param spike_vars Names of nonnegative continuous predictors to assess with
-#' spike-at-zero selection. The model may retain the transformed positive
-#' values, an indicator for zeros, or both. Selection uses two-stage tests
-#' when `criterion = "pvalue"` and compares candidate models when using AIC
-#' or BIC. Each group must meet `min_saz_prop`; binary predictors are
-#' ineligible. Ineligible requests are ignored. Applies to `mfp2.default()`
-#' only; in formulas, use `fp(x, spike = TRUE)`, or `rcs(x, spike = TRUE)`
-#' and `bs(x, spike = TRUE)` for spline terms. Spline columns may be named
-#' here.
+#' spike-at-zero selection. The model may keep the positive component, the
+#' zero indicator, both, or neither. Applies only to
+#' `mfp2.default()`. In formulas, use `fp(x, spike = TRUE)`,
+#' `rcs(x, spike = TRUE)` or `bs(x, spike = TRUE)`. Spline columns may be
+#' named here. If a predictor is not eligible, `mfp2()` gives a warning and
+#' models it without spike-at-zero, keeping any `zero_vars` or
+#' `catzero_vars` setting. See **Zero, catzero, and spike-at-zero
+#' modelling**.
 #' @param min_saz_prop Minimum proportion of observations required in each
 #' group (`x = 0` and `x > 0`) for spike-at-zero selection. Must be strictly
-#' between 0 and 0.5; default `0.10`. Predictors that do not meet this threshold
-#' are not assessed. In large samples, a lower threshold may still leave
-#' enough observations in each group.
-#' @param force_max_fp_vars Names of predictors whose most complex permitted
+#' between 0 and 0.5. Default `0.10`. Predictors that do not meet this
+#' threshold are modelled without spike-at-zero, with a warning. In large
+#' samples, a lower threshold may still leave enough observations in each
+#' group.
+#' @param force_max_fp_vars Names of predictors whose most complex allowed
 #' form should be kept in the model, regardless of the selection criterion.
-#' The maximum is set by `df`; when `df = 1`, it is a linear form. For an
-#' eligible predictor in `spike_vars`, both the zero indicator and the most
-#' complex permitted function of positive values are kept. Default `NULL`.
-#' Applies to `mfp2.default()` only; in formulas, use
+#' The maximum is set by `df`, after any lowering for predictors with few
+#' distinct values. When it is `1`, the form is linear. For an eligible
+#' spike-at-zero predictor, the zero indicator is kept as well. Default
+#' `NULL`. Applies only to `mfp2.default()`. In formulas, use
 #' `fp(x, force_max_fp = TRUE)`. For a spline column, the maximum spline
-#' (and its zero indicator, when present) is kept; in formulas, use
+#' (and its zero indicator, when present) is kept. In formulas, use
 #' `rcs(x, force_max = TRUE)` or `bs(x, force_max = TRUE)`. Under p-value
-#' selection, `rcs(x, select = 1, alpha = 1)` has the same effect.
+#' selection, `select = 1` and `alpha = 1` have the same effect.
 #' @param fixed_powers_vars Names of predictors whose FP powers are fixed by
 #' the user rather than estimated. Each must have its exact power tuple in
 #' `powers`, e.g. `powers = list(x = c(0, 1))` for FP2(0, 1); repeated
 #' powers such as `c(0, 0)` give repeated-power FPs and order does not matter.
 #' For a tuple of length `m`, `df` is set to `2m`, but the term counts only
 #' `m` df (plus one for a zero indicator) in tests, AIC/BIC and `df_final`,
-#' because no powers are estimated. Only inclusion is tested: under p-value
-#' selection the function is compared with removal at `select`; `alpha` is
-#' used only in spike-at-zero stage 2. `keep`, `select = 1` or
-#' `force_max_fp_vars` keep the term. `zero_vars`, `catzero_vars` and
-#' `spike_vars` are allowed; `acd_vars`, spline columns and `term_groups`
-#' columns are not. Choose the powers before seeing the data, otherwise
-#' tests and p-values are invalid. A shift (see `shift`) changes the fixed
-#' function. If the fixed function duplicates other columns of the model
-#' (for example `x^2` beside a predictor equal to `x^2`), `mfp2()` stops and
-#' names the duplicated variable. Default `NULL`. In formulas, use
+#' because no powers are estimated. The distinct-value limit on `df` does
+#' not apply, but a predictor needs more distinct values than it has powers.
+#' Only inclusion is tested: under p-value selection the function is
+#' compared with removal at `select`; `alpha` is used only in spike-at-zero
+#' stage 2. `keep`, `select = 1` or `force_max_fp_vars` keep the term.
+#' `zero_vars`, `catzero_vars` and `spike_vars` are allowed; `acd_vars`,
+#' spline columns and `term_groups` columns are not. Choose the powers
+#' before seeing the data, otherwise tests and p-values are invalid. A shift
+#' (see `shift`) changes the fixed function. If the fixed function
+#' duplicates other columns of the model (for example `x^2` beside a
+#' predictor equal to `x^2`), `mfp2()` stops and names the duplicated
+#' variable. Default `NULL`. In formulas, use
 #' `fp(x, powers = c(0, 1), fixed_powers = TRUE)`.
 #' @param verbose Logical. If `TRUE`, print progress messages during model
 #' fitting, including candidate tables for RCS and B-spline terms. Their DF
@@ -1061,20 +1073,31 @@
 #'   }
 #'
 #'   \item{fp_terms}{
-#'     A data frame with one row per model term. It records the MFP complexity
-#'     setting (`df_setting`) separately from the initial and final model degrees
-#'     of freedom (`df_initial` and `df_final`), together with selection settings,
-#'     selected status, searched-FP identity (`searched_fp`),
-#'     fractional-polynomial powers, the ACD, zero, catzero, and spike settings
-#'     actually applied after validation and eligibility checks, `prop_zero`
-#'     for retained spike-at-zero terms, and `fixed_powers` (`TRUE` for terms
-#'     whose FP powers were given by the user; their `df_final` counts
-#'     coefficients only).
+#'     A data frame with one row per model term. Its columns include:
+#'     \itemize{
+#'       \item `df_setting`: the df used for the term, after any lowering
+#'         for few distinct values.
+#'       \item `df_initial` and `df_final`: the degrees of freedom of the term
+#'         in the initial and final model.
+#'       \item `select`, `alpha` and `selected`: the selection settings and
+#'         whether the term is in the final model.
+#'       \item `acd`, `zero`, `catzero`, `spike` and `spike_dec`: the
+#'         settings actually used, after any were turned off with a warning.
+#'         `prop_zero` gives the proportion of zeros for spike-at-zero terms.
+#'       \item `power1`, `power2`, ...: the selected FP powers.
+#'       \item `searched_fp`: `TRUE` when the final FP form was chosen from
+#'         the FP candidates, so its power counts in the df, even if that
+#'         power is 1. `FALSE` for a plain linear term.
+#'       \item `fixed_powers`: `TRUE` for terms whose FP powers you set. Their
+#'         `df_final` counts coefficients only.
+#'       \item `spline_df`: for spline terms, the same value as
+#'         `spline_selected_df`.
+#'     }
 #'   }
 #'
 #'   \item{fp_powers}{
 #'     A named list containing the selected fractional-polynomial powers for
-#'     each model term. Terms excluded from the final model contain missing
+#'     each model term. Terms removed from the final model contain missing
 #'     powers. For spline terms the entry is the selected number of spline
 #'     coefficients instead (see `spline_selected_df`).
 #'   }
@@ -1141,7 +1164,7 @@
 #' components may change between package versions.
 #'
 #' @references
-#' Royston, P. and Sauerbrei, W., 2008. \emph{Multivariable Model - Building:
+#' Royston, P. and Sauerbrei, W., 2008. \emph{Multivariable Model-Building:
 #' A Pragmatic Approach to Regression Analysis based on Fractional Polynomials
 #' for Modelling Continuous Variables. John Wiley & Sons.}\cr
 #'
@@ -1151,10 +1174,14 @@
 #' Pan, W., 2001. \emph{Akaike's information criterion in generalized
 #' estimating equations. Biometrics, 57(1): 120--125.}\cr
 #'
+#' Fine, J. P. and Gray, R. J., 1999. \emph{A proportional hazards model for
+#' the subdistribution of a competing risk. Journal of the American
+#' Statistical Association, 94(446): 496--509.}\cr
+#'
 #' Sauerbrei, W., Meier-Hirmer, C., Benner, A. and Royston, P., 2006.
 #' \emph{Multivariable regression model building by using fractional
 #' polynomials: Description of SAS, STATA and R programs.
-#' Comput Stat Data Anal, 50(12): 3464-85.}\cr
+#' Computational Statistics & Data Analysis, 50(12): 3464-3485.}\cr
 #'
 #' Royston, P. 2014. \emph{A smooth covariate rank transformation for use in
 #' regression models with a sigmoid dose-response function.
@@ -1166,7 +1193,8 @@
 #'
 #' Sauerbrei, W. and Royston, P., 1999. \emph{Building multivariable prognostic
 #' and diagnostic models: transformation of the predictors by using fractional
-#' polynomials. J Roy Stat Soc a Sta, 162:71-94.}\cr
+#' polynomials. Journal of the Royal Statistical Society: Series A,
+#' 162(1): 71-94.}\cr
 #'
 #' Sauerbrei, W., Kipruto, E. and Balmford, J., 2023. \emph{Effects of influential
 #' points and sample size on the selection and replicability of multivariable
@@ -1174,7 +1202,7 @@
 #'
 #' Becher, H., Lorenz, E., Royston, P. and Sauerbrei, W., 2012. \emph{Analysing
 #' covariates with spike at zero: a modified FP procedure and conceptual issues.
-#' Biometrical journal, 54(5), pp.686-700.}\cr
+#' Biometrical Journal, 54(5), pp.686-700.}\cr
 #'
 #' Lorenz, E., Jenkner, C., Sauerbrei, W. and Becher, H., 2019. \emph{Modeling exposures
 #' with a spike at zero: simulation study and practical application to survival data.
@@ -1189,11 +1217,11 @@
 #' Survival Analysis. 2nd edition. Springer.}
 #'
 #' @seealso
-#' [fp()], [fp2()], [rcs()], [bs()], [bs_spec()], [summary.mfp2()],
-#' [coef.mfp2()], [predict.mfp2()], [plot.mfp2()],
+#' [fp()], [fp2()], [rcs()], [bs()], [rcs_spec()], [bs_spec()],
+#' [summary.mfp2()], [coef.mfp2()], [predict.mfp2()], [plot.mfp2()],
 #' [get_selected_variable_names()], [transform_vector_fp()],
-#' [gee_family()], [multinomial_family()], [ordinal_family()],
-#' [survreg_family()], [finegray_family()]
+#' [gee_family()], [negbin_family()], [multinomial_family()],
+#' [ordinal_family()], [survreg_family()], [finegray_family()]
 #'
 #' @export
 mfp2 <- function(x, ...) {
@@ -2164,6 +2192,7 @@ mfp2.default <- function(x,
   # The same private metadata path used by the formula interface then drives
   # spline selection. Other raw predictors retain their existing FP settings.
   matrix_spline_data <- NULL
+  df_typed_input <- NULL
   if (!is.null(splines)) {
     validate_variable_names(zero, "zero_vars", colnames(x))
     validate_variable_names(acdx, "acd_vars", colnames(x))
@@ -2193,6 +2222,7 @@ mfp2.default <- function(x,
       matrix_spline_data, df, alpha, select, center, shift, scale, powers
     )
     df <- options$df
+    df_typed_input <- options$df_typed
     alpha <- options$alpha
     select <- options$select
     center <- options$center
@@ -2252,6 +2282,12 @@ mfp2.default <- function(x,
   )
   spline_specs <- attr(x, "mfp2_spline_specs", exact = TRUE)
   attr(x, "mfp2_spline_specs") <- NULL
+  # Formula dispatch records which predictors had df typed by the user, so
+  # that only those get a warning when the distinct-value cap lowers df.
+  if (is.null(df_typed_input)) {
+    df_typed_input <- attr(x, "mfp2_df_typed", exact = TRUE)
+  }
+  attr(x, "mfp2_df_typed") <- NULL
   center_method <- attr(x, "mfp2_center_method", exact = TRUE)
   attr(x, "mfp2_center_method") <- NULL
   preprocessing <- extract_preprocess_matrix(x)
@@ -2975,44 +3011,39 @@ mfp2.default <- function(x,
   }
 
   # Step 14: Assign effective df per predictor -----------------------------------
-  # An unnamed scalar retains the historical scalar-default cardinality rules.
-  # For named inputs, explicitly supplied values retain the historical vector
-  # behavior, while omitted values filled from the package default receive the
-  # ordinary scalar-default cardinality reductions.
+  # Merge df from every source first, then apply the distinct-value cap once,
+  # in the same way for every predictor: a global value, the package default,
+  # a named df entry, or fp(x, df = ) in a formula. Only a df typed for one
+  # predictor (a named entry or fp(x, df = )) produces a warning when lowered;
+  # a global value or a default is lowered silently.
   if (df_global_scalar) {
     # A scalar df controls ordinary continuous predictors. Explicitly mapped
     # terms are supplied fixed linear design blocks, so assign df = 1 to their
-    # raw columns before applying cardinality rules to the remaining columns.
-    df_default <- expand_scalar_df_for_mapped_terms(
+    # raw columns.
+    df.list <- expand_scalar_df_for_mapped_terms(
       df = df_scalar_value,
       vnames = vnames,
       term_to_columns = term_to_columns
     )
-
-    if (any(df_default != 1L)) {
-      df.list <- assign_df(x = preprocess_x, df_default = df_default)
-    } else {
-      df.list <- df_default
-    }
+    df_typed <- stats::setNames(rep(FALSE, length(vnames)), vnames)
   } else {
-    defaulted <- !df_supplied
-    if (any(defaulted)) {
-      df_from_defaults <- assign_df(x = preprocess_x, df_default = df)
-      df[defaulted] <- df_from_defaults[defaulted]
-    }
-
-    nux <- apply(preprocess_x, 2, function(v) length(unique(v)))
-    index <- nux <= 3
-
-    if (any(df[index] != 1)) {
-      warning("i For any variable with fewer than 4 unique values the df are set to 1 (linear) by mfp2().\n",
-              sprintf("i This applies to the following variables: %s.",
-                      paste0(vnames[index & df != 1], collapse = ", ")))
-      df[index] <- 1
-    }
-
     df.list <- df
+    df_typed <- df_supplied
   }
+  if (!is.null(df_typed_input)) {
+    df_typed <- stats::setNames(
+      vnames %in% names(df_typed_input)[df_typed_input], vnames
+    )
+  }
+  # Fixed-power terms get df = 2m below, whatever the cap gives; do not warn
+  # about them here.
+  df_typed[names(fixed_power_tuples)] <- FALSE
+  df.list <- cap_df_by_distinct_values(
+    x = preprocess_x,
+    df = stats::setNames(as.numeric(df.list), vnames),
+    spike = spike,
+    typed = df_typed
+  )
 
   validate_grouped_term_setting(
     term_to_columns,
@@ -4208,6 +4239,20 @@ mfp2.formula <- function(formula,
     # The indicator models exact zeros separately, so only positive fitted
     # observations determine automatic spline knots in that case.
     knot_observations <- if (use_indicator) values[values > 0] else values
+    # Automatic knots need at least five distinct values (positive values when
+    # exact zeros have their own indicator). With fewer, model the predictor
+    # as linear, with a warning, instead of stopping. Supplied knots are never
+    # changed.
+    distinct_count <- length(unique(knot_observations[is.finite(knot_observations)]))
+    linear_fallback <- is.null(supplied) && max_df > 1L && distinct_count < 5L
+    if (linear_fallback) {
+      warning(display, "(", source, ") has only ", distinct_count, " distinct ",
+              if (use_indicator) "positive " else "", "values; automatic knots ",
+              "need at least 5, so it is modelled as linear (df = 1).",
+              call. = FALSE)
+      type <- "rcs"
+      max_df <- 1L
+    }
     if (type == "bspline") {
       boundaries <- attr(original, "bspline_boundary_knots")
       # With zero handling the spline describes positive values only, so the
@@ -4693,6 +4738,14 @@ mfp2.formula <- function(formula,
   # and avoid applying the row selection twice. Formula metadata is derived only
   # from mf/mm, never from the full-data categorical representation.
   attr(x, "mfp2_spline_specs") <- spline_specs
+  # Mark predictors whose df was typed in fp(x, df = ). Every other value
+  # (global df, fp() default) is lowered silently by the distinct-value cap.
+  df_typed_formula <- stats::setNames(rep(FALSE, length(df_list)), names(df_list))
+  if (length(fp_pos) != 0) {
+    typed_fp <- vapply(fp_data, function(z) isTRUE(attr(z, "df_typed")), logical(1L))
+    df_typed_formula[intersect(fp_vars[typed_fp], names(df_typed_formula))] <- TRUE
+  }
+  attr(x, "mfp2_df_typed") <- df_typed_formula
   x <- attach_formula_preprocess_matrix(x, x_full)
   if (!is.null(subset)) {
     if (!is.null(weights)) weights <- weights[fit_rows]
@@ -4854,37 +4907,6 @@ is_fp_term <- function(z) {
 }
 
 #' @rdname mfp2-methods
-#' @section Coefficients:
-#' Returns coefficients from a fitted [mfp2()] model. This is a method for the
-#' generic [stats::coef()] function.
-#' @return For \code{coef()}:
-#' A named numeric vector for scalar-response models. For multinomial models,
-#' a matrix with one row per non-reference outcome and one column per fitted
-#' term; powers are common across rows but coefficients are outcome specific.
-#'
-#' A spline term contributes one coefficient per retained basis column, named
-#' after the formula term, for example `` `rcs(age)linear.1` ``, plus one for a
-#' retained zero indicator. Individual spline coefficients depend on the
-#' basis parameterisation and are not interpretable on their own; use
-#' `predict(type = "terms")` or `predict(type = "contrasts")` to describe the
-#' fitted spline.
-#'
-#' @seealso [mfp2()], [summary.mfp2()], [predict.mfp2()]
-#'
-#' @examples
-#' data("prostate")
-#' fit <- mfp2(
-#'   lpsa ~ fp(age) + fp(cavol) + fp(weight) + svi,
-#'   data = prostate,
-#'   verbose = FALSE
-#' )
-#' coef(fit)
-#'
-#' # A spline term contributes one coefficient per retained basis column.
-#' fit_rcs <- mfp2(lpsa ~ rcs(cavol, df = 4) + svi, data = prostate,
-#'                 verbose = FALSE)
-#' coef(fit_rcs)
-#'
 #' @export
 coef.mfp2 <- function(object, ...) {
   object$coefficients
@@ -4892,47 +4914,6 @@ coef.mfp2 <- function(object, ...) {
 
 
 #' @rdname mfp2-methods
-#' @section Confidence intervals:
-#' Wald confidence intervals for the coefficients of a fitted [mfp2()] model,
-#' a method for the generic [stats::confint()].
-#'
-#' The intervals are
-#' \eqn{\hat\beta \pm z_{1-\alpha/2}\,\mathrm{SE}(\hat\beta)}, with standard
-#' errors taken from [stats::vcov()] of the fitted object. These are the same
-#' Wald intervals summarised by [summary.mfp2()] (which displays its 95%
-#' interval with the conventional rounded multiplier 1.96, whereas `confint()`
-#' uses the exact normal quantile and honours `level`), and they apply uniformly
-#' to every scalar-coefficient family. They are used in preference to the default
-#' profile-likelihood intervals of [stats::confint()] for `glm` fits because those refit
-#' the model on `mfp2`'s internally transformed design and fail; for GEE
-#' (`gee_family()`) the covariance is the robust sandwich estimator, which is
-#' the correct basis for GEE inference (and `geepack` supplies no `confint`
-#' method). Multinomial and ordinal models, whose coefficients are not a single
-#' named vector, defer to the interval method of the underlying fit.
-#' @param parm Optional character vector of parameter names, or numeric indices,
-#'   selecting which coefficients to report. Defaults to all.
-#' @param level The confidence level. Default `0.95`.
-#' @return For \code{confint()}: A matrix with a row per selected parameter and two columns giving the
-#'   lower and upper confidence limits.
-#'
-#' @seealso [mfp2()], [summary.mfp2()], [vcov()]
-#'
-#' @examples
-#' data("prostate")
-#' fit <- mfp2(
-#'   lpsa ~ fp(age) + fp(cavol) + fp(weight) + svi,
-#'   data = prostate,
-#'   verbose = FALSE
-#' )
-#' confint(fit)
-#' confint(fit, parm = "svi.1", level = 0.9)
-#'
-#' # Intervals for spline coefficients refer to individual basis columns;
-#' # use predict(type = "contrasts", se.fit = TRUE) to describe the function.
-#' fit_rcs <- mfp2(lpsa ~ rcs(cavol, df = 4) + svi, data = prostate,
-#'                 verbose = FALSE)
-#' confint(fit_rcs)
-#'
 #' @export
 confint.mfp2 <- function(object, parm, level = 0.95, ...) {
   # GEE intervals use geepack's vcov() method; check it is available.
@@ -5013,43 +4994,6 @@ confint.mfp2 <- function(object, parm, level = 0.95, ...) {
 }
 
 #' @rdname mfp2-methods
-#' @section Residuals:
-#' Returns residuals from a fitted [mfp2()] model. For GEE and multinomial
-#' models, `type` can be `"deviance"` (the default), `"pearson"`,
-#' `"working"`, or `"response"`.
-#'
-#' For GEE models, residuals are based on the marginal fitted means.
-#' Deviance residuals are calculated from the response family's deviance
-#' function and the model's prior weights. Pearson, working, and response
-#' residuals are obtained from the underlying GEE fit.
-#'
-#' For multinomial models, residuals are calculated separately for each
-#' non-reference category. Each category is treated as a binary outcome,
-#' using its fitted class probability. The result has one column per
-#' non-reference category.
-#'
-#' For other models, residual calculation is passed to the underlying fit,
-#' including its choice of default residual type.
-#' @return For \code{residuals()}: A numeric vector for GEE and other scalar-response models, or a
-#' numeric matrix with one row per observation and one column per
-#' non-reference category for multinomial models.
-#'
-#' @seealso [mfp2()], [plot()], [stats::residuals()]
-#'
-#' @examples
-#' data("prostate")
-#' fit <- mfp2(
-#'   lpsa ~ fp(age) + fp(cavol) + fp(weight) + svi,
-#'   data = prostate,
-#'   verbose = FALSE
-#' )
-#' head(residuals(fit))
-#'
-#' # Residuals from a model with a B-spline term.
-#' fit_bs <- mfp2(lpsa ~ bs(cavol, df = 6) + svi, data = prostate,
-#'                verbose = FALSE)
-#' head(residuals(fit_bs))
-#'
 #' @export
 residuals.mfp2 <- function(object, ...) {
   if (identical(object$family_string, "gee")) {
@@ -5206,9 +5150,9 @@ mfp2_multinomial_residuals <- function(object, type = "deviance") {
 #' Use `fp()` or `fp2()` inside an [mfp2()] or [mfpi()] formula to set
 #' fractional-polynomial (FP) options for one continuous predictor. In
 #' [mfp2()], continuous terms without `fp()` are also considered for FP
-#' selection, using its top-level settings. `fp()` and `fp2()` specify the
-#' same model term and record options for fitting; neither transforms the
-#' values when the formula is created.
+#' selection, using the global arguments of `mfp2()`. `fp()` and `fp2()`
+#' specify the same model term and record options for fitting; neither
+#' transforms the values when the formula is created.
 #'
 #' `fp2()` was introduced to avoid a name conflict with `mfp::fp()`.
 #' That conflict is now resolved: formulas passed to `mfp2()` or `mfpi()`
@@ -5220,11 +5164,11 @@ mfp2_multinomial_residuals <- function(object, type = "deviance") {
 #' [bs()]; a predictor can appear in only one of these terms.
 #'
 #' @details
-#' The default `df = 4` permits selection of a linear effect, a first-degree
-#' FP (FP1), or a second-degree FP (FP2). Selection may also exclude the
-#' predictor. Use `df = 2` to permit at most FP1, or `df = 1` for a linear
-#' effect only. The fitting procedure may reduce the permitted complexity
-#' when a predictor has few distinct values.
+#' The default `df = 4` allows selection of a linear effect, a first-degree
+#' FP (FP1), or a second-degree FP (FP2). Selection may also remove the
+#' predictor. Use `df = 2` to allow at most FP1, or `df = 1` for a linear
+#' effect only. `df` is lowered for predictors with few distinct values; see
+#' **Fractional-polynomial model selection** in [mfp2()].
 #'
 #' Candidate powers default to `c(-2, -1, -0.5, 0, 0.5, 1, 2, 3)`. A power
 #' of zero represents a logarithm. `powers` changes the candidates searched;
@@ -5234,14 +5178,14 @@ mfp2_multinomial_residuals <- function(object, type = "deviance") {
 #' and `center` have their own defaults in `fp()` and ignore the values
 #' supplied to the surrounding `mfp2()` call; set them inside `fp()` to
 #' change them. `shift`, `scale`, and `powers` default to `NULL` and use the
-#' top-level values unless set here. Under p-value selection, `select = 1`
-#' forces inclusion and `alpha = 1` prevents simplification of the permitted
-#' functional form.
+#' global arguments of `mfp2()` unless set here. Under p-value selection,
+#' `select = 1` forces inclusion and `alpha = 1` prevents simplification of
+#' the allowed functional form.
 #'
 #' @param x Continuous numeric predictor to include in the formula. Do not
 #'   wrap a factor in `fp()`.
 #' @param df Maximum FP complexity: `1` for linear only, `2` for up to FP1,
-#'   or `4` (default) for up to FP2. Higher positive even values permit
+#'   or `4` (default) for up to FP2. Higher positive even values allow
 #'   higher FP degrees.
 #' @param alpha Significance level for comparisons between functional forms
 #'   under p-value selection. Default `0.05`. For eligible spike-at-zero
@@ -5258,21 +5202,23 @@ mfp2_multinomial_residuals <- function(object, type = "deviance") {
 #' @param acd Whether to request approximate cumulative distribution (ACD)
 #'   modelling. Default `FALSE`.
 #' @param powers Numeric vector of candidate FP powers for this predictor.
-#'   `NULL` (default) uses the global candidate set. Duplicate candidates
-#'   are removed. With `fixed_powers = TRUE`, the vector is the exact power
-#'   tuple to fit and duplicates are kept.
-#' @param zero If `TRUE`, transform only values with `x > 0`; exact zeros
-#'   contribute zero to the continuous component. Requires nonnegative `x`.
+#'   `NULL` (default) uses the global `powers` argument of `mfp2()` if it
+#'   names this predictor, otherwise the default candidates. Duplicate
+#'   candidates are removed. With `fixed_powers = TRUE`, the vector is the
+#'   exact power tuple to fit and duplicates are kept.
+#' @param zero If `TRUE`, transform only the positive values; the positive
+#'   component is zero in the zero group (x = 0). Requires nonnegative `x`.
 #'   Default `FALSE`.
-#' @param catzero If `TRUE`, add a binary indicator for `x = 0` alongside
-#'   the positive component. Implies `zero = TRUE`. Default `FALSE`.
-#' @param spike If `TRUE`, request spike-at-zero (SAZ) model selection,
-#'   subject to eligibility checks. While eligible, it considers a positive
-#'   component and a binary indicator for `x = 0`. Requires nonnegative `x`.
+#' @param catzero If `TRUE`, add a zero indicator (1 for x = 0, 0 for
+#'   x > 0) alongside the positive component. Implies `zero = TRUE`.
 #'   Default `FALSE`.
-#' @param force_max_fp If `TRUE`, retain the most complex form permitted by
+#' @param spike If `TRUE`, request spike-at-zero selection, subject to
+#'   eligibility checks. The final model may keep both the zero indicator
+#'   and the positive component, only one of them, or neither. Requires
+#'   nonnegative `x`. Default `FALSE`.
+#' @param force_max_fp If `TRUE`, retain the most complex form allowed by
 #'   `df` and bypass variable removal and functional-form simplification.
-#'   For an eligible SAZ term, retain both components. Default `FALSE`.
+#'   For an eligible spike-at-zero term, retain both components. Default `FALSE`.
 #' @param fixed_powers If `TRUE`, use exactly the FP function given by
 #'   `powers` instead of searching for one: `powers = 0` is \eqn{\log(x)},
 #'   `powers = c(0, 1)` is \eqn{\beta_1 \log(x) + \beta_2 x}, and repeated
@@ -5394,6 +5340,9 @@ fp <- function(x,
   # shift and scale may be NULL because NULL means "use the global mfp2()
   # behavior". They may also be NA only if supplied as scalar NA, meaning
   # automatic shift/scale estimation for this variable.
+  # Record whether df was typed; fp(x) with the default df counts as a
+  # default, so the distinct-value cap lowers it without a warning.
+  df_typed <- !missing(df)
   validate_scalar_fp(df, "df", name, "numeric", allow_null = FALSE, allow_na = FALSE)
   validate_scalar_fp(alpha, "alpha", name, "numeric", allow_null = FALSE, allow_na = FALSE)
   validate_scalar_fp(select, "select", name, "numeric", allow_null = FALSE, allow_na = FALSE)
@@ -5441,6 +5390,7 @@ fp <- function(x,
   }
 
   attr(x, "df") <- df
+  attr(x, "df_typed") <- df_typed
   attr(x, "alpha") <- alpha
   attr(x, "select") <- select
   attr(x, "shift") <- shift
@@ -5464,34 +5414,38 @@ fp2 <- function(...) {
   fp(...)
 }
 
-#' @rdname mfp2-methods
-#' @section Selected variables:
-#' Returns the names of predictors retained in the final model after MFP
-#' selection, as recorded in the `selected` column of `object$fp_terms`.
-#' Usually a selected variable has at least one fractional-polynomial power
-#' that is not `NA`. The exception is a spike-at-zero term for which only
-#' the binary indicator for `x = 0` is retained: it is selected although
-#' all of its powers are `NA`. Factors are reported by their variable name,
-#' not by their contrast columns.
+#' Names of the Predictors in the Final Model
+#'
+#' Returns the names of the predictors that [mfp2()] kept in the final
+#' model.
+#'
+#' @details
+#' Each predictor is named once, as it was given to `mfp2()`, whatever its
+#' function. An FP, spline or factor predictor therefore appears by its
+#' name, not by the names of its coefficients. A spike-at-zero predictor
+#' counts as selected if any part of it was kept, including when only its
+#' zero indicator was kept.
+#'
+#' The names are in the order in which `mfp2()` processed the predictors,
+#' set by its `xorder` argument.
+#'
+#' @param object A fitted [mfp2()] object.
+#'
+#' @return A character vector of predictor names. It is empty if no
+#'   predictor was kept.
+#'
+#' @seealso [mfp2()], [summary.mfp2()]
+#'
 #' @examples
-#' # Gaussian model
 #' data("prostate")
 #' x <- as.matrix(prostate[, 2:8])
-#' y <- as.numeric(prostate$lpsa)
-#' fit <- mfp2(x, y, verbose = FALSE)
+#' fit <- mfp2(x, prostate$lpsa, verbose = FALSE)
 #' get_selected_variable_names(fit)
 #'
-#' # Spline terms are reported by their predictor name.
+#' # Spline terms are named by their predictor.
 #' fit_splines <- mfp2(lpsa ~ rcs(cavol, df = 4) + bs(age, df = 6) + svi,
 #'                     data = prostate, verbose = FALSE)
 #' get_selected_variable_names(fit_splines)
-#'
-#' @return For \code{get_selected_variable_names()}:
-#' Character vector of selected predictor names, ordered according to the
-#' `xorder` used in the [mfp2()] call.
-#'
-#' @seealso [mfp2()], [print.mfp2()]
-#'
 #' @export
 get_selected_variable_names <- function(object) {
   if (!inherits(object, "mfp2")) {
@@ -5581,6 +5535,53 @@ validate_fp_df_values <- function(df) {
     )
   }
   invisible(NULL)
+}
+
+#' Cap FP df by the number of distinct values
+#'
+#' Applies the distinct-value limits once to the merged df of every
+#' predictor: two or three distinct values allow only a linear term
+#' (`df = 1`), four or five allow at most FP1 (`df = 2`), and six or more
+#' leave df unchanged. Spike-at-zero predictors are counted on their
+#' positive values, since their FP part is fitted to those only. The cap
+#' never raises df.
+#' @param x Numeric matrix used for preprocessing choices.
+#' @param df Named numeric df vector, one value per column of `x`.
+#' @param spike Optional named logical vector of spike-at-zero predictors.
+#' @param typed Named logical vector; `TRUE` marks df values the user set
+#'   for that predictor. Only these produce a warning when lowered.
+#' @return `df` after the cap, named by column.
+#' @keywords internal
+#' @noRd
+cap_df_by_distinct_values <- function(x, df, spike = NULL, typed = NULL) {
+  v_names <- colnames(x)
+  df <- stats::setNames(as.numeric(df), v_names)
+  if (is.null(typed)) typed <- stats::setNames(rep(FALSE, length(v_names)), v_names)
+  is_spike <- v_names %in% names(spike)[as.logical(spike)]
+  nu <- vapply(seq_along(v_names), function(j) {
+    values <- x[, j]
+    if (is_spike[[j]]) values <- values[is.finite(values) & values > 0]
+    length(unique(values))
+  }, integer(1L))
+  new_df <- df
+  new_df[nu <= 3L] <- 1
+  mid <- nu >= 4L & nu <= 5L
+  new_df[mid] <- pmin(df[mid], 2)
+  lowered <- new_df < df & as.logical(typed[v_names])
+  if (any(lowered)) {
+    details <- sprintf(
+      "%s: df %s -> %s (%d distinct%s values)",
+      v_names[lowered], df[lowered], new_df[lowered], nu[lowered],
+      ifelse(is_spike[lowered], " positive", "")
+    )
+    warning(
+      "i The df you set was lowered because of too few distinct values ",
+      "(2-3 values allow df = 1, 4-5 values allow at most df = 2).\n",
+      paste0("i ", details, collapse = "\n"),
+      call. = FALSE
+    )
+  }
+  new_df
 }
 
 #' Assign Degrees of Freedom Based on Variable Cardinality

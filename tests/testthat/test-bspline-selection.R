@@ -18,7 +18,7 @@ test_that("forced cubic B-spline agrees with splines::bs at identical knots", {
   knots <- c(0.25, 0.5, 0.75)
   boundaries <- c(0, 1)
   fit <- mfp2(y ~ bs(x, df = 6, knots = knots,
-                     Boundary.knots = boundaries, center = FALSE, select = 1, alpha = 1),
+                     boundary_knots = boundaries, center = FALSE, select = 1, alpha = 1),
               data = dat, select = 1, alpha = 1, verbose = FALSE)
   reference <- stats::lm(
     y ~ splines::bs(x, knots = knots, Boundary.knots = boundaries,
@@ -50,7 +50,7 @@ test_that("forced cubic B-spline agrees with splines::bs at identical knots", {
   expect_equal(as.numeric(stats::deviance(fit)),
                as.numeric(stats::deviance(reference)), tolerance = 1e-7)
   centered <- mfp2(y ~ bs(x, df = 6, knots = knots,
-                          Boundary.knots = boundaries, select = 1, alpha = 1),
+                          boundary_knots = boundaries, select = 1, alpha = 1),
                    data = dat, select = 1, alpha = 1, verbose = FALSE)
   expect_equal(as.numeric(predict(centered, newdata = query)),
                as.numeric(predict(reference, newdata = query)),
@@ -79,11 +79,11 @@ test_that("bare and namespaced bs() select the same nested models in mixed FP fo
                legacy$fp_terms["z", "df_initial"])
   if (requireNamespace("ggplot2", quietly = TRUE)) {
     expect_equal(plot(fit, terms = "x", partial_only = TRUE)$labels$title,
-                 "x: bs(df=6)")
+                 "bs(df=6)")
   }
 
   fixed <- mfp2(y ~ mfp2::bs(x, df = 6, knots = c(0.25, 0.5, 0.75),
-                             Boundary.knots = c(0, 1), center = FALSE, select = 1, alpha = 1),
+                             boundary_knots = c(0, 1), center = FALSE, select = 1, alpha = 1),
                 data = dat, select = 1, alpha = 1, verbose = FALSE)
   expect_equal(fixed$bspline_specs$x$knots, c(0.25, 0.5, 0.75))
   expect_equal(fixed$bspline_specs$x$boundary_knots, c(0, 1))
@@ -136,7 +136,7 @@ test_that("bs selects the nested six-column form and reuses fitted knots", {
   if (requireNamespace("ggplot2", quietly = TRUE)) {
     graph <- plot(fit, terms = "x", partial_only = TRUE)
     expect_s3_class(graph, "ggplot")
-    expect_equal(graph$labels$title, "x: bs(df=6)")
+    expect_equal(graph$labels$title, "bs(df=6)")
   }
 })
 
@@ -150,7 +150,7 @@ test_that("bs compares exclusion and linearity without a knotless cubic", {
   expect_length(linear$term_to_columns$x, 1L)
   if (requireNamespace("ggplot2", quietly = TRUE)) {
     expect_equal(plot(linear, terms = "x", partial_only = TRUE)$labels$title,
-                 "x: linear")
+                 "linear")
   }
 
   dat$y <- rep(c(-1, 1), 60)

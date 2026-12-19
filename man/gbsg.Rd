@@ -5,28 +5,31 @@
 \alias{gbsg}
 \title{German Breast Cancer Study Group Data}
 \format{
-A dataset with 686 observations and 12 variables.
+A data frame with 686 rows and 12 variables:
 \describe{
-  \item{id}{Patient identifier.}
-  \item{age}{Age in years.}
-  \item{meno}{Menopausal status (0 = premeno, 1 = postmeno).}
-  \item{size}{Tumor size (mm).}
-  \item{grade}{Tumor grade.}
-  \item{nodes}{Number of positive lymph nodes.}
-  \item{enodes}{exp(-0.12*nodes).}
-  \item{pgr}{Progesterone receptor status.}
-  \item{er}{Estrogen receptor status.}
-  \item{hormon}{Tamoxifen treatment.}
-  \item{rectime}{Time (days) to death or cancer recurrence.}
-  \item{censrec}{Censoring (0 = censored, 1 = event).}
+\item{id}{Patient identifier.}
+\item{age}{Age in years.}
+\item{meno}{Menopausal status (0 = premenopausal, 1 = postmenopausal).}
+\item{size}{Tumour size in mm.}
+\item{grade}{Tumour grade (1, 2 or 3).}
+\item{nodes}{Number of positive lymph nodes.}
+\item{enodes}{\code{exp(-0.12 * nodes)}.}
+\item{pgr}{Progesterone receptors (fmol).}
+\item{er}{Oestrogen receptors (fmol).}
+\item{hormon}{Tamoxifen treatment (0 = no, 1 = yes).}
+\item{rectime}{Time in days to recurrence or death, or to censoring.}
+\item{censrec}{Event indicator (0 = censored, 1 = recurrence or death).}
 }
+}
+\source{
+Royston, P. and Sauerbrei, W. (2008). \emph{Multivariable
+Model-Building}. Wiley.
 }
 \usage{
 data(gbsg)
 }
 \description{
-Dataset analysed in Royston and Sauerbrei (2008), *Multivariable Model-Building*,
-Wiley.
+Recurrence-free survival of 686 women with node-positive breast cancer.
 }
 \examples{
 data(gbsg)

@@ -2,7 +2,7 @@
 % Please edit documentation in R/fracplot.R
 \name{plot.mfp2}
 \alias{plot.mfp2}
-\title{Plot Fitted Functions and Contrasts from an `mfp2` Model}
+\title{Plot Fitted Functions and Contrasts from an \code{mfp2} Model}
 \usage{
 \method{plot}{mfp2}(
   x,
@@ -29,139 +29,146 @@
 )
 }
 \arguments{
-\item{x}{A fitted `mfp2` model.}
+\item{x}{A fitted \code{mfp2} model.}
 
-\item{terms}{Names of the variables to plot, for example,
-`c("age", "cavol")`. By default (`NULL`), requests all variables kept in
-the final model. See **Choosing terms**.}
+\item{terms}{Names of the variables to plot, for example
+\code{c("age", "cavol")}. The default, \code{NULL}, plots all variables kept in
+the final model. See \strong{Choosing terms}.}
 
-\item{partial_only}{Whether to show only the fitted effect and confidence
-interval. Defaults to `FALSE`. See **Component-plus-residual plots**.}
+\item{partial_only}{If \code{TRUE}, term plots show only the fitted function
+and its confidence interval, without component-plus-residual points.
+Default \code{FALSE}. Contrast plots never show these points. See
+\strong{Component-plus-residual plots}.}
 
-\item{type}{Either `"terms"` (default) or `"contrasts"`.
-See **Choosing the plot type**.}
+\item{type}{Either \code{"terms"} (default) or \code{"contrasts"}. See \strong{Choosing
+the plot type}.}
 
-\item{ref}{Named list of reference values for contrast plots, for example,
-`list(age = 50)`. See **Contrasts and reference values**.}
+\item{ref}{Named list of reference values for contrast plots, for example
+\code{list(age = 50)}. See \strong{Contrasts and reference values}.}
 
-\item{terms_seq}{Either `"data"` or `"equidistant"`.
-See **Evaluation values** for their meaning and defaults.}
+\item{terms_seq}{Either \code{"data"} or \code{"equidistant"}. The default is
+\code{"data"} for term plots and \code{"equidistant"} for contrast plots. See
+\strong{Evaluation values}.}
 
-\item{alpha}{Significance level for confidence intervals. The default,
-`0.05`, gives 95 percent intervals. See **Confidence intervals**.}
+\item{alpha}{Significance level for the confidence intervals. The
+default, \code{0.05}, gives 95 percent intervals. See \strong{Confidence
+intervals}.}
 
-\item{show_titles}{Whether to show titles describing the fitted
-transformation or variable representation. Defaults to `TRUE`.}
+\item{show_titles}{If \code{TRUE} (default), show a title above each plot
+describing the fitted form, for example \code{FP(0)}, \code{Categorical} or
+\code{rcs(df=3)}.}
 
-\item{show_grid}{Whether to show the major and minor panel grid lines of
-[ggplot2::theme_bw()]. Defaults to `FALSE`, which draws plots without
-grid lines.}
+\item{show_grid}{If \code{TRUE}, show the major and minor grid lines of
+\code{\link[ggplot2:theme_bw]{ggplot2::theme_bw()}}. Default \code{FALSE}, which draws plots without grid
+lines.}
 
-\item{show_knots}{Whether to mark spline knots with thin grey vertical
-lines on the original scale of the predictor. Defaults to `FALSE`. For
-`rcs()` terms, all knots of the selected spline are drawn as dashed lines,
-including the two outer knots. For `bs()` terms, the interior knots of the
-selected spline are dashed and the two boundary knots are dotted and
-lighter. Fractional polynomial, linear and categorical terms, and spline
-terms selected as linear or excluded, have no knots and are drawn as usual.}
+\item{show_knots}{If \code{TRUE}, mark the spline knots with thin grey
+vertical lines on the original scale of the predictor. Default \code{FALSE}.
+For \code{rcs()} terms, all knots of the selected spline are drawn as dashed
+lines, including the two outer knots. For \code{bs()} terms, the interior
+knots of the selected spline are dashed, and the two boundary knots are
+dotted and lighter. Terms without knots (FP, linear and categorical
+terms, and splines selected as linear or excluded) are drawn as usual.}
 
-\item{color_points}{Colour of component-plus-residual points, for example,
-`"grey60"` or `"#AAAAAA"`. All colour arguments accept ggplot2 colour
-names or hexadecimal codes. See [ggplot2::aes_colour_fill_alpha].}
+\item{color_points}{Colour of the component-plus-residual points. Default
+\code{"#AAAAAA"} (grey). All colour arguments accept ggplot2 colour names,
+such as \code{"blue"}, or hexadecimal codes. See
+\link[ggplot2:aes_colour_fill_alpha]{ggplot2::aes_colour_fill_alpha}.}
 
-\item{color_line}{Colour of fitted curves and fitted points for binary
-predictors and factors, for example, `"black"` or `"blue"`. Also used
-for the zero endpoint of a term fitted with `zero = TRUE` alone.}
+\item{color_line}{Colour of fitted curves, and of fitted points for
+binary predictors and factors. Default \code{"black"}. Also used for the zero
+point of a term fitted with \code{zero = TRUE} alone.}
 
-\item{color_line_spike}{Colour of the separate zero endpoint for a
-`catzero` or spike-at-zero term with a continuous component,
-for example, `"red"`.}
+\item{color_line_spike}{Colour of the separate zero point of a \code{catzero}
+or spike-at-zero term with a continuous part. Default \code{"black"}.}
 
-\item{color_fill}{Fill colour of confidence bands, for example,
-`"lightblue"` or `"#56B4E9"`.}
+\item{color_fill}{Fill colour of the confidence bands. Default
+\code{"#000000"} (black), made light by \code{alpha_fill}.}
 
-\item{shape}{Shape of component-plus-residual points. Common ggplot2
-shape codes include `1` for open circles and `16` for solid circles.
-The default is `16`. See [ggplot2::scale_shape()].}
+\item{shape}{Shape of the component-plus-residual points. Common ggplot2
+codes are \code{1} for open circles and \code{16} (default) for solid circles.
+See \code{\link[ggplot2:scale_shape]{ggplot2::scale_shape()}}.}
 
-\item{size_points}{Numeric size of component-plus-residual points,
-in millimetres, for example, `1` or `2`. The default is `1`.
-See [ggplot2::geom_point()].}
+\item{size_points}{Size of the component-plus-residual points, in
+millimetres. Default \code{1}. See \code{\link[ggplot2:geom_point]{ggplot2::geom_point()}}.}
 
-\item{size_points_spike}{Numeric size of fitted points for binary
-predictors, factors, and zero endpoints.
-For example, use `3` for larger points. The default is `2`.
-See [ggplot2::geom_point()].}
+\item{size_points_spike}{Size of the fitted points for binary predictors,
+factors and zero points. Default \code{2}. See \code{\link[ggplot2:geom_point]{ggplot2::geom_point()}}.}
 
-\item{linetype}{Line style of fitted curves, for example, `"solid"`,
-`"dashed"`, or `"dotted"`. The default is `"solid"`.
-See [ggplot2::scale_linetype()].}
+\item{linetype}{Line style of fitted curves, for example \code{"solid"}
+(default), \code{"dashed"} or \code{"dotted"}. See \code{\link[ggplot2:scale_linetype]{ggplot2::scale_linetype()}}.}
 
-\item{linewidth}{Numeric width of fitted curves, for example, `0.5`
-or `1`. Larger values produce thicker lines. The default is `1`.
-See [ggplot2::geom_line()].}
+\item{linewidth}{Width of fitted curves. Larger values give thicker
+lines. Default \code{1}. See \code{\link[ggplot2:geom_line]{ggplot2::geom_line()}}.}
 
-\item{alpha_fill}{Confidence-band transparency, from `0` (transparent)
-to `1` (opaque).}
+\item{alpha_fill}{Transparency of the confidence bands, from \code{0}
+(transparent) to \code{1} (opaque). Default \code{0.1}.}
 
-\item{...}{Additional arguments are not used. Supplying `newdata` produces
-an error; other arguments are ignored with a warning.}
+\item{...}{Not used. Supplying \code{newdata} gives an error; other arguments
+are ignored with a warning.}
 }
 \value{
-A `ggplot2` object when one variable is plotted, or a named list
-  of `ggplot2` objects when two or more variables are plotted. If no
-  variables are plotted, an empty list is returned.
-  Plots in a list can be extracted by name or position. Every returned plot
-  can be modified using `ggplot2`.
+A plot object when one variable is plotted, or a named list of
+plot objects when two or more are plotted. If no variables are
+plotted, an empty list is returned. Plots in a list can be taken out by
+name or position, and every plot can be changed further with ggplot2.
 }
 \description{
-Shows how selected variables contribute to the fitted model, with confidence
-intervals. Term plots can also include component-plus-residual points to
-help assess the fitted relationship.
-RCS and B-spline curves use their fitted knots. When titles are enabled,
-a selected spline title identifies the variable and form, for example
-`age: bs(df=4)` or `cavol: rcs(df=3)`.
-This also applies to splines specified through the numeric matrix interface.
+Plot the fitted function of each selected variable in an \code{\link[=mfp2]{mfp2()}}
+model, with confidence intervals. Binary and categorical variables are
+shown as points with intervals.
+}
+\details{
+With \code{type = "terms"} (the default), each plot shows the variable's
+contribution to the linear predictor. Component-plus-residual points are
+added by default, to help judge whether the fitted function suits the
+data; set \code{partial_only = TRUE} to show only the fitted function. With
+\code{type = "contrasts"}, each plot shows the difference from a chosen
+reference value. Contrast plots never show component-plus-residual
+points, so \code{partial_only} has no effect there.
 }
 \section{Choosing the plot type}{
 
-Use `type` to choose what the fitted curve or fitted points represent:
+Use \code{type} to choose what the fitted curve or points show:
+\itemize{
+\item \code{"terms"} (default) shows a variable's fitted contribution, using the
+function selected during fitting.
+\item \code{"contrasts"} shows the difference from a reference value. See
+\strong{Contrasts and reference values}.
+}
 
-- `"terms"` (default) shows a variable's fitted contribution, using the
-  relationship selected during fitting.
-- `"contrasts"` shows the difference from a reference value. See
-  **Contrasts and reference values**.
+Fitted contributions are shown on the following scales:
+\itemize{
+\item Gaussian with an identity link: the mean response, in the units of the
+response used for fitting. For example, fitting log-PSA gives
+contributions to mean log-PSA.
+\item Binomial with a logit link: log-odds.
+\item Poisson and negative-binomial with a log link: log mean.
+\item Negative-binomial with a square-root link: square root of the mean;
+with an identity link: the mean.
+\item Other GLM and GEE models: the scale of the fitted link function.
+\item Cox: log relative hazard.
+\item Fine--Gray: log relative subdistribution hazard.
+\item \code{survreg}: the fitted location scale, such as log time for Weibull
+models.
+}
 
-Fitted contributions use the following model scales:
-
-- Gaussian with an identity link: contributions to the mean response,
-  in the same units as the response used for fitting. For example, fitting
-  log-PSA gives contributions to mean log-PSA.
-- Binomial with a logit link: log-odds.
-- Poisson and negative-binomial with a log link: log mean.
-- Negative-binomial with a square-root link: square root of the mean;
-  with an identity link: the mean.
-- Other GLM and GEE models: the scale defined by the fitted link function.
-- Cox: log relative hazard.
-- Fine--Gray: log relative subdistribution hazard.
-- `survreg`: the fitted location scale, such as log time for Weibull models.
-
-Term plots include the intercept for GLM, negative-binomial, GEE, and
-`survreg` models. Cox and Fine--Gray terms have no intercept. Offsets are
-excluded from fitted term contributions. See **Multinomial and ordinal
-models** for their scales, panels, and intercepts.
+Term plots include the intercept for GLM, negative-binomial, GEE and
+\code{survreg} models. Cox and Fine--Gray terms have no intercept. Offsets are
+not included in term contributions. See \strong{Multinomial and ordinal
+models} for their scales, panels and intercepts.
 }
 
 \section{Choosing terms}{
 
-Use `terms` to select variables kept in the final model. Use their original
-names: `"age"` rather than `"fp(age)"`, and `"race"` rather than individual
-contrast-column names such as `"raceB"` and `"raceC"`.
+Use \code{terms} to choose which variables of the final model to plot. Use
+their original names: \code{"age"} rather than \code{"fp(age)"}, and \code{"race"}
+rather than column names such as \code{"raceB"} and \code{"raceC"}.
 
-For example, for a model containing age, cancer volume, and the factor race:
+For example, for a model containing age, cancer volume and the factor
+race:
 
-```r
-# Plot age only.
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{# Plot age only.
 age_plots <- plot(fit, terms = "age")
 age_plots
 
@@ -172,26 +179,25 @@ patchwork::wrap_plots(plots, ncol = 2)
 # Show all fitted race levels together.
 race_plots <- plot(fit, terms = "race")
 race_plots
-```
+}\if{html}{\out{</div>}}
 }
 
 \section{Evaluation values}{
 
-Use `terms_seq` to choose where a numeric variable's fitted effect is
-calculated:
+Use \code{terms_seq} to choose the values at which a numeric variable's fitted
+effect is calculated:
+\itemize{
+\item \code{"data"} uses the observed values in the fitting data.
+\item \code{"equidistant"} uses equally spaced values between the smallest and
+largest observed values.
+}
 
-- `"data"` uses the observed predictor values in the data used to fit
-  the model.
-- `"equidistant"` uses equally spaced values between the smallest and
-  largest observed predictor values.
+The default is \code{"data"} for term plots and \code{"equidistant"} for contrast
+plots. Both use the same fitted model. An equidistant contrast plot also
+includes the reference value when it lies inside the range, so the curve
+passes through zero there.
 
-The default is `"data"` for term plots and `"equidistant"` for contrast
-plots. Both settings use the same fitted model. An equidistant contrast
-plot also includes the reference value when it lies inside the range, so
-the curve passes through zero there.
-
-```r
-# Evaluate the curve at observed ages.
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{# Evaluate the curve at the observed ages.
 plots <- plot(fit, terms = "age", terms_seq = "data")
 
 # Evaluate it at equally spaced ages over the same range.
@@ -199,176 +205,158 @@ curves <- plot(
   fit, terms = "age", terms_seq = "equidistant", partial_only = TRUE
 )
 curves
-```
+}\if{html}{\out{</div>}}
 
-See **Binary and categorical predictors** for discrete variables.
-To obtain estimates at specific new values, use [predict.mfp2()] with
-`newdata` and `terms_seq = "data"`, then plot its output. An example is
-included below.
+See \strong{Binary and categorical predictors} for discrete variables. To get
+estimates at specific new values, use \code{\link[=predict.mfp2]{predict.mfp2()}} with \code{newdata} and
+\code{terms_seq = "data"}, then plot its output. The examples below include
+one.
 }
 
 \section{Contrasts and reference values}{
 
-A contrast is:
+A contrast is the variable's contribution at the plotted value minus its
+contribution at the reference value. For example, to compare each age
+with age 50:
 
-`contribution at the plotted value - contribution at the reference`.
-
-For example, compare each age with age 50:
-
-```r
-plots <- plot(
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{plots <- plot(
   fit, terms = "age", type = "contrasts", ref = list(age = 50)
 )
 plots
-```
+}\if{html}{\out{</div>}}
 
 The contrast is zero at age 50. Above zero, the fitted contribution is
-larger than at age 50; below zero, it is smaller. Intercepts cancel from
-the comparison.
+larger than at age 50; below zero, it is smaller. The intercept cancels.
 
-The interpretation follows the model scale: a Gaussian identity-link
-contrast is a difference in mean response; a binomial logit contrast is
-a log odds ratio; and a log-link count-model contrast is a log ratio of
+The meaning depends on the model scale. A Gaussian identity-link
+contrast is a difference in mean response, a binomial logit contrast is
+a log odds ratio, and a log-link count-model contrast is a log ratio of
 mean counts. Cox and Fine--Gray contrasts are log hazard ratios and log
-subdistribution hazard ratios, respectively. These comparisons hold the
-other predictors and any offset fixed and, where applicable, use the same
+subdistribution hazard ratios. These comparisons hold the other
+predictors and any offset fixed and, where relevant, use the same
 stratum.
 
-Supply references on the original variable scale. The fitted shift,
-transformation, and centering are applied automatically. For example, if
-age was fitted using `log(age + 10)`, supply `ref = list(age = 50)`, not
-`list(age = 60)` or `list(age = log(60))`.
+Give references on the original scale of the variable. The fitted shift,
+transformation and centering are applied automatically. For example, if
+age was fitted using \code{log(age + 10)}, supply \code{ref = list(age = 50)}, not
+\code{list(age = 60)} or \code{list(age = log(60))}.
 
-For a formula factor, use a category label available during fitting.
-For example, if race has categories A, B, and C, compare each with race A:
+For a formula factor, use a category label from the fitting data. For
+example, if race has categories A, B and C, compare each with A:
 
-```r
-plots <- plot(
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{plots <- plot(
   fit, terms = "race", type = "contrasts", ref = list(race = "A")
 )
 plots
-```
+}\if{html}{\out{</div>}}
 
-If a reference is omitted, the function uses:
+If no reference is given, \code{plot()} uses:
+\itemize{
+\item the smaller value for a numeric variable with two distinct values;
+\item the mean in the fitting data for any other numeric variable;
+\item the first level of a formula factor, as fitted.
+}
 
-- the smaller value for a numeric predictor with two distinct values;
-- the observed mean in the fitting data for other numeric predictors;
-- the first fitted level for a formula factor.
-
-See **Contrasts and reference values** in [predict.mfp2()] for further
+See \strong{Contrasts and reference values} in \code{\link[=predict.mfp2]{predict.mfp2()}} for more
 details.
 }
 
 \section{Component-plus-residual plots}{
 
 By default, term plots add one component-plus-residual point for each
-observation used to fit the model. Each point has:
+observation used to fit the model. Each point is the fitted contribution
+of the predictor at the observation's value plus that observation's
+residual from the complete model, plotted against the predictor.
 
-- a horizontal position given by the observed predictor value;
-- a height equal to the fitted contribution at that value plus a residual
-  from the complete model.
+The points therefore leave out the contributions of the other
+predictors. This helps judge the fitted function while allowing for the
+other predictors. Residuals come from the complete fitted model,
+including any offsets.
 
-These points leave out the fitted contributions of the other predictors,
-while keeping the plotted predictor's contribution and the residual from
-the complete model. This helps assess the fitted relationship while
-accounting for the other predictors. Residuals are calculated from the
-complete fitted model, including any offsets.
+Cox and Fine--Gray models use martingale residuals; all other models use
+deviance residuals. For multinomial models, the residuals compare each
+category with all others, not with the reference category.
 
-The type of residual added depends on the model:
+For non-Gaussian models, the points are a diagnostic display, not an
+exact adjustment of the observed response for the other predictors. The
+points always use the observed predictor values, even when the fitted
+curve uses \code{terms_seq = "equidistant"}.
 
-- GLM, negative-binomial, and `survreg`: deviance residuals.
-- GEE: deviance residuals based on fitted marginal means and prior weights.
-- Cox: martingale residuals.
-- Fine--Gray: martingale residuals from the weighted Cox fit, summed over
-  each subject's expanded rows.
-- Multinomial: binary deviance residuals comparing each non-reference
-  category with all other categories. This differs from the comparison
-  with the reference category shown by the fitted curve.
-- Ordinal: deviance residuals for the cutoff shown in each panel.
+Set \code{partial_only = TRUE} to hide the points:
 
-For non-Gaussian models, these points provide a diagnostic display rather
-than an exact adjustment of the observed response for other predictors.
-Points always use observed predictor values, even when the fitted curve
-uses `terms_seq = "equidistant"`.
-
-Set `partial_only = TRUE` to hide the component-plus-residual points:
-
-```r
-curves <- plot(fit, terms = "age", partial_only = TRUE)
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{curves <- plot(fit, terms = "age", partial_only = TRUE)
 curves
-```
+}\if{html}{\out{</div>}}
 
-Contrast plots always omit component-plus-residual points.
+Contrast plots never show component-plus-residual points.
 }
 
 \section{Confidence intervals}{
 
-Confidence bands and vertical intervals describe uncertainty in the fitted
-contribution or contrast, rather than the spread of component-plus-residual
-points. They use the estimated uncertainty in the final model's coefficients
-and apply to each plotted value individually. They are not prediction
-intervals for future outcomes.
+The confidence intervals, shown as bands around curves and as error bars
+for binary and categorical variables, describe the uncertainty in the
+fitted contribution or contrast, not the spread of the
+component-plus-residual points. They are based on the estimated
+uncertainty of the final model's coefficients and apply to each plotted
+value separately. They are not prediction intervals for future outcomes.
 
 The intervals treat the selected model as fixed. They do not account for
-uncertainty from selecting variables, FP powers, or spike-at-zero
-components. For GEE models, they use the covariance selected for the fit.
+the selection of variables, FP powers, spline df or spike-at-zero
+components, and may therefore underestimate the true uncertainty. For
+GEE models, they use the covariance chosen for the fit.
 }
 
 \section{Multinomial and ordinal models}{
 
-Multinomial models return one plot per variable, with a panel for each
-non-reference category. A panel labelled `"B vs A"` shows the fitted
-contribution to the log-odds of category B versus reference category A,
-including that comparison's intercept for term plots. The fitted
-transformation is shared across panels, but the coefficients differ.
-Contrasts are shown separately for each category comparison.
+Multinomial models give one plot per variable, with a panel for each
+non-reference category. A panel labelled \code{"B vs A"} shows the fitted
+contribution to the log-odds of category B versus the reference
+category A, including that comparison's intercept in term plots. The
+fitted function has the same form in every panel, but the coefficients
+differ. Contrasts are shown separately for each comparison.
 
-Ordinal term plots have one panel per response cutoff. For ordered
-categories low, medium, and high, the panels compare medium/high with low,
-and high with low/medium. Each curve and confidence interval includes its
-cutoff intercept. The default logistic link uses cumulative log-odds;
-other ordinal links use their corresponding link scale.
-
-Ordinal contrast plots show the shared predictor effect without cutoff
-intercepts and therefore use a single panel.
+Ordinal term plots have one panel per cutoff. For ordered categories
+low, medium and high, the panels compare medium/high with low, and high
+with low/medium. Each curve and its confidence interval include the
+cutoff intercept. With the default logistic link, the scale is the
+cumulative log-odds; other links use their own scale. Ordinal contrast
+plots show the effect common to all cutoffs, without the intercepts, in
+a single panel.
 }
 
 \section{Binary and categorical predictors}{
 
-Binary predictors and formula factors are displayed using fitted points
-and vertical confidence intervals rather than a continuous curve.
-Numeric binary predictors use their observed values on the horizontal
-axis; formula factors use their fitted category labels.
-
-For numeric predictors with only two values in multinomial or ordinal
-models, use `terms_seq = "data"` to avoid displaying intermediate values.
+Binary predictors and formula factors are shown as fitted points with
+error bars rather than as a curve. Numeric binary predictors use their
+observed values on the axis, and formula factors use their category
+labels. For numeric predictors with only two values in multinomial or
+ordinal models, use \code{terms_seq = "data"} to avoid showing values in
+between.
 }
 
 \section{Predictors containing zeros}{
 
-For a term fitted with `zero = TRUE`, the continuous function is defined
-for positive values. Its curve and confidence band are drawn only above
-zero, with the fitted value at exactly zero shown as a separate point.
-Centering can make that contribution nonzero. This point comes from the
-continuous term and does not represent a separately estimated zero effect.
+A predictor with exact zeros can be split into two components: a binary
+indicator for the zero group (x = 0) and a positive component, the
+fitted function of the positive values (x > 0), which is zero in the
+zero group. The plot follows the components kept in the final model.
+\itemize{
+\item Binary indicator and positive component (\code{catzero}, or the
+spike-at-zero outcome "continuous + binary"): the curve for the
+positive group is drawn with a separate point and error bar for the
+zero group, which has its own estimated effect. The two are not joined.
+\item Positive component only (\code{zero = TRUE}, or the spike-at-zero outcome
+"continuous only"): the curve for the positive group is drawn with a
+separate point at zero. Because the positive component is zero there,
+this point is the model's value at zero, not a separately estimated
+effect, and centering can make it nonzero.
+\item Binary indicator only (the spike-at-zero outcome "binary only"): the
+plot shows two fitted values with error bars, labelled for example
+\code{"exposure = 0"} and \code{"exposure > 0"}.
+}
 
-A `catzero` term also includes a separately estimated zero indicator.
-For `rcs()` and `bs()` terms the title reports the selected spline degrees of freedom;
-the positive curve uses the saved knots. An exact-zero indicator is drawn
-as a separate point, and indicator-only spike fits use two level labels.
-A spike-at-zero term follows the representation selected in the final model:
-
-- a positive-value function with a zero indicator;
-- the positive-value function alone;
-- the zero indicator alone.
-
-When a continuous component is retained, the positive-value curve is not
-connected to the zero endpoint. For `catzero` and spike-at-zero terms,
-that endpoint uses `color_line_spike`; for `zero = TRUE` alone, it uses
-`color_line`.
-
-A binary-only spike term uses labels such as `"exposure = 0"` and
-`"exposure > 0"`, with fitted points in `color_line`.
+The zero point uses \code{color_line_spike} for \code{catzero} and spike-at-zero
+terms, and \code{color_line} for \code{zero = TRUE} alone.
 }
 
 \examples{
@@ -402,6 +390,31 @@ if (requireNamespace("ggplot2", quietly = TRUE)) {
 
   # A single plot can be modified directly.
   print(curves + ggplot2::labs(x = "Age (years)"))
+
+  # Estimates at chosen new values: use predict(), then plot its output.
+  est <- predict(
+    fit_gaussian,
+    newdata = data.frame(age = c(45, 55, 65, 75)),
+    type = "contrasts",
+    terms = "age",
+    terms_seq = "data",
+    ref = list(age = 55)
+  )$age
+  print(
+    ggplot2::ggplot(est, ggplot2::aes(variable, value)) +
+      ggplot2::geom_pointrange(ggplot2::aes(ymin = lower, ymax = upper)) +
+      ggplot2::labs(x = "Age (years)", y = "Contrast with age 55")
+  )
+}
+
+## Spline terms: mark the knots
+fit_spline <- mfp2(
+  lpsa ~ rcs(cavol, df = 4, select = 1) + svi,
+  data = prostate,
+  verbose = FALSE
+)
+if (requireNamespace("ggplot2", quietly = TRUE)) {
+  plot(fit_spline, terms = "cavol", show_knots = TRUE)
 }
 
 ## Categorical predictors: use the factor name
@@ -426,7 +439,7 @@ fit_spike <- mfp2(
   keep = "exposure",
   verbose = FALSE
 )
-# Zero is shown separately from the curve for positive values.
+# The zero group is shown separately from the curve for positive values.
 if (requireNamespace("ggplot2", quietly = TRUE)) {
   plot(fit_spike, terms = "exposure", partial_only = TRUE)
 }
@@ -444,8 +457,7 @@ if (requireNamespace("ggplot2", quietly = TRUE)) {
   plot(fit_cox, terms = "nodes")
 }
 
-
 }
 \seealso{
-[predict.mfp2()], [mfp2()]
+\code{\link[=predict.mfp2]{predict.mfp2()}}, \code{\link[=mfp2]{mfp2()}}
 }

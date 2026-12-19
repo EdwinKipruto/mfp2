@@ -1,131 +1,89 @@
 #' Transform a Variable Using Fractional-Polynomial Powers
 #'
-#' Constructs fractional-polynomial design columns from specified powers,
-#' analogous to `fracgen` in Stata.
+#' Creates the columns of a fractional polynomial (FP) of `x` for given
+#' powers. It does not select powers or fit a model. To model a continuous
+#' predictor, use [fp()] in an [mfp2()] formula instead.
 #'
 #' @details
-#' This is a low-level utility for constructing fractional-polynomial design
-#' columns from specified powers. It does not perform model or power selection.
-#' Most users should specify continuous variables with [fp()] inside an
-#' [mfp2()] formula instead.
+#' `x` is first shifted and scaled, giving \eqn{z = (x + shift) / scale}.
+#' Each power \eqn{p} then gives one column, \eqn{z^p}, where power 0 means
+#' \eqn{\log z}. When a power is repeated, each repeat is multiplied by
+#' \eqn{\log z} once more. For example, `power = c(1, 1, 1)` gives \eqn{z},
+#' \eqn{z \log z} and \eqn{z (\log z)^2}.
 #'
-#' The FP transformation constructs design columns as follows. For each power
-#' pi in `power` = (p1, p2, ..., pn) it computes x^pi and returns the
-#' collection as a matrix. The input may be shifted and scaled before
-#' transformation. Centering, if desired, should be applied separately
-#' after transformation (see the Data processing section).
+#' The powers are sorted before use, so `c(2, 0.5)` and `c(0.5, 2)` give the
+#' same columns, in increasing order of power.
 #'
-#' A special case are repeated powers, i.e. when some pi = pj. In this case,
-#' the fp transformations are given by x^pi and x^pi * log(x). In case
-#' more than 2 powers are repeated they are repeatedly multiplied with
-#' log(x) terms, e.g. pi = pj = pk leads to x^pi, x^pi * log(x) and
-#' x^pi * log(x)^2.
+#' The function does not center the columns. In [mfp2()], centering is
+#' applied after the transformation, and only to the final model.
 #'
-#' Note that the powers pi are assumed to be sorted. That is, this function
-#' sorts them, then proceeds to compute the transformation. For example,
-#' the output will be the same for `power = c(1, 1, 2)` and
-#' `power = c(1, 2, 1)`. This is done to make sense of repeated powers and
-#' to uniquely define FPs. In case an ACD transformation is used, there is a
-#' specific order in which powers are processed, which is always the same (but
-#' not necessarily sorted).
-#' Thus, throughout the whole package powers will always be given and processed
-#' in either sorted, or ACD specific order and the columns of the matrix
-#' returned by this function will always align with the powers used
-#' throughout this package.
+#' A variable with at most two distinct values is returned unchanged, as one
+#' column, unless `check_binary = FALSE`.
 #'
-#' Binary variables are not transformed unless `check_binary = FALSE`. With
-#' `check_binary = FALSE`, the requested FP power is applied even when `x` has
-#' one or two distinct values; use the fitted shift and scale parameters when
-#' transforming prediction values. For model fit, `check_binary` should always
-#' be at its default value.
+#' @section Valid values:
+#' Powers 0 and below, powers that are not whole numbers, and repeated
+#' powers all need \eqn{z > 0}. Positive whole-number powers such as 1, 2
+#' and 3 also work for zero and negative values, unless they are repeated.
+#' The function does not check this. Values outside the valid range give
+#' `NaN` or `-Inf`. Choose `shift` so that all values are positive, or use
+#' `shift = NULL`.
 #'
-#' @section Data processing:
-#' Variables are shifted and then scaled before any power transformation is
-#' applied. Shifting ensures positive values; scaling avoids numerically
-#' extreme magnitudes. Scaling does not change the selected powers.
+#' @section Zero values:
+#' With `zero = TRUE`, values equal to zero are kept at zero in every column,
+#' and only positive values are transformed. No shift is applied. `x` must
+#' not contain negative values. The function does not check this, and
+#' negative values give `NaN`. A positive value that happens to transform to
+#' zero, for example \eqn{\log 1}, still counts as positive.
 #'
-#' Centering is not performed by this function. When centering is desired, it
-#' should be applied after transformation, because centering before
-#' transformation alters the correlation structure among predictors. In
-#' [mfp2()], centering is applied only to the final selected model when
-#' `center = TRUE`. See Sauerbrei et al (2006) for discussion.
+#' @param x A numeric vector.
+#' @param power A numeric vector of FP powers. The default, `1`, gives a
+#'   linear term. `NA` values are dropped. If all powers are `NA`, the
+#'   function returns `NULL`.
+#' @param scale A positive number to divide by after shifting. The default,
+#'   `1`, means no scaling. If `NULL`, a power of 10 is chosen from the range
+#'   of `x`. Scaling does not change which powers fit best.
+#' @param shift A number added to `x` before scaling. The default, `0`,
+#'   means no shift. If `NULL`, and `x` has a value of zero or below, the
+#'   shift makes the smallest value equal to the smallest gap between
+#'   distinct values of `x`. Ignored when `zero = TRUE`.
+#' @param name Optional name for the columns. For example, `name = "z"`
+#'   gives columns `z.1`, `z.2` and so on. If `NULL` (the default), the
+#'   columns have no names.
+#' @param zero Whether to keep zero values at zero and transform only
+#'   positive values. Default `FALSE`. See **Zero values**.
+#' @param check_binary Whether to return a variable with at most two
+#'   distinct values unchanged. Default `TRUE`. Set it to `FALSE` to apply
+#'   the powers anyway, for example when transforming new data that happen
+#'   to have only one or two distinct values. Use the shift and scale of the
+#'   fitted model in that case. Ignored when `zero = TRUE`.
 #'
-#' If `zero = TRUE`, `x` must be nonnegative. Exact-zero values are not shifted
-#' and their transformed components remain zero; transformation is applied only
-#' to values with `x > 0`. Structural-zero membership is determined before the
-#' power transformation, so a positive value that transforms to zero is still
-#' part of the positive component. For performance, this low-level helper assumes that
-#' callers have already enforced the nonnegative-input contract. The public
-#' fitting and prediction interfaces perform that validation once, before any
-#' transformation work.
-#'
-#' @section Domain restrictions:
-#' Fractional-polynomial transformations are applied after shifting and scaling.
-#' Users should ensure that the shifted and scaled values are in the domain
-#' required by the specified powers. In particular, powers involving logarithms
-#' require strictly positive input. This includes `power = 0`, which represents
-#' `log(x)`, and repeated powers such as `c(2, 2)`, where the second transformed
-#' variable is proportional to `x^2 * log(x)`.
-#'
-#' Negative powers are undefined at zero, and non-integer powers are not
-#' real-valued for negative input. Therefore, when using powers such as `0`,
-#' `-1`, `-0.5`, `0.5`, or repeated powers, the values of `(x + shift) / scale`
-#' should be strictly positive unless `zero = TRUE`.
-#'
-#' Positive integer powers such as `1`, `2`, and `3` can be evaluated at zero
-#' and negative values, provided they are not part of a repeated-power FP basis.
-#'
-#' These low-level transformation functions assume that the supplied `x`,
-#' `shift`, `scale`, and `power` values are compatible. If incompatible values
-#' are supplied, the transformation may produce non-finite values or fail with
-#' an error from the underlying numerical code. In normal use through `mfp2()`,
-#' shift and scale parameters are estimated and checked during model fitting.
-#' During prediction, `predict.mfp2()` checks the fitted powers and stops with
-#' an informative error if new data fall outside the required transformation
-#' domain.
-#'
-#' If `zero = TRUE`, exact-zero values are treated structurally: they are not
-#' shifted, and their transformed continuous components are set to zero.
-#'
-#' @param x A numeric vector of predictor values.
-#' @param power A numeric vector of FP powers. Default is 1 (linear). `NA`
-#'   values are ignored; if all powers are `NA`, `NULL` is returned.
-#' @param scale Positive numeric scaling factor applied to `x` after shifting.
-#'   Default `1` (no scaling). If `NULL`, the scale factor is estimated
-#'   automatically. Scaling does not change the selected powers.
-#' @param shift shift required for shifting x to positive values. Default is 0,
-#' meaning no shift is applied. If `NULL` then the shift is estimated
-#' automatically using the Royston and Sauerbrei formula iff any `x` <= 0.
-#' Ignored when `zero = TRUE`.
-#' @param name character used to define names for the output matrix. Default
-#' is `NULL`, meaning the output will have unnamed columns.
-#' @param zero Logical indicating whether only values with `x > 0` should be
-#' transformed, with exact-zero values retained as structural zeros. If
-#' `TRUE`, `x` must be nonnegative and must have been validated by the caller;
-#' negative values must be explicitly recoded if they should represent the zero
-#' group. No shift is applied when `zero = TRUE`. If `FALSE`
-#' (default), all values are shifted (if needed) to ensure positivity.
-#' @param check_binary a logical indicating whether or not input `x` is checked
-#' if it is a binary variable (i.e. has only two distinct values). The default
-#' `TRUE` usually only needs to changed when this function is to be used to
-#' transform data for predictions. See Details.
-#'
-#' @examples
-#' z = 1:10
-#' transform_vector_fp(z)
-#' @return
-#' Returns a matrix of transformed variable(s). The number of columns
-#' depends on the number of powers provided, the number of rows is equal to the
-#' length of `x`. The columns are sorted by increased power.
-#' If all powers are `NA`, then this function returns `NULL`. Binary `x`
-#' with `check_binary = TRUE` is returned untransformed as a one-column
-#' matrix.
+#' @return A matrix with one row per value of `x` and one column per power,
+#'   in increasing order of power. A variable returned unchanged because of
+#'   `check_binary` gives a one-column matrix. If all powers are `NA`, the
+#'   result is `NULL`.
 #'
 #' @references
-#' Sauerbrei, W., Meier-Hirmer, C., Benner, A. and Royston, P., 2006.
-#' \emph{Multivariable regression model building by using fractional
-#' polynomials: Description of SAS, STATA and R programs.
-#' Comput Stat Data Anal, 50(12): 3464-85.}
+#' Sauerbrei, W., Meier-Hirmer, C., Benner, A. and Royston, P. (2006).
+#' Multivariable regression model building by using fractional polynomials:
+#' description of SAS, STATA and R programs. *Computational Statistics &
+#' Data Analysis*, 50(12), 3464--3485.
+#'
+#' @seealso [fp()], [mfp2()]
+#'
+#' @examples
+#' z <- 1:10
+#'
+#' # FP2 with powers 0.5 and 2.
+#' transform_vector_fp(z, power = c(0.5, 2), name = "z")
+#'
+#' # Repeated powers: z and z * log(z).
+#' transform_vector_fp(z, power = c(1, 1))
+#'
+#' # Shift a variable with non-positive values automatically.
+#' transform_vector_fp(c(-2, 0, 1.5, 4), power = 0, shift = NULL)
+#'
+#' # Keep zeros at zero.
+#' transform_vector_fp(c(0, 0, 2, 4), power = c(0, 1), zero = TRUE)
 #'
 #' @export
 transform_vector_fp <- function(x,

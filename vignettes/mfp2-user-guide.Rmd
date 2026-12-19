@@ -629,8 +629,8 @@ Centering changes the intercept but leaves fitted predictions unchanged.
 `mfp2::bs()` selects
 nested models; `splines::bs()` constructs a basis directly outside
 `mfp2()`, but inside an `mfp2()` formula it gives an error, as do other
-multi-column terms such as `poly()`. When supplied,
-`Boundary.knots` uses the familiar `splines::bs()` argument spelling.
+multi-column terms such as `poly()`. Boundary knots are supplied as
+`boundary_knots` in both `bs()` and `bs_spec()`.
 
 For a six-coefficient B-spline, the selection compares exclusion, a linear
 effect, a four-coefficient spline with one interior knot, a
@@ -697,7 +697,7 @@ With `verbose = TRUE`, each cycle prints the RCS or B-spline candidates
 from highest to lowest complexity, ending with `null`. The `DF` column counts the complete
 model's degrees of freedom. P-value selection prints the comparisons used
 against the maximum spline; AIC and BIC selection print candidate scores.
-Spline plot titles use the selected form, such as `age: bs(df=4)`.
+Spline plot titles use the selected form, such as `bs(df=4)`.
 
 Both spline terms accept `catzero = TRUE` for a retained exact-zero
 indicator and `spike = TRUE` to select the continuous and zero components

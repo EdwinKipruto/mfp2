@@ -1,5 +1,6 @@
 ---
 title: "Multivariable Fractional Polynomial Interaction Models"
+subtitle: 'Package version `r as.character(utils::packageVersion("mfp2"))`'
 author: "Edwin Kipruto, Patrick Royston and Willi Sauerbrei"
 output:
   rmarkdown::html_vignette:

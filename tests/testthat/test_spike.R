@@ -1210,10 +1210,10 @@ test_that("mfp2() applies positive-part df cap for retained spike variables", {
       x_mat,
       y_val,
       spike_vars = "exposure",
-      df = 4,
+      df = c(exposure = 4),
       verbose = FALSE
     ),
-    "maximum FP df was reduced"
+    "exposure: df 4 -> 1 \\(3 distinct positive values\\)"
   )
 
   expect_s3_class(fit, "mfp2")

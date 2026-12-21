@@ -544,38 +544,24 @@ mfp2_summary_model_metadata <- function(object,
     }
   }
 
-  # Gaussian, Gamma, and inverse-Gaussian GLMs estimate (or may explicitly
-  # fix) a dispersion parameter in the underlying fitting function. Preserve
-  # that native value and terminology; do not derive an SD, Gamma shape, or
-  # any other transformed quantity for the custom mfp2 display.
+  # Gaussian, Gamma, and inverse-Gaussian GLMs estimate a dispersion
+  # parameter in the underlying fitting function (a fixed value is rejected
+  # at fit time). Preserve that native value and terminology; do not derive
+  # an SD, Gamma shape, or any other transformed quantity for the display.
   if (isTRUE(family_string %in% c(
     "gaussian", "Gamma", "inverse.gaussian"
   ))) {
-    family_dispersion <- if (is.list(object$family)) {
-      object$family$dispersion
+    if (is.null(raw_summary)) raw_summary <- mfp2_summary_raw(object)
+    fitted_dispersion <- if (!is.null(raw_summary)) {
+      raw_summary$dispersion
     } else {
       NULL
     }
-    fixed_dispersion <- is.numeric(family_dispersion) &&
-      length(family_dispersion) == 1L && is.finite(family_dispersion) &&
-      family_dispersion > 0
-
-    if (fixed_dispersion) {
-      out$dispersion <- unname(family_dispersion)
-      out$dispersion_fixed <- TRUE
-    } else {
-      if (is.null(raw_summary)) raw_summary <- mfp2_summary_raw(object)
-      fitted_dispersion <- if (!is.null(raw_summary)) {
-        raw_summary$dispersion
-      } else {
-        NULL
-      }
-      if (is.numeric(fitted_dispersion) &&
-          length(fitted_dispersion) == 1L &&
-          is.finite(fitted_dispersion) && fitted_dispersion > 0) {
-        out$dispersion <- unname(fitted_dispersion)
-        out$dispersion_fixed <- FALSE
-      }
+    if (is.numeric(fitted_dispersion) &&
+        length(fitted_dispersion) == 1L &&
+        is.finite(fitted_dispersion) && fitted_dispersion > 0) {
+      out$dispersion <- unname(fitted_dispersion)
+      out$dispersion_fixed <- FALSE
     }
   }
 

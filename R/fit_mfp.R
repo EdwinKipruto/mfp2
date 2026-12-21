@@ -890,6 +890,7 @@ fit_mfp <- function(x,
       # are needed for apply_acd() during prediction. Keeping $acd wastes
       # memory and can cause confusion.
       acd_parameter_final[[v]]$acd <- NULL
+      acd_parameter_final[[v]]$log_acd <- NULL
       acd_parameter_final[[v]]$shift <- 0
       acd_parameter_final[[v]]$scale <- 1
     }

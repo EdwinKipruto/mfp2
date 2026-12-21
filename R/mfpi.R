@@ -177,6 +177,13 @@
 #'       `binomial(link = "probit")`. A name or function uses the family's
 #'       default link. A family object may use any link the family allows;
 #'       see [stats::family()]. Quasi families are not allowed.
+#'       For Gaussian, Gamma and inverse-Gaussian families, the dispersion
+#'       is always estimated from the data. Supplying a fixed dispersion is
+#'       not currently implemented. For Gamma models, the likelihood-ratio
+#'       tests, AIC and BIC are based on the log likelihood returned by
+#'       `glm()`, which uses a deviance-based dispersion estimate. The AIC
+#'       and BIC used for selection also count the searched FP powers, so
+#'       they can differ from `AIC()` on a `glm` fit of the same terms.
 #'     \item `"cox"` for a Cox proportional-hazards model with a
 #'       right-censored [survival::Surv()] response.
 #'     \item A family specification from [negbin_family()],
@@ -263,6 +270,12 @@
 #' allow repeated powers. In the formula method, powers specified in
 #' `fp()` or `fp2()` override this argument for the same variable. For
 #' variables in `fixed_powers_vars`, the vector is the exact power tuple.
+#' If a searched set of powers does not include 1, power 1 is added with a
+#' message so that the linear function is nested in the FP search. This
+#' applies under p-value, AIC and BIC selection. For example, `powers = 4`
+#' is searched as \{1, 4\}, so the FP2 candidates are (1, 1), (1, 4) and
+#' (4, 4). Fixed powers (`fixed_powers = TRUE` or `fixed_powers_vars`) are
+#' used exactly as supplied.
 #' @param ties The method for handling tied event times in Cox models:
 #'   `"efron"` (default) or `"breslow"`. Ignored for other families.
 #' @param strata Optional survival-model strata for the default method.
@@ -315,10 +328,12 @@
 #' required for spike-at-zero modelling. Must be greater than 0 and less
 #' than 0.5. Default: `0.10`, requiring at least 10% in each component.
 #' Variables that do not meet this requirement skip spike-at-zero selection.
-#' @param ftest Whether to use F-tests instead of likelihood-ratio chi-square
-#' tests for Gaussian adjustment-model selection and interaction testing.
-#' Default: `FALSE`. Other families use chi-square tests and issue a warning
-#' if `TRUE` is supplied.
+#' @param ftest Logical; default `FALSE`. With `criterion = "pvalue"`, `TRUE`
+#' uses F-tests for selection in Gaussian models with identity link and
+#' estimated dispersion. For any other model, a warning is given and selection
+#' uses likelihood-ratio (chi-square) tests, or, for GEE models, the
+#' difference of robust Wald statistics. With `criterion = "aic"` or `"bic"`,
+#' `ftest` has no effect. The initial covariate ordering is not affected.
 #' @param control Fitting controls used in both adjustment-model selection
 #' and interaction fitting. Use [stats::glm.control()],
 #' [survival::coxph.control()], or [survival::survreg.control()] as appropriate.
@@ -363,6 +378,10 @@
 #' - `all_model_metrics`: results for every tested interaction, including
 #'   p-values, test degrees of freedom, AIC and BIC comparisons between models
 #'   with and without interaction, and selected FP powers.
+#'   `df_total` is the df of the focal predictor and grouping terms, including
+#'   their selected FP powers. The displayed AIC and BIC use these df only.
+#'   Their differences between the main-effects and interaction models are
+#'   what is used for selection.
 #' - `best_model_metrics`: results for interactions that meet the selection
 #'   rule specified by `criterion` and its associated threshold.
 #' - `all_interaction_models`: fitted interaction models for all tested
@@ -657,6 +676,7 @@ mfpi.default <- function(
 
   family        <- family_info$family
   family_string <- family_info$family_string
+  mfp2_reject_fixed_dispersion(family, family_string)
   validate_mfpi_family(family_string)
   fitter <- resolve_fitter(fitter, family_string)
 
@@ -1193,14 +1213,7 @@ mfpi.default <- function(
   }
 
   # Warn if ftest is incompatible with family ------------------------------
-  if (ftest && family_string != "gaussian") {
-    warning(
-      paste0("i `ftest = TRUE` is only applicable to Gaussian models; ",
-             "reverting to chi-square test for family = '", family_string, "'."),
-      call. = FALSE
-    )
-    ftest <- FALSE
-  }
+  ftest <- resolve_ftest(ftest, family, family_string, caller = "mfpi()")
 
   # Validate and build powers list ----------------------------------------------
   # `powers` defines candidate base-power sets, not selected FP power vectors.
@@ -1254,6 +1267,7 @@ mfpi.default <- function(
     vnames = vnames,
     arg_name = "powers"
   )
+  power_list <- add_linear_power(power_list, names(fixed_power_tuples))
   for (v in names(fixed_power_tuples)) {
     power_list[[v]] <- structure(fixed_power_tuples[[v]], mfp2_fixed = TRUE)
   }
@@ -1691,7 +1705,10 @@ mfpi.default <- function(
   # Compute scale factors on shifted x, matching standalone mfp2. User-supplied
   # scale values are left untouched; only missing scales are estimated.
   # Zero-handled predictors keep an automatic scale of 1, as in mfp2().
-  scale <- fix_zero_handled_scale(scale, zero_flag, preprocess_x_shifted)
+  scale <- fix_zero_handled_scale(
+    scale, zero_flag, preprocess_x_shifted,
+    no_indicator = (zero_flag & !catzero_flag) | spike_flag
+  )
   scale_missing <- is.na(scale)
 
   if (any(scale_missing)) {

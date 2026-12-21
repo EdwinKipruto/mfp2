@@ -335,7 +335,8 @@ the outcome-model FP powers; model comparisons also account for
 family-specific coefficient counts where applicable.
 
 Gaussian models use chi-square comparisons by default. Set
-`ftest = TRUE` to use F-tests. GEE models use Wald-based comparisons
+`ftest = TRUE` to use F-tests in identity-link Gaussian models with
+estimated dispersion and `criterion = "pvalue"`. GEE models use Wald-based comparisons
 under p-value selection.
 
 ## Information criteria

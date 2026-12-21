@@ -912,10 +912,9 @@ mfp2_multinomial_n_classes <- function(y) {
 #'
 #' Matches the nuisance-parameter convention of [stats::logLik()] so that
 #' MFP information-criterion comparisons treat estimated dispersion as an
-#' additional parameter. Recent versions of R let a family declare a fixed
-#' dispersion explicitly; older family objects omit that field, in which case
-#' the three traditional dispersion families (Gaussian, Gamma, inverse
-#' Gaussian) estimate it from the fitted model.
+#' additional parameter. Gaussian, Gamma and inverse-Gaussian models always
+#' estimate it: a fixed `family$dispersion` is rejected by
+#' `mfp2_reject_fixed_dispersion()`.
 #'
 #' @param family Family object.
 #' @param family_string Canonical family name.
@@ -927,17 +926,36 @@ mfp2_multinomial_n_classes <- function(y) {
 #' @keywords internal
 #' @noRd
 mfp2_glm_estimates_dispersion <- function(family, family_string) {
-  if (!mfp2_family_is_glm(family_string) ||
-      identical(family_string, "negbin")) {
-    return(FALSE)
-  }
-
-  dispersion <- if (is.list(family)) family$dispersion else NULL
-  if (!is.null(dispersion)) {
-    return(length(dispersion) == 1L && is.na(dispersion))
-  }
-
   family_string %in% c("gaussian", "Gamma", "inverse.gaussian")
+}
+
+#' Reject a Fixed Dispersion
+#'
+#' Recent versions of R let a Gaussian, Gamma or inverse-Gaussian family fix
+#' its dispersion through `family$dispersion`. Selection would still use the
+#' likelihood with the dispersion estimated, so a fixed value is rejected.
+#'
+#' @param family Normalized family object.
+#' @param family_string Canonical family name.
+#'
+#' @return `NULL`, invisibly; stops if a finite dispersion is supplied.
+#' @keywords internal
+#' @noRd
+mfp2_reject_fixed_dispersion <- function(family, family_string) {
+  if (!family_string %in% c("gaussian", "Gamma", "inverse.gaussian")) {
+    return(invisible(NULL))
+  }
+  dispersion <- if (is.list(family)) family$dispersion else NULL
+  if (is.numeric(dispersion) && length(dispersion) == 1L &&
+      !is.na(dispersion)) {
+    stop(
+      sprintf("! A fixed dispersion (`family$dispersion = %s`) is not currently implemented for family = \"%s\".\n",
+              format(dispersion), family_string),
+      "i Use the family without a fixed dispersion; it is then estimated from the data.",
+      call. = FALSE
+    )
+  }
+  invisible(NULL)
 }
 
 #' Strip Prepared-Family Metadata Before Returning the Fitted Model
@@ -2434,4 +2452,33 @@ validate_family_response <- function(y, family_string, nobs) {
     paste0("! Unsupported family: '", family_string, "'."),
     call. = FALSE
   )
+}
+
+#' Resolve Whether Gaussian F-Tests Can Be Used
+#'
+#' F-tests apply only to identity-link Gaussian models with estimated
+#' dispersion. Otherwise warn and fall back to likelihood-ratio tests.
+#'
+#' @keywords internal
+#' @noRd
+resolve_ftest <- function(ftest, family, family_string, caller) {
+  if (!isTRUE(ftest)) {
+    return(FALSE)
+  }
+  reason <- if (!identical(family_string, "gaussian")) {
+    sprintf("family = \"%s\"", family_string)
+  } else if (!identical(family$link, "identity")) {
+    sprintf("the Gaussian \"%s\" link", family$link)
+  } else if (!mfp2_glm_estimates_dispersion(family, family_string)) {
+    "a Gaussian family with fixed dispersion"
+  } else {
+    return(TRUE)
+  }
+  warning(
+    sprintf("! `ftest = TRUE` is not available for %s.\n", reason),
+    "i F-tests require an identity-link Gaussian model with estimated dispersion.\n",
+    sprintf("i %s uses likelihood-ratio (chi-square) tests instead (robust Wald statistics for GEE).", caller),
+    call. = FALSE
+  )
+  FALSE
 }

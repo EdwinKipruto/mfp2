@@ -6,18 +6,24 @@ make_shifted_log_prediction_fit <- function() {
   x <- cbind(x1 = seq(1, 100, length.out = 120))
   y <- log(x[, "x1"] + 5) + 0.01 * sin(seq_len(nrow(x)))
 
-  mfp2(
-    x,
-    y,
-    select = 1,
-    alpha = 1,
-    powers = list(x1 = 0),
-    df = 2,
-    shift = 5,
-    scale = 1,
-    center = FALSE,
-    verbose = FALSE
+  # powers = 0 is searched as {0, 1}; power 1 is added with a message.
+  expect_message(
+    fit <- mfp2(
+      x,
+      y,
+      select = 1,
+      alpha = 1,
+      powers = list(x1 = 0),
+      df = 2,
+      shift = 5,
+      scale = 1,
+      center = FALSE,
+      verbose = FALSE
+    ),
+    "Power 1 added to the candidate powers for `x1`",
+    fixed = TRUE
   )
+  fit
 }
 
 
@@ -421,15 +427,19 @@ test_that("predict.mfp2() stops on domain violation in newdata", {
   # fitted transformation reproducible without depending on RNG state.
   y <- log(x[, "x1"]) + 0.01 * sin(seq_len(nrow(x)))
 
-  fit <- mfp2(
-    x, y,
-    select = 1,
-    alpha = 1,
-    powers = list(x1 = 0),
-    df = 2,
-    shift = 0,
-    scale = 1,
-    verbose = FALSE
+  expect_message(
+    fit <- mfp2(
+      x, y,
+      select = 1,
+      alpha = 1,
+      powers = list(x1 = 0),
+      df = 2,
+      shift = 0,
+      scale = 1,
+      verbose = FALSE
+    ),
+    "Power 1 added to the candidate powers for `x1`",
+    fixed = TRUE
   )
 
   # create bad data

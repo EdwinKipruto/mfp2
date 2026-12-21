@@ -306,19 +306,23 @@ test_that("multinomial class offsets match nnet::multinom", {
 
 test_that("one nonlinear FP power is shared across all logits", {
   dat <- make_multinomial_test_data(n = 260L, seed = 1613L)
-  fit <- mfp2(
-    x = as.matrix(dat["x1"]),
-    y = dat$y,
-    family = "multinomial",
-    cycles = 5,
-    df = 2,
-    powers = list(x1 = c(0.5, 2)),
-    force_max_fp_vars = "x1",
-    shift = 0,
-    scale = 1,
-    center = FALSE,
-    xorder = "original",
-    verbose = FALSE
+  expect_message(
+    fit <- mfp2(
+      x = as.matrix(dat["x1"]),
+      y = dat$y,
+      family = "multinomial",
+      cycles = 5,
+      df = 2,
+      powers = list(x1 = c(0.5, 2)),
+      force_max_fp_vars = "x1",
+      shift = 0,
+      scale = 1,
+      center = FALSE,
+      xorder = "original",
+      verbose = FALSE
+    ),
+    "Power 1 added to the candidate powers for `x1`",
+    fixed = TRUE
   )
 
   expect_length(fit$fp_powers$x1, 1L)

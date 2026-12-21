@@ -259,6 +259,13 @@ case), a function such as \code{poisson}, or a family object such as
 \code{binomial(link = "probit")}. A name or function uses the family's
 default link. A family object may use any link the family allows;
 see \code{\link[stats:family]{stats::family()}}. Quasi families are not allowed.
+For Gaussian, Gamma and inverse-Gaussian families, the dispersion
+is always estimated from the data. Supplying a fixed dispersion is
+not currently implemented. For Gamma models, the likelihood-ratio
+tests, AIC and BIC are based on the log likelihood returned by
+\code{glm()}, which uses a deviance-based dispersion estimate. The AIC
+and BIC used for selection also count the searched FP powers, so
+they can differ from \code{AIC()} on a \code{glm} fit of the same terms.
 \item \code{"cox"} for a Cox proportional-hazards model with a
 right-censored \code{\link[survival:Surv]{survival::Surv()}} response.
 \item A family specification from \code{\link[=negbin_family]{negbin_family()}},
@@ -338,7 +345,13 @@ logarithm, and power \code{1} represents a linear function. These powers
 are used for both adjustment and interaction functions. FP2 models
 allow repeated powers. In the formula method, powers specified in
 \code{fp()} or \code{fp2()} override this argument for the same variable. For
-variables in \code{fixed_powers_vars}, the vector is the exact power tuple.}
+variables in \code{fixed_powers_vars}, the vector is the exact power tuple.
+If a searched set of powers does not include 1, power 1 is added with a
+message so that the linear function is nested in the FP search. This
+applies under p-value, AIC and BIC selection. For example, \code{powers = 4}
+is searched as \{1, 4\}, so the FP2 candidates are (1, 1), (1, 4) and
+(4, 4). Fixed powers (\code{fixed_powers = TRUE} or \code{fixed_powers_vars}) are
+used exactly as supplied.}
 
 \item{ties}{The method for handling tied event times in Cox models:
 \code{"efron"} (default) or \code{"breslow"}. Ignored for other families.}
@@ -400,10 +413,12 @@ required for spike-at-zero modelling. Must be greater than 0 and less
 than 0.5. Default: \code{0.10}, requiring at least 10\% in each component.
 Variables that do not meet this requirement skip spike-at-zero selection.}
 
-\item{ftest}{Whether to use F-tests instead of likelihood-ratio chi-square
-tests for Gaussian adjustment-model selection and interaction testing.
-Default: \code{FALSE}. Other families use chi-square tests and issue a warning
-if \code{TRUE} is supplied.}
+\item{ftest}{Logical; default \code{FALSE}. With \code{criterion = "pvalue"}, \code{TRUE}
+uses F-tests for selection in Gaussian models with identity link and
+estimated dispersion. For any other model, a warning is given and selection
+uses likelihood-ratio (chi-square) tests, or, for GEE models, the
+difference of robust Wald statistics. With \code{criterion = "aic"} or \code{"bic"},
+\code{ftest} has no effect. The initial covariate ordering is not affected.}
 
 \item{control}{Fitting controls used in both adjustment-model selection
 and interaction fitting. Use \code{\link[stats:glm.control]{stats::glm.control()}},
@@ -484,6 +499,10 @@ The main components are:
 \item \code{all_model_metrics}: results for every tested interaction, including
 p-values, test degrees of freedom, AIC and BIC comparisons between models
 with and without interaction, and selected FP powers.
+\code{df_total} is the df of the focal predictor and grouping terms, including
+their selected FP powers. The displayed AIC and BIC use these df only.
+Their differences between the main-effects and interaction models are
+what is used for selection.
 \item \code{best_model_metrics}: results for interactions that meet the selection
 rule specified by \code{criterion} and its associated threshold.
 \item \code{all_interaction_models}: fitted interaction models for all tested

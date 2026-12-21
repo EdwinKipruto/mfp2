@@ -46,7 +46,9 @@ inherits the setting from \code{mfp2()}; \code{0} disables shifting for this ter
 
 \item{scale}{Positive divisor applied after shifting. \code{NULL} (default)
 inherits the setting from \code{mfp2()}; \code{1} disables scaling for this term.
-With \code{zero}, \code{catzero}, or \code{spike}, the automatic scale is \code{1}.}
+With \code{zero}, \code{catzero}, or \code{spike}, the automatic scale is \code{1}.
+For \code{zero = TRUE} or \code{spike = TRUE} terms with exact zeros, the scale is
+fixed at 1 (see \code{?mfp2}).}
 
 \item{center}{Whether to center the fitted terms. Default \code{TRUE}.}
 
@@ -57,7 +59,13 @@ modelling. Default \code{FALSE}.}
 \code{NULL} (default) uses the global \code{powers} argument of \code{mfp2()} if it
 names this predictor, otherwise the default candidates. Duplicate
 candidates are removed. With \code{fixed_powers = TRUE}, the vector is the
-exact power tuple to fit and duplicates are kept.}
+exact power tuple to fit and duplicates are kept.
+If a searched set of powers does not include 1, power 1 is added with a
+message so that the linear function is nested in the FP search. This
+applies under p-value, AIC and BIC selection. For example, \code{powers = 4}
+is searched as \{1, 4\}, so the FP2 candidates are (1, 1), (1, 4) and
+(4, 4). Fixed powers (\code{fixed_powers = TRUE} or \code{fixed_powers_vars}) are
+used exactly as supplied.}
 
 \item{zero}{If \code{TRUE}, transform only the positive values; the positive
 component is zero in the zero group (x = 0). Requires nonnegative \code{x}.

@@ -647,7 +647,7 @@ resolve_acd_base_values <- function(x,
       zero = zero
     )
 
-    return(acd_parameter_work$acd)
+    return(acd_parameter_work$log_acd)
   }
 
   # Apply stored parameters to the supplied x. Remove a possibly stored $acd
@@ -655,6 +655,7 @@ resolve_acd_base_values <- function(x,
   # another data vector with the same length.
   acd_parameter_apply <- acd_parameter
   acd_parameter_apply$acd <- NULL
+  acd_parameter_apply$log_acd <- NULL
 
   do.call(
     apply_acd,
@@ -662,7 +663,8 @@ resolve_acd_base_values <- function(x,
       acd_parameter_apply,
       list(
         x = x,
-        zero = zero
+        zero = zero,
+        log.p = TRUE
       )
     )
   )
@@ -776,13 +778,10 @@ generate_transformations_acd_basis <- function(x,
     structural_zero_rows <- if (zero) x == 0 else NULL
 
     for (j in seq_along(acd_powers)) {
-      basis[, n_x_basis + j] <- transform_vector_fp_masked(
-        x = x_acd_base,
+      basis[, n_x_basis + j] <- transform_log_acd_fp(
+        log_acd = x_acd_base,
         power = acd_powers[j],
-        scale = 1,
-        shift = 0,
-        structural_zero_rows = structural_zero_rows,
-        check_binary = FALSE
+        structural_zero_rows = structural_zero_rows
       )
     }
   }
@@ -962,13 +961,10 @@ generate_transformations_acd <- function(x,
     if (is.na(p)) {
       x_acd_cache[[j]] <- NULL
     } else {
-      x_acd_cache[[j]] <- transform_vector_fp_masked(
-        x = x_acd_base,
+      x_acd_cache[[j]] <- transform_log_acd_fp(
+        log_acd = x_acd_base,
         power = p,
-        scale = 1,
-        shift = 0,
-        structural_zero_rows = structural_zero_rows,
-        check_binary = FALSE
+        structural_zero_rows = structural_zero_rows
       )
     }
   }

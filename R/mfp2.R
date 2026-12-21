@@ -90,8 +90,10 @@
 #' the candidates are linear and RCS with `df = 2`, `3`, and `4`; for
 #' `bs(x, df = 6)` they are linear and B-splines with `df = 4`, `5`, and `6`.
 #' Because each candidate is nested in the next, the tests below compare
-#' nested models: likelihood-ratio tests, F-tests with `ftest = TRUE`, or
-#' robust Wald tests for GEE models.
+#' nested models: likelihood-ratio tests, F-tests with `ftest = TRUE`, or,
+#' for GEE models, the difference of the overall robust Wald statistics of
+#' two separately fitted models, with an approximate p-value (see the GEE
+#' section).
 #'
 #' With `criterion = "pvalue"`, the maximum spline is first tested against
 #' removal at level `select`; if it is not significant (and the predictor is
@@ -209,15 +211,20 @@
 #' The default selection criterion for GEE models is `criterion = "aic"`;
 #' all other families default to `criterion = "pvalue"`.
 #'
-#' With `criterion = "pvalue"`, selection uses approximate comparisons of
-#' overall robust Wald statistics, following Stata's `mfp: xtgee`
-#' calculation. During verbose fitting, the selection tables display
+#' With `criterion = "pvalue"`, GEE selection compares two separately fitted
+#' models using the difference of their overall robust Wald statistics. The
+#' p-value is approximate. The initial covariate ordering uses a robust Wald
+#' test of each term's coefficients in the full linear model. With
+#' `criterion = "aic"` or `"bic"`, GEE uses QICu or QBIC adjusted for the
+#' selected FP powers.
+#'
+#' The p-value comparisons follow Stata's `mfp: xtgee` calculation. During
+#' verbose fitting, the selection tables display
 #' `Wald chi-sq` for candidates and `Wald diff.` for comparisons. The robust
 #' covariance uses the finite-cluster correction \eqn{K/(K-1)}, where
 #' \eqn{K} is the number of clusters.
 #'
-#' With `criterion = "aic"` or `"bic"`, selection uses quasi-likelihood
-#' scores:
+#' The QICu and QBIC scores are
 #'
 #' \deqn{-2Q/\phi + 2p \quad\text{or}\quad -2Q/\phi + \log(n)p,}
 #'
@@ -256,8 +263,11 @@
 #' transformed, so dividing by a scale factor would add a constant to
 #' logarithmic terms on the positive values only. That would make the
 #' selected powers depend on the arbitrary scale factor. Without scaling, FP
-#' selection compares the same models that are finally fitted. A scale you
-#' supply explicitly is still used.
+#' selection compares the same models that are finally fitted. For a
+#' predictor with exact zeros handled by `zero` or `spike`, the scale is
+#' fixed at 1 because a candidate model can omit the zero indicator, and a
+#' supplied scale other than 1 is ignored with a warning. With `catzero`, the
+#' indicator is always included, so a supplied scale is used.
 #'
 #' In `mfp2.default()`, a single unnamed value applies to all predictors.
 #' A named value applies only to the specified column: for example,
@@ -591,6 +601,13 @@
 #'       `binomial(link = "probit")`. A name or function uses the family's
 #'       default link. A family object may use any link the family allows;
 #'       see [stats::family()]. Quasi families are not allowed.
+#'       For Gaussian, Gamma and inverse-Gaussian families, the dispersion
+#'       is always estimated from the data. Supplying a fixed dispersion is
+#'       not currently implemented. For Gamma models, the likelihood-ratio
+#'       tests, AIC and BIC are based on the log likelihood returned by
+#'       `glm()`, which uses a deviance-based dispersion estimate. The AIC
+#'       and BIC used for selection also count the searched FP powers, so
+#'       they can differ from `AIC()` on a `glm` fit of the same terms.
 #'     \item `"cox"` for a Cox proportional-hazards model with a
 #'       right-censored [survival::Surv()] response.
 #'     \item A family specification from [negbin_family()],
@@ -653,6 +670,12 @@
 #' for spline terms. For predictors in `fixed_powers_vars`, the vector is
 #' the exact FP power tuple to fit, not a candidate set, and duplicates are
 #' kept.
+#' If a searched set of powers does not include 1, power 1 is added with a
+#' message so that the linear function is nested in the FP search. This
+#' applies under p-value, AIC and BIC selection. For example, `powers = 4`
+#' is searched as \{1, 4\}, so the FP2 candidates are (1, 1), (1, 4) and
+#' (4, 4). Fixed powers (`fixed_powers = TRUE` or `fixed_powers_vars`) are
+#' used exactly as supplied.
 #' @param ties Method for tied event times in Cox and Fine--Gray models:
 #' `"efron"` (default) or `"breslow"`. Ignored for other families. See
 #' **Survival models**.
@@ -688,11 +711,12 @@
 #' modelling**.
 #' @param acdx Deprecated compatibility alias for `acd_vars` in
 #' `mfp2.default()`. Use `acd_vars` in matrix interface.
-#' @param ftest Logical. If `TRUE`, use F-tests for selection in ordinary
-#' Gaussian regression models when `criterion = "pvalue"`. These tests cover
-#' variable selection, functional-form selection, and spike-at-zero testing,
-#' and may improve small-sample behaviour. Default `FALSE`. Not applicable
-#' to GEE or other model families.
+#' @param ftest Logical; default `FALSE`. With `criterion = "pvalue"`, `TRUE`
+#' uses F-tests for selection in Gaussian models with identity link and
+#' estimated dispersion. For any other model, a warning is given and selection
+#' uses likelihood-ratio (chi-square) tests, or, for GEE models, the
+#' difference of robust Wald statistics. With `criterion = "aic"` or `"bic"`,
+#' `ftest` has no effect. The initial covariate ordering is not affected.
 #' @param control Optional named list of model-fitting settings. If `NULL`,
 #' the package uses its default settings for the selected model family.
 #' The available settings depend on the model family: see
@@ -785,10 +809,11 @@
 #' predict(fit_formula, newdata = prostate[1:5, ])
 #'
 #' # Mix a restricted cubic spline, a cubic B-spline, and an FP term.
-#' # select = 1 retains each predictor; functional-form selection still runs.
+#' # select = 1 inside each term keeps the predictor and allows form selection
 #' fit_splines <- mfp2(
-#'   lpsa ~ rcs(age, df = 4) + mfp2::bs(cavol, df = 6) + fp(weight),
-#'   data = prostate, select = 1, verbose = FALSE
+#'   lpsa ~ rcs(age, df = 4, select = 1) + bs(cavol, df = 6, select = 1) +
+#'     fp(weight, select = 1),
+#'   data = prostate, verbose = FALSE
 #' )
 #' summary(fit_splines)
 #' predict(fit_splines, newdata = prostate[1:5, ])
@@ -2251,6 +2276,7 @@ mfp2.default <- function(x,
 
   family        <- family_info$family
   family_string <- family_info$family_string
+  mfp2_reject_fixed_dispersion(family, family_string)
   fitter <- resolve_fitter(fitter, family_string)
 
   # The default criterion depends on the family: AIC (QICu) for GEE models and
@@ -2637,16 +2663,9 @@ mfp2.default <- function(x,
 
   # Step 9: Validate the response `y` and family-specific auxiliary inputs -------
 
-  # The F-test correction for small-sample normal error models only applies to
-  # Gaussian models; silently revert to the Chi-square test for other families.
-  if (ftest && family_string != "gaussian") {
-    warning(
-      sprintf("i F-test not suitable for family = %s.\n", family_string),
-      "i mfp2() reverts to use Chi-square instead.",
-      call. = FALSE
-    )
-    ftest <- FALSE
-  }
+  # F-tests apply only to identity-link Gaussian models with estimated
+  # dispersion; resolve_ftest() warns and falls back to LR tests otherwise.
+  ftest <- resolve_ftest(ftest, family, family_string, caller = "mfp2()")
 
   # Validate response y ----------------------------------------------------------
   # Keep all family-specific response validation centralized in family.R.
@@ -2760,6 +2779,7 @@ mfp2.default <- function(x,
     vnames = vnames,
     arg_name = "powers"
   )
+  power_list <- add_linear_power(power_list, names(fixed_power_tuples))
   # The "mfp2_fixed" attribute travels with each power vector to the
   # selection step, which then fits exactly this tuple (see
   # generate_powers_fp() and find_best_fixed_fp_step()).
@@ -3115,7 +3135,10 @@ mfp2.default <- function(x,
   # Zero-handled predictors keep an automatic scale of 1: scaling would add a
   # constant to log terms on the positive rows only, making selection depend on
   # the arbitrary scale factor.
-  scale <- fix_zero_handled_scale(scale, effective_zero, preprocess_x_shifted)
+  scale <- fix_zero_handled_scale(
+    scale, effective_zero, preprocess_x_shifted,
+    no_indicator = (effective_zero & !effective_catzero) | spike
+  )
   scale_missing <- is.na(scale)
 
   if (any(scale_missing)) {
@@ -5198,6 +5221,8 @@ mfp2_multinomial_residuals <- function(object, type = "deviance") {
 #' @param scale Positive divisor applied after shifting. `NULL` (default)
 #'   inherits the setting from `mfp2()`; `1` disables scaling for this term.
 #'   With `zero`, `catzero`, or `spike`, the automatic scale is `1`.
+#'   For `zero = TRUE` or `spike = TRUE` terms with exact zeros, the scale is
+#'   fixed at 1 (see `?mfp2`).
 #' @param center Whether to center the fitted terms. Default `TRUE`.
 #' @param acd Whether to request approximate cumulative distribution (ACD)
 #'   modelling. Default `FALSE`.
@@ -5206,6 +5231,12 @@ mfp2_multinomial_residuals <- function(object, type = "deviance") {
 #'   names this predictor, otherwise the default candidates. Duplicate
 #'   candidates are removed. With `fixed_powers = TRUE`, the vector is the
 #'   exact power tuple to fit and duplicates are kept.
+#'   If a searched set of powers does not include 1, power 1 is added with a
+#'   message so that the linear function is nested in the FP search. This
+#'   applies under p-value, AIC and BIC selection. For example, `powers = 4`
+#'   is searched as \{1, 4\}, so the FP2 candidates are (1, 1), (1, 4) and
+#'   (4, 4). Fixed powers (`fixed_powers = TRUE` or `fixed_powers_vars`) are
+#'   used exactly as supplied.
 #' @param zero If `TRUE`, transform only the positive values; the positive
 #'   component is zero in the zero group (x = 0). Requires nonnegative `x`.
 #'   Default `FALSE`.

@@ -189,7 +189,9 @@ Ordinary GLM families can be supplied as a name, function, or family object.
 For example, `binomial(link = "probit")` changes the binomial link.
 `"multinomial"` and `"ordinal"` are shorthand alternatives to the
 corresponding family constructors. Quasi-likelihood GLM families are not
-supported.
+supported. For Gaussian, Gamma and inverse-Gaussian families, the
+dispersion is always estimated from the data. Supplying a fixed dispersion
+is not currently implemented.
 
 Negative-binomial models require the `fastglm` package, version 0.1.5 or
 later. If the data show no overdispersion, the negative-binomial fit is the
@@ -236,15 +238,13 @@ Stata programs MFP and MFPA.
 
 # Estimation algorithm
 
-The estimation algorithm used in `mfp2` processes covariates
-sequentially using a backfitting approach. First, assuming linear
-effects for all covariates, the algorithm calculates the p-value for
-each covariate using likelihood-ratio tests for likelihood-based models
-(or Gaussian F-tests when requested). GEE models use Wald-based comparisons. The covariates are then
-ordered according to these p-values. By default, they are arranged in
-decreasing order of statistical significance (i.e. ascending order of
-p-values), so that covariates with stronger evidence of association are
-considered before those with weaker evidence. This ordering may help
+The algorithm uses backfitting to update one covariate at a time. The
+initial visiting order comes from a test of each term in the full linear
+model. For likelihood-based models, this is a likelihood-ratio test
+comparing the full model with the model that omits the term. For GEE
+models, it is a robust Wald test of the term's coefficients in the full
+model, so no reduced models are fitted. The `ftest` option affects only
+the later selection tests. This ordering may help
 reduce difficulties in model fitting arising from collinearity or, more
 generally, from concurvity among covariates (StataCorp, 2023).
 Alternative ordering options are available in the `mfp2` package. The
@@ -408,7 +408,11 @@ are not scaled automatically. Their zeros stay at zero while only the positive
 values are transformed, so dividing by a scale factor would shift logarithmic
 terms for the positive values only and could change which powers are selected.
 Keeping these variables unscaled means that power selection compares the same
-models that are finally fitted. A scale supplied explicitly is still used.
+models that are finally fitted. For a predictor with exact zeros handled
+by `zero` or `spike`, the scale is fixed at 1 because a candidate model can
+omit the zero indicator, and a supplied scale other than 1 is ignored with
+a warning. With `catzero`, the indicator is always included, so a supplied
+scale is used.
 
 Shifting and scaling are performed automatically. Users do not need to
 calculate these values before fitting the model.
@@ -858,8 +862,9 @@ these comparisons.
 
 For likelihood-based models, comparisons use differences in deviance,
 defined here as $-2\log(L)$, with p-values calculated using a chi-square
-distribution by default. For Gaussian models, set `ftest = TRUE` to
-use F-tests instead:
+distribution by default. Set `ftest = TRUE` to use F-tests in
+identity-link Gaussian models with estimated dispersion and
+`criterion = "pvalue"`:
 
 ```{r gaussian-ftest, eval=FALSE}
 mfp2(
@@ -877,11 +882,10 @@ Stata uses F-tests for Gaussian model comparisons, so use
 match for the results to be comparable. For Cox models, this includes the 
 handling of tied event times: Stata defaults to the Breslow method, whereas 
 `mfp2()` defaults to Efron. Set `ties = "breslow"` in `mfp2()` to match Stata's
-default, or specify `efron` in Stata to use Efron in both.. Further details are
+default, or specify `efron` in Stata to use Efron in both. Further details are
 available in the [Stata FP manual](https://www.stata.com/manuals/rfp.pdf).
 
 GEE models use Wald-based comparisons under `criterion = "pvalue"`.
-The `ftest` argument applies only to Gaussian likelihood-based models.
 
 # Choosing FP powers using subject-matter knowledge
 
@@ -944,6 +948,13 @@ a warning.
 The `powers` argument defines the values searched, rather than the
 final combination of powers. Duplicate candidate values are removed:
 for example, `c(1, 0, 1)` is treated as `c(0, 1)`.
+
+If a searched set of powers does not include 1, power 1 is added with a
+message so that the linear function is nested in the FP search. This
+applies under p-value, AIC and BIC selection. For example, `powers = 4`
+is searched as {1, 4}, so the FP2 candidates are (1, 1), (1, 4) and
+(4, 4). Fixed powers (`fixed_powers = TRUE` or `fixed_powers_vars`) are
+used exactly as supplied.
 
 Repeated powers are generated automatically when fitting FP2 or
 higher-degree functions. For example, `powers = 4` inside `fp()` allows
@@ -1047,11 +1058,9 @@ linear model, so that variables with stronger evidence of association are
 considered first.
 
 To explain the output of the MFP algorithm, we use the formula interface of
-`mfp2()` to fit an MFP model with the default settings. All continuous variables
-are assigned `df = 4`, so that FP2 is the most complex permitted function. The
-criterion is set to `"pvalue"`, and the nominal significance levels for variable
-selection and function selection are both set to 0.05. For this Gaussian model,
-we set `ftest = TRUE`, so that p-values are calculated using the F-test.
+`mfp2()`. This example uses the default settings (`df = 4`, so up to an FP2
+for each predictor, and significance levels of 0.05), except that it sets
+`ftest = TRUE` to use F-tests.
 
 ```{r algorithm-output, out.lines=103}
 fit <- mfp2(
@@ -1077,8 +1086,8 @@ The first cycle begins with `cavol`. The algorithm compares the best-fitting FP2
 function for `cavol`, with powers $(-0.5, 1)$, against a null model that
 excludes `cavol`. This comparison is made while adjusting for the other six
 variables (`svi` to `age`), which are still represented by linear functions at
-this stage. The test is highly significant $(p = 0.0000)$, indicating that
-`cavol` should remain in the model. The best FP2 function is then compared with
+this stage. The first comparison is highly significant. Its p-value is below the
+display precision, so `cavol` is retained at this step. The best FP2 function is then compared with
 a linear function, and this test is also significant $(p = 0.0011)$, suggesting
 evidence of nonlinearity. Finally, the best FP2 function is compared with the
 best FP1 function, with power 0. This comparison is not significant
@@ -1946,9 +1955,12 @@ fit_gee <- mfp2(
 )
 ```
 
-For GEE, `"aic"` is the default criterion and uses an MFP-adjusted
-QICu score. The alternatives are `"bic"`, which uses QBIC, and
-`"pvalue"`, which uses Wald-based comparisons.
+For GEE, `"aic"` is the default criterion. With `criterion = "pvalue"`,
+GEE selection compares two separately fitted models using the difference
+of their overall robust Wald statistics. The p-value is approximate. The
+initial covariate ordering uses a robust Wald test of each term's
+coefficients in the full linear model. With `criterion = "aic"` or
+`"bic"`, GEE uses QICu or QBIC adjusted for the selected FP powers.
 
 The following code returns predicted population-average means and
 their standard errors for the first five observations. Only the
@@ -1996,7 +2008,7 @@ contemporary conceptual framework for initial data analysis.
 Royston, P. and Altman, D.G. (1994). Regression using fractional
 polynomials of continuous covariates: parsimonious parametric modelling.
 *Journal of the Royal Statistical Society Series C: Applied Statistics*,
-43(3), 429-467.
+43(3), 429-453. doi:10.2307/2986270.
 
 Royston, P. (2014). A smooth covariate rank transformation for use in
 regression models with a sigmoid dose-response function. *Stata

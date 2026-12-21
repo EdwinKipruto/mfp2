@@ -268,13 +268,14 @@ transform_vector_acd <- function(x,
   if (is.null(acd_parameter)) {
     # estimate acd(x)
     acd_parameter <- fit_acd(x, powers = powers, shift = shift, scale = scale, zero = zero)
-    x_acd <- acd_parameter$acd
+    x_acd <- acd_parameter$log_acd
     # no need to store acd further
     acd_parameter$acd <- NULL
+    acd_parameter$log_acd <- NULL
   } else {
     x_acd <- do.call(
       apply_acd,
-      utils::modifyList(acd_parameter, list(x = x, zero = zero))
+      utils::modifyList(acd_parameter, list(x = x, zero = zero, log.p = TRUE))
     )
   }
 
@@ -287,14 +288,11 @@ transform_vector_acd <- function(x,
   # if any of these is NA, transform_vector_fp returns NULL and thus the
   # component is not used in the final result, as desired
   structural_zero_rows <- if (zero) x == 0 else NULL
-  x_acd <- transform_vector_fp_masked(
-    x = x_acd,
+  x_acd <- transform_log_acd_fp(
+    log_acd = x_acd,
     power = power[2],
-    scale = 1,
-    shift = 0,
-    name = name_acd,
     structural_zero_rows = structural_zero_rows,
-    check_binary = FALSE
+    name = name_acd
   )
   # Prediction calls pass check_binary = FALSE: a single prediction row, or
   # rows with two distinct values, must still receive the fitted FP power
@@ -2271,4 +2269,50 @@ create_dummy_variables <- function(data,
   }
 
   data
+}
+
+#' FP Transform of A(x) From log A(x)
+#'
+#' Evaluates A(x)^p as exp(p * log A(x)) and log A(x) for p = 0, so lower-tail
+#' values that underflow A(x) to 0 stay finite. Structural-zero rows, given by
+#' the original x, are set to 0. Stops if A(x)^p itself exceeds the double
+#' range, which can happen only for negative p far in the lower tail.
+#'
+#' @param log_acd Numeric vector of log A(x).
+#' @param power A single ACD power, or NA for no component.
+#' @param structural_zero_rows Optional logical vector, TRUE for x == 0.
+#' @param name Optional column name stem.
+#'
+#' @return An n x 1 matrix, or NULL if `power` is NA.
+#' @keywords internal
+#' @noRd
+transform_log_acd_fp <- function(log_acd,
+                                 power,
+                                 structural_zero_rows = NULL,
+                                 name = NULL) {
+  if (length(power) != 1L) {
+    stop("Internal error: ACD component takes a single power.", call. = FALSE)
+  }
+  if (is.na(power)) {
+    return(NULL)
+  }
+  out <- if (power == 0) log_acd else exp(power * log_acd)
+  if (!is.null(structural_zero_rows)) {
+    out[structural_zero_rows] <- 0
+  }
+  overflow <- is.finite(log_acd) & !is.finite(out)
+  if (any(overflow)) {
+    stop(
+      sprintf("! ACD transformation overflow: A(x)^%s is too large to represent ", power),
+      sprintf("for %d observation(s).\n", sum(overflow)),
+      sprintf("i These lie far in the lower tail of the fitted ACD (log A(x) down to %.1f).",
+              min(log_acd[overflow])),
+      call. = FALSE
+    )
+  }
+  out <- matrix(out, ncol = 1L)
+  if (!is.null(name)) {
+    colnames(out) <- name_transformed_variables(name, 1L)
+  }
+  out
 }

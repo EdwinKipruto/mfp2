@@ -196,3 +196,35 @@ validate_fp_power_list <- function(powers,
   
   power_list
 }
+
+#' Add Power 1 to Searched Candidate Power Sets
+#'
+#' The function selection procedure compares the best searched FP with the
+#' fixed linear function. That comparison is nested only when 1 is in the
+#' candidate set, so 1 is added to any searched set that lacks it. The same
+#' set is used for the ACD component, where 1 gives the linear ACD.
+#' Fixed-power terms are left unchanged.
+#'
+#' @param power_list Named list of candidate power vectors.
+#' @param fixed_vars Names of fixed-power predictors.
+#'
+#' @return `power_list` with 1 added where needed.
+#' @keywords internal
+#' @noRd
+add_linear_power <- function(power_list, fixed_vars = character(0)) {
+  searched <- setdiff(names(power_list), fixed_vars)
+  lacks_one <- searched[!vapply(power_list[searched], function(p) any(p == 1),
+                                logical(1L))]
+  if (length(lacks_one) == 0L) {
+    return(power_list)
+  }
+  for (v in lacks_one) {
+    power_list[[v]] <- sort(c(power_list[[v]], 1))
+  }
+  message(
+    sprintf("i Power 1 added to the candidate powers for %s ",
+            paste0("`", lacks_one, "`", collapse = ", ")),
+    "so that the linear function is nested in the FP search."
+  )
+  power_list
+}

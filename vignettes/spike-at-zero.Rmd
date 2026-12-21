@@ -226,11 +226,11 @@ fit_pgg45_aic <- mfp2(
 print(fit_pgg45_aic, detailed_settings = FALSE, notes = FALSE)
 ```
 
-AIC penalises extra parameters less than the 0.05 p-value test does, and
-selects `continuous only` with a log function. There is no binary
-indicator. For `pgg45 = 0` the FP term is set to zero (`log(0)` is not
-computed), so the prediction at zero is the uncentred intercept. This
-equals the fitted log function at `pgg45 = 1`.
+In this example, AIC selects the positive component alone, with a log
+function. The joint AIC procedure compares the eligible spike-at-zero
+forms and omission using the likelihood and model df. For `pgg45 = 0` the
+log component is set to zero, so the fitted value at zero equals the
+fitted value at `pgg45 = 1`.
 
 ```{r aic-saz-predictions}
 newdat <- data.frame(pgg45 = c(0, 4, 25, 100))

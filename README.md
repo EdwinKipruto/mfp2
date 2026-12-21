@@ -24,10 +24,13 @@ require a cluster identifier supplied through `id` (with optional `waves`).
 
 In addition to standard MFP modelling, `mfp2` provides:
 
-- restricted cubic spline (`rcs()`) and cubic B-spline (`bs()`) terms as
-  alternatives to FPs, with the number of knots selected from nested
-  candidate models by the same closed test procedure or information
-  criterion, and freely combined with FP terms in one model;
+- restricted cubic spline (`rcs()`) and cubic B-spline (`bs()`) terms,
+  which can be fitted alongside FP terms. With p-value selection, the
+  largest spline is compared with omission, then with successively simpler
+  nested forms. Because knots are fixed, the test df are the differences in
+  the number of coefficients. With AIC or BIC, all of these candidates,
+  from omission up to the largest spline, are compared at once and the one
+  with the lowest value is selected;
 - user-specified fixed FP powers, for functions known in advance, with
   only the inclusion of the term selected;
 - approximate cumulative distribution (ACD) transformations for selected
@@ -67,8 +70,9 @@ package in R by providing:
   backfitting;
 - an option to retain a predictor at its maximum permitted FP complexity
   under any selection criterion;
-- a choice between F-tests and chi-square tests for selection in
-  Gaussian models; and
+- a choice between F-tests and chi-square tests for selection: set
+  `ftest = TRUE` to use F-tests in identity-link Gaussian models with
+  estimated dispersion and `criterion = "pvalue"`; and
 - computational optimisations and usability improvements.
 
 ## Installation
@@ -123,8 +127,10 @@ plots <- plot(fit)
 plots[[1]]
 ```
 
-Other standard methods include `confint()`, `logLik()`, `anova()`, `drop1()`,
-`add1()`, and `update()`; see `?"mfp2-methods"`.
+Use `confint()` and `logLik()` to inspect the fitted model and `update()` to
+refit with different settings. The `anova()`, `drop1()` and `add1()` methods
+for `mfp2` objects report an error because those procedures would treat
+selected basis columns as fixed in advance. See `?"mfp2-methods"`.
 
 To keep a known functional form instead of selecting one, give the powers
 and set `fixed_powers = TRUE`, for example `fp(age, powers = c(0, 1),

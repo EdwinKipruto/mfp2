@@ -205,9 +205,10 @@ p_adj <- plot(fit_adjusted, terms = "age", plot_type = "both",
 
 # Selection with AIC
 
-With `criterion = "aic"`, AIC is used in both stages. The interaction is
-selected when it lowers AIC by more than `min_improvement` (default 2).
-`criterion = "bic"` works the same way (paper, Section 2.6).
+With `criterion = "aic"`, the adjustment stage selects terms by AIC. In
+the interaction stage, the interaction is selected when the main-effects
+AIC minus the interaction AIC exceeds `min_improvement` (default 2).
+`criterion = "bic"` works the same way with BIC.
 
 ```{r aic-fit}
 fit_aic <- mfpi(

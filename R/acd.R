@@ -306,8 +306,13 @@ fit_acd <- function(x, powers = NULL, shift = 0, scale = 1, zero = FALSE,
   # Defensive assignment documents and enforces the public invariant even if
   # the construction above changes in the future.
   acd[zero_rows] <- 0
+  # log A(x) for the FP transforms of A(x): pnorm(zhat) underflows to 0 for
+  # zhat < about -38, while its logarithm stays finite.
+  log_acd <- numeric(length(x))
+  log_acd[fit_rows] <- stats::pnorm(zhat, log.p = TRUE)
 
   list(acd = acd,
+       log_acd = log_acd,
        beta0 = coefx[1],
        beta1 = coefx[2],
        power = fit$power,
@@ -340,7 +345,8 @@ fit_acd <- function(x, powers = NULL, shift = 0, scale = 1, zero = FALSE,
 #' The transformed input vector `x`.
 #' @keywords internal
 #' @noRd
-apply_acd <- function(x, beta0, beta1, power, shift, scale, zero, ...) {
+apply_acd <- function(x, beta0, beta1, power, shift, scale, zero,
+                      log.p = FALSE, ...) {
 
   if (length(power) != 1) {
     stop("! `power` must be a single numeric value.")
@@ -374,7 +380,7 @@ apply_acd <- function(x, beta0, beta1, power, shift, scale, zero, ...) {
   )
 
   zhat <- beta0 + beta1 * x_power[, 1L]
-  out[apply_rows] <- stats::pnorm(zhat)
+  out[apply_rows] <- stats::pnorm(zhat, log.p = log.p)
   out[zero_rows] <- 0
   out
 }

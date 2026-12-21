@@ -49,11 +49,14 @@ cannot, such as a plateau followed by a rise, but it may also follow
 noise and is less stable at the ends of the data (Perperoglou et al.,
 2019).
 
-`mfp2` allows spline terms to be used alongside FP terms. Within the
-MFP algorithm, a spline term is treated like an FP term: its inclusion
-and its complexity are selected by a closed test procedure or by an
-information criterion, while the other covariates are updated in
-backfitting cycles. Two spline types are available:
+Restricted cubic spline and cubic B-spline terms can be fitted alongside
+FP terms. With p-value selection, the largest spline is compared with
+omission, then with successively simpler nested forms. Because knots are
+fixed, the test df are the differences in the number of coefficients.
+With AIC or BIC, all of these candidates, from omission up to the largest
+spline, are compared at once and the one with the lowest value is
+selected. The other covariates are updated in backfitting cycles as
+usual. Two spline types are available:
 
 - restricted cubic splines, `rcs()` (Harrell, 2015);
 - cubic B-splines, `bs()` (de Boor, 2001).

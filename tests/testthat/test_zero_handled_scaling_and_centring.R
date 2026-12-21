@@ -41,9 +41,14 @@ test_that("mfp2() does not scale zero-handled predictors automatically", {
   expect_equal(auto$fp_powers, explicit$fp_powers)
   expect_equal(deviance(auto), deviance(explicit))
 
-  user <- mfp2(y ~ fp(w, zero = TRUE, scale = 100) + fp(z), data = d,
-               verbose = FALSE)
-  expect_identical(user$transformations["w", "scale"], 100)
+  # A user scale is ignored, with a warning, when zeros are kept at zero
+  # without an indicator.
+  expect_warning(
+    user <- mfp2(y ~ fp(w, zero = TRUE, scale = 100) + fp(z), data = d,
+                 verbose = FALSE),
+    "`scale` ignored for `w`"
+  )
+  expect_identical(user$transformations["w", "scale"], 1)
 })
 
 test_that("mfpi() does not scale zero-handled predictors automatically", {

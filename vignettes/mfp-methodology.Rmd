@@ -123,18 +123,17 @@ a pragmatically restricted set of eight elements: $S = \{-2, -1, -0.5, 0, 0.5, 1
 where $x^0$ denotes the natural logarithm $\log(x)$.
 
 As with polynomial regression, extension from one-term FP1 functions to more
-complex and ﬂexible two-term FP2 functions is straightforward. The quadratic
-function $\beta_1x^1 + \beta_2x^2$ is written as $\beta_1x^{p1} + \beta_2x^{p2}$
-in FP terminology. The powers $p1=1$ and $p2=2$ are members of set $S$. Royston
-and Altman extended the class of FP2 functions with different powers to cases
-with equal powers ($p1=p2=p$) by defining them as $\beta_1x^p + \beta_2x^p \log(x)$.
-These are known as repeated-powers functions. Detailed definitions of FP
+complex and ﬂexible two-term FP2 functions is straightforward. Write
+$x^{(p)}=x^p$ for $p\ne 0$ and $x^{(0)}=\log x$. An FP2 with distinct powers
+$p_1,p_2$ is $\beta_1x^{(p_1)}+\beta_2x^{(p_2)}$. If both powers equal $p$, it
+is $\beta_1x^{(p)}+\beta_2x^{(p)}\log x$. With $p=0$, the terms are $\log x$
+and $(\log x)^2$. These are known as repeated-powers functions. Detailed definitions of FP
 functions are given in Section 4.3.1 of Royston and Sauerbrei (2008). For formal deﬁnitions, we use their notation.
 
 FP1 functions are always monotonic and those with power $p < 0$ have an asymptote
 as $x\rightarrow \infty$. FP2 functions may be monotonic or unimodal (i.e., 
 have one maximum or one minimum for positive values of $x$), and they have an
-asymptote as $x\rightarrow \infty$ when both $p1$ and $p2$ are negative.
+asymptote as $x\rightarrow \infty$ when both $p_1$ and $p_2$ are negative.
 For more details, see Royston and Sauerbrei (2008), Section 4.4.
 
 Extension to FPm is straightforward but $m>2$ is hardly needed when modelling
@@ -250,7 +249,7 @@ if (has_patchwork) figure <- patchwork::wrap_plots(fig1, fig2,
 ```
 
 
-```{r fig1, eval=has_patchwork && has_ggplot2, echo=FALSE, fig.cap="Illustration of the flexibility of the FP family. 8 FP1 functions (left panel) and a subset of FP2 functions (right panel). FPs are global functions. See section 1.3.1.4 for a proposed extension of local features", fig.height=4.5, fig.width=7, out.width="100%", fig.align="center"}
+```{r fig1, eval=has_patchwork && has_ggplot2, echo=FALSE, fig.cap="Eight FP1 functions (left) and selected FP2 functions (right). See “Local features” for an extension that adds local components.", fig.height=4.5, fig.width=7, out.width="100%", fig.align="center"}
 figure
 ```
 
@@ -258,7 +257,7 @@ figure
 Based on extensive experience with real data and several simulation studies, FP1
 and FP2 are generally considered adequate in the context of multivariable model
 building, particularly when the selection of variable and functional forms are required
-(Royston and Sauerbrei 2008; Sauerbrei et al. 2007a).
+(Royston and Sauerbrei 2008; Sauerbrei et al. 2007b).
 
 ## Function selection procedure (FSP)
 
@@ -274,7 +273,7 @@ algorithm (e.g. via pre-defined significance levels).
 The default function in most implementations of MFP is a linear function.
 Therefore, unless the data support a more complex FP function, a straight line
 model is chosen. There are occasional exceptions. For example, to model
-time-varying regression coefficients in the Cox model, Sauerbrei et al. (2007b)
+time-varying regression coefficients in the Cox model, Sauerbrei et al. (2007a)
 chose a default time ($t$) transformation of $\log (t)$ rather than $t$.
 
 It can be assumed that deviance diﬀerence between an FPm and an FP(m-1) model is
@@ -306,7 +305,7 @@ high-dimensional data), an important distinction is between descriptive,
 predictive and explanatory modelling (Shmueli, 2010). MFP was mainly developed
 for descriptive modelling, aiming to capture the data structure parsimoniously.
 Nevertheless, a suitable descriptive model often has a fit similar to a model
-whose aim is good prediction (Sauerbrei et al. 2007a). In some fields, the term
+whose aim is good prediction (Sauerbrei et al. 2007b). In some fields, the term
 explanatory modelling is used exclusively for testing causal theory.
 
 In many areas of science, the main interest often lies in the identification of
@@ -319,7 +318,7 @@ for the selection of variables with a systematic search for possible
 nonlinearity by the function selection procedure (FSP). The extension is
 feasible with any type of regression model to which BE is applicable. The
 philosophy behind MFP modeling is to create interpretable and relatively simple
-models (Sauerbrei et al. 2007a). Consequently, an analyst using MFP should be
+models (Sauerbrei et al. 2007b). Consequently, an analyst using MFP should be
 less concerned about failing to include variables with a weak eﬀect or failing
 to identify minor curvature in a functional form of a continuous covariate.
 
@@ -329,10 +328,9 @@ The multivariable procedure updates one covariate at a time while adjusting for
 the current functions of all other retained covariates. The first cycle starts
 from linear representations, orders covariates according to the chosen
 `xorder`, and applies the variable and function selection procedure to each in
-turn. Later cycles revisit every retained candidate using the functions selected
-for the other covariates in the preceding updates. Iteration stops when the
-selected variables, powers, and SAZ decisions no longer change, or when the
-maximum number of `cycles` is reached. This cycling is essential because the
+turn. Every cycle revisits each candidate covariate, including those omitted in an
+earlier cycle, using the current forms of the other terms. The algorithm stops
+when the selected forms stop changing or the cycle limit is reached. This cycling is essential because the
 preferred form for one covariate may change after another covariate is removed
 or transformed.
 Modiﬁcations that may improve MFP models are combination with post-estimation
@@ -348,7 +346,7 @@ good choice. If available, subject-matter knowledge should replace or at least
 guide data-dependent model choice. Only minor modiﬁcations are required to
 incorporate various types of subject-matter knowledge into MFP modeling. For a
 detailed example, see Sauerbrei and Royston (1999). Recommendations for MFP
-modeling in practice are given in Sauerbrei et al. (2007a) and in Royston and
+modeling in practice are given in Sauerbrei et al. (2007b) and in Royston and
 Sauerbrei (2008, Section 12.2). In `mfp2()`, the p-value procedure may instead
 be replaced by direct AIC or BIC comparison of the candidate models by setting
 `criterion = "aic"` or `criterion = "bic"`.
@@ -403,14 +401,10 @@ functions. Some suggestions for investigating inﬂuential points (IPs) and
 handling such issues in MFP modeling can be found in Royston and Sauerbrei
 (2008, Chapters 5 and 10) and their paper on improving the robustness of FP
 models (Royston and Sauerbrei, 2007). Using synthetic data, a more detailed
-investigation of IPs is given in Sauerbrei et al. (2023). The authors conclude
-that for smaller sample sizes, IPs and low power are important reasons that the
-MFP approach may not be able to identify underlying functional relationships for
-continuous variables and selected models might differ substantially from the
-true model. However, for larger sample sizes (about 50 or more observations per
-variable) a carefully conducted MFP analysis (which includes checks for IPs and
-other aspects of model criticism) is often a suitable way to select a
-multivariable regression model which includes continuous variables.
+investigation of IPs is given in Sauerbrei et al. (2023). In the simulations of
+Sauerbrei et al. (2023), influential points and low power affected which
+predictors and functions were selected in smaller samples. In larger samples
+with careful diagnostics, the selected forms were closer to the true models.
 
 ## Lack of fit
 
@@ -458,6 +452,8 @@ model.
 
 Ambler, G. and Royston, P. (2001). Fractional polynomial model selection procedures: investigation of type I error rate. *Journal of Statistical Computation and Simulation*, 69, 89–108.
 
+Becher, H., Lorenz, E., Royston, P. and Sauerbrei, W. (2012). Analysing covariates with spike at zero: a modified FP procedure and conceptual issues. *Biometrical Journal*, 54(5), 686–700. doi:10.1002/bimj.201100263.
+
 Binder, H. and Sauerbrei, W. (2010). Adding local components to global functions for continuous covariates in multivariable regression modeling. *Statistics in Medicine*, 29, 808–817.
 
 Binder, H., Sauerbrei, W. and Royston, P. (2013). Comparison between splines and fractional polynomials for multivariable model building with continuous covariates: a simulation study with continuous response. *Statistics in Medicine*, 32, 2262–2277.
@@ -474,7 +470,7 @@ Huebner, M., le Cessie, S., Schmidt, C. O. and Vach, W. (2018). A contemporary c
 
 Royston, P. (2014). A smooth covariate rank transformation for use in regression models with a sigmoid dose-response function. *The Stata Journal*, 14, 329–341.
 
-Royston, P. and Altman, D. G. (1994). Regression using fractional polynomials of continuous covariates: parsimonious parametric modelling. *Applied Statistics*, 43(3), 429–467.
+Royston, P. and Altman, D. G. (1994). Regression using fractional polynomials of continuous covariates: parsimonious parametric modelling. *Applied Statistics*, 43(3), 429–453. doi:10.2307/2986270.
 
 Royston, P. and Sauerbrei, W. (2004). A new approach to modelling interactions between treatment and continuous covariates in clinical trials by using fractional polynomials. *Statistics in Medicine*, 23, 2509–2525.
 
@@ -496,7 +492,7 @@ Sauerbrei, W. (1999). The use of resampling methods to simplify regression model
 
 Sauerbrei, W., Abrahamowicz, M., Altman, D. G., et al. (2014). STrengthening Analytical Thinking for Observational Studies: the STRATOS initiative. *Statistics in Medicine*, 33(30), 5413–5432.
 
-Sauerbrei, W., Kipruto, E. and Balmford, J. (2022). Effects of influential points and sample size on the selection and replicability of multivariable fractional polynomial models. *Diagnostic and Prognostic Research*, 7(1), 7.
+Sauerbrei, W., Kipruto, E. and Balmford, J. (2023). Effects of influential points and sample size on the selection and replicability of multivariable fractional polynomial models. *Diagnostic and Prognostic Research*, 7, 7. doi:10.1186/s41512-023-00145-1.
 
 Sauerbrei, W., Meier-Hirmer, C., Benner, A. and Royston, P. (2006). Multivariable regression model building by using fractional polynomials: description of SAS, STATA and R programs. *Computational Statistics and Data Analysis*, 50, 3464–3485.
 
@@ -508,9 +504,9 @@ Sauerbrei, W. and Royston, P. (2011). Multivariable fractional polynomial models
 
 Sauerbrei, W. and Royston, P. (2016). Multivariable fractional polynomial models. *Wiley StatsRef: Statistics Reference Online*, 1–8. DOI: 10.1002/9781118445112.stat07861.
 
-Sauerbrei, W., Royston, P. and Binder, H. (2007b). Selection of important variables and determination of functional form for continuous predictors in multivariable model-building. *Statistics in Medicine*, 26, 5512–5528.
-
 Sauerbrei, W., Royston, P. and Look, M. (2007a). A new proposal for multivariable modelling of time-varying effects in survival data based on fractional polynomial time-transformation. *Biometrical Journal*, 49, 453–473.
+
+Sauerbrei, W., Royston, P. and Binder, H. (2007b). Selection of important variables and determination of functional form for continuous predictors in multivariable model-building. *Statistics in Medicine*, 26, 5512–5528.
 
 Sauerbrei, W. and Royston, P. (2007). Modelling to extract more information from clinical trials data: on some roles for the bootstrap. *Statistics in Medicine*, 26, 4989–5001.
 

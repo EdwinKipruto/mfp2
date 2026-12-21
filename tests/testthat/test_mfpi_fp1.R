@@ -68,24 +68,27 @@ test_that("ordinary mfp2 FP1 retains power 1", {
   expect_equal(as.numeric(fit$fp_terms["x", "df_final"]), 2)
 })
 
-# Retaining the linear FP1 member means preserving p = 1 when it is supplied;
-# it must not silently enlarge a user-restricted candidate set that omits p = 1.
-test_that("mfpi FP1 does not add power 1 to a restricted candidate set", {
+# A searched candidate set that omits p = 1 is enlarged with p = 1, with a
+# message, so that the linear function is nested in the FP search.
+test_that("mfpi FP1 adds power 1 to a restricted candidate set with a message", {
   data("prostate", package = "mfp2")
 
   allowed <- c(-2, -1, -0.5, 0, 0.5, 2, 3)
-  fit <- mfpi(
-    lpsa ~ fp(age) + svi + fp(cavol),
-    data = prostate,
-    group_var = "svi",
-    interaction_vars = "cavol",
-    interaction_forms = c(cavol = "fp1"),
-    powers = list(cavol = allowed),
-    flex = "flex1",
-    verbose = FALSE
+  expect_message(
+    fit <- mfpi(
+      lpsa ~ fp(age) + svi + fp(cavol),
+      data = prostate,
+      group_var = "svi",
+      interaction_vars = "cavol",
+      interaction_forms = c(cavol = "fp1"),
+      powers = list(cavol = allowed),
+      flex = "flex1",
+      verbose = FALSE
+    ),
+    "Power 1 added to the candidate powers for `cavol`",
+    fixed = TRUE
   )
 
   selected <- as.numeric(fit$all_model_metrics$fp_powers_main[[1L]])
-  expect_true(selected %in% allowed)
-  expect_false(1 %in% selected)
+  expect_true(selected %in% c(1, allowed))
 })

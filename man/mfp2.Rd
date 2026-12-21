@@ -152,6 +152,13 @@ case), a function such as \code{poisson}, or a family object such as
 \code{binomial(link = "probit")}. A name or function uses the family's
 default link. A family object may use any link the family allows;
 see \code{\link[stats:family]{stats::family()}}. Quasi families are not allowed.
+For Gaussian, Gamma and inverse-Gaussian families, the dispersion
+is always estimated from the data. Supplying a fixed dispersion is
+not currently implemented. For Gamma models, the likelihood-ratio
+tests, AIC and BIC are based on the log likelihood returned by
+\code{glm()}, which uses a deviance-based dispersion estimate. The AIC
+and BIC used for selection also count the searched FP powers, so
+they can differ from \code{AIC()} on a \code{glm} fit of the same terms.
 \item \code{"cox"} for a Cox proportional-hazards model with a
 right-censored \code{\link[survival:Surv]{survival::Surv()}} response.
 \item A family specification from \code{\link[=negbin_family]{negbin_family()}},
@@ -212,7 +219,13 @@ name. To allow only a linear effect, set \code{df = 1}. Powers supplied inside
 \code{fp()} or \code{fp2()} take precedence over this list. Powers cannot be given
 for spline terms. For predictors in \code{fixed_powers_vars}, the vector is
 the exact FP power tuple to fit, not a candidate set, and duplicates are
-kept.}
+kept.
+If a searched set of powers does not include 1, power 1 is added with a
+message so that the linear function is nested in the FP search. This
+applies under p-value, AIC and BIC selection. For example, \code{powers = 4}
+is searched as \{1, 4\}, so the FP2 candidates are (1, 1), (1, 4) and
+(4, 4). Fixed powers (\code{fixed_powers = TRUE} or \code{fixed_powers_vars}) are
+used exactly as supplied.}
 
 \item{ties}{Method for tied event times in Cox and Fine--Gray models:
 \code{"efron"} (default) or \code{"breslow"}. Ignored for other families. See
@@ -238,11 +251,12 @@ only to \code{mfp2.default()}. In formulas, use \code{fp(x, acd = TRUE)} or
 \code{fp2(x, acd = TRUE)}. Spline columns cannot use ACD. See \strong{ACD
 modelling}.}
 
-\item{ftest}{Logical. If \code{TRUE}, use F-tests for selection in ordinary
-Gaussian regression models when \code{criterion = "pvalue"}. These tests cover
-variable selection, functional-form selection, and spike-at-zero testing,
-and may improve small-sample behaviour. Default \code{FALSE}. Not applicable
-to GEE or other model families.}
+\item{ftest}{Logical; default \code{FALSE}. With \code{criterion = "pvalue"}, \code{TRUE}
+uses F-tests for selection in Gaussian models with identity link and
+estimated dispersion. For any other model, a warning is given and selection
+uses likelihood-ratio (chi-square) tests, or, for GEE models, the
+difference of robust Wald statistics. With \code{criterion = "aic"} or \code{"bic"},
+\code{ftest} has no effect. The initial covariate ordering is not affected.}
 
 \item{control}{Optional named list of model-fitting settings. If \code{NULL},
 the package uses its default settings for the selected model family.
@@ -590,8 +604,10 @@ time (RCS candidates always keep both boundary knots). For \code{rcs(x, df = 4)}
 the candidates are linear and RCS with \code{df = 2}, \code{3}, and \code{4}; for
 \code{bs(x, df = 6)} they are linear and B-splines with \code{df = 4}, \code{5}, and \code{6}.
 Because each candidate is nested in the next, the tests below compare
-nested models: likelihood-ratio tests, F-tests with \code{ftest = TRUE}, or
-robust Wald tests for GEE models.
+nested models: likelihood-ratio tests, F-tests with \code{ftest = TRUE}, or,
+for GEE models, the difference of the overall robust Wald statistics of
+two separately fitted models, with an approximate p-value (see the GEE
+section).
 
 With \code{criterion = "pvalue"}, the maximum spline is first tested against
 removal at level \code{select}; if it is not significant (and the predictor is
@@ -715,15 +731,20 @@ The final model is returned as a \code{geeglm} object.
 The default selection criterion for GEE models is \code{criterion = "aic"};
 all other families default to \code{criterion = "pvalue"}.
 
-With \code{criterion = "pvalue"}, selection uses approximate comparisons of
-overall robust Wald statistics, following Stata's \code{mfp: xtgee}
-calculation. During verbose fitting, the selection tables display
+With \code{criterion = "pvalue"}, GEE selection compares two separately fitted
+models using the difference of their overall robust Wald statistics. The
+p-value is approximate. The initial covariate ordering uses a robust Wald
+test of each term's coefficients in the full linear model. With
+\code{criterion = "aic"} or \code{"bic"}, GEE uses QICu or QBIC adjusted for the
+selected FP powers.
+
+The p-value comparisons follow Stata's \code{mfp: xtgee} calculation. During
+verbose fitting, the selection tables display
 \verb{Wald chi-sq} for candidates and \verb{Wald diff.} for comparisons. The robust
 covariance uses the finite-cluster correction \eqn{K/(K-1)}, where
 \eqn{K} is the number of clusters.
 
-With \code{criterion = "aic"} or \code{"bic"}, selection uses quasi-likelihood
-scores:
+The QICu and QBIC scores are
 
 \deqn{-2Q/\phi + 2p \quad\text{or}\quad -2Q/\phi + \log(n)p,}
 
@@ -764,8 +785,11 @@ contain exact zeros are not scaled automatically (their automatic scale is
 transformed, so dividing by a scale factor would add a constant to
 logarithmic terms on the positive values only. That would make the
 selected powers depend on the arbitrary scale factor. Without scaling, FP
-selection compares the same models that are finally fitted. A scale you
-supply explicitly is still used.
+selection compares the same models that are finally fitted. For a
+predictor with exact zeros handled by \code{zero} or \code{spike}, the scale is
+fixed at 1 because a candidate model can omit the zero indicator, and a
+supplied scale other than 1 is ignored with a warning. With \code{catzero}, the
+indicator is always included, so a supplied scale is used.
 
 In \code{mfp2.default()}, a single unnamed value applies to all predictors.
 A named value applies only to the specified column: for example,
@@ -1061,10 +1085,11 @@ if (requireNamespace("ggplot2", quietly = TRUE)) {
 predict(fit_formula, newdata = prostate[1:5, ])
 
 # Mix a restricted cubic spline, a cubic B-spline, and an FP term.
-# select = 1 retains each predictor; functional-form selection still runs.
+# select = 1 inside each term keeps the predictor and allows form selection
 fit_splines <- mfp2(
-  lpsa ~ rcs(age, df = 4) + mfp2::bs(cavol, df = 6) + fp(weight),
-  data = prostate, select = 1, verbose = FALSE
+  lpsa ~ rcs(age, df = 4, select = 1) + bs(cavol, df = 6, select = 1) +
+    fp(weight, select = 1),
+  data = prostate, verbose = FALSE
 )
 summary(fit_splines)
 predict(fit_splines, newdata = prostate[1:5, ])

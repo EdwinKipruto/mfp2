@@ -87,18 +87,22 @@ test_that("23.3 forced repeated FP2 uses the expected power pair and basis", {
   y <- 1 + 1.8 * x^2 - 0.7 * x^2 * log(x) + rnorm(n, sd = 0.02)
   xmat <- matrix(x, ncol = 1, dimnames = list(NULL, "x"))
 
-  fit <- mfp2(
-    xmat,
-    y,
-    powers = list(x = 2),
-    df = 4,
-    select = 1,
-    criterion = "aic",
-    force_max_fp_vars = "x",
-    shift = 0,
-    scale = 1,
-    center = FALSE,
-    verbose = FALSE
+  expect_message(
+    fit <- mfp2(
+      xmat,
+      y,
+      powers = list(x = 2),
+      df = 4,
+      select = 1,
+      criterion = "aic",
+      force_max_fp_vars = "x",
+      shift = 0,
+      scale = 1,
+      center = FALSE,
+      verbose = FALSE
+    ),
+    "Power 1 added to the candidate powers for `x`",
+    fixed = TRUE
   )
   reference <- stats::glm(y ~ I(x^2) + I(x^2 * log(x)))
 

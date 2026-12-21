@@ -766,11 +766,15 @@ fit_glm <- function(x,
     }
 
     fit <- if (is_negbin) {
-      fit_glm_fastglm_nb(xx, y, weights, offset, control,
-                         link = negbin_link, fast = TRUE)
-    } else if (identical(fitter, "fastglm")) {
       mfp2_glm_candidate_guard(
-        fit_glm_fastglm(xx, y, family, weights, offset, control)
+        fit_glm_fastglm_nb(xx, y, weights, offset, control,
+                           link = negbin_link, fast = TRUE)
+      )
+    } else if (identical(fitter, "fastglm")) {
+      # A discarded candidate fit needs no covariance and no stored data.
+      mfp2_glm_candidate_guard(
+        fit_glm_fastglm(xx, y, family, weights, offset, control,
+                        lean = !isTRUE(keep_fit))
       )
     } else {
       mfp2_glm_candidate_guard(
@@ -1178,11 +1182,14 @@ is_finite_numeric_scalar <- function(value) {
 #' @param offset Values added to the linear predictor.
 #' @param control GLM controls. `epsilon` is passed to fastglm as `tol`;
 #'   `maxit` is passed through.
+#' @param lean If `TRUE`, skip the covariance calculation and drop `x` and
+#'   `y` from the returned fit. Used for candidate fits that are discarded.
 #'
 #' @return The fitted `fastglm` object.
 #' @keywords internal
 #' @noRd
-fit_glm_fastglm <- function(x, y, family, weights, offset, control) {
+fit_glm_fastglm <- function(x, y, family, weights, offset, control,
+                            lean = FALSE) {
   fit <- tryCatch(
     fastglm::fastglm(
       x = x,
@@ -1193,7 +1200,10 @@ fit_glm_fastglm <- function(x, y, family, weights, offset, control) {
       method = 0L,
       # fastglm uses `tol` for glm.control()'s convergence `epsilon`.
       tol = control$epsilon,
-      maxit = control$maxit
+      maxit = control$maxit,
+      # lean = TRUE skips the covariance and drops x and y after fitting.
+      inference = if (isTRUE(lean)) "none" else "full",
+      retain.data = !isTRUE(lean)
     ),
     error = function(e) {
       stop(

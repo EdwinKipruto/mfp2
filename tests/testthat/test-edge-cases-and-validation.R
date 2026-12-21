@@ -72,3 +72,15 @@ test_that("mfpi multinomial with a single-level group errors or warns", {
   )
   expect_true(identical(res, "error") || identical(res, "warning"))
 })
+
+test_that("a fixed GLM dispersion is rejected", {
+  set.seed(1)
+  x <- cbind(x = runif(60, 1, 5))
+  y <- 1 + x[, 1] + rnorm(60)
+  fam <- gaussian()
+  fam$dispersion <- 2
+  expect_error(mfp2(x, y, family = fam, verbose = FALSE),
+               "not currently implemented")
+  fam$dispersion <- NA_real_
+  expect_s3_class(mfp2(x, y, family = fam, verbose = FALSE), "mfp2")
+})

@@ -3237,7 +3237,7 @@ select_ic_acd <- function(x,
 
   acd_parameter_xi <- acd_parameter[[xi]]
   acd_training_values_xi <- if (!is.null(acd_parameter_xi)) {
-    acd_parameter_xi[["acd", exact = TRUE]]
+    acd_parameter_xi[["log_acd", exact = TRUE]]
   } else {
     NULL
   }
@@ -4196,7 +4196,7 @@ transform_data_step <- function(x,
         # parameter list has no $acd value simply fall back to the old apply path.
         acd_parameter_xi <- acd_parameter[[xi]]
         acd_training_values_xi <- if (!is.null(acd_parameter_xi)) {
-          acd_parameter_xi[["acd", exact = TRUE]]
+          acd_parameter_xi[["log_acd", exact = TRUE]]
         } else {
           NULL
         }

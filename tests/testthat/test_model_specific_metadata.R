@@ -150,15 +150,6 @@ test_that("GLM metadata preserves fitted dispersion without transformation", {
   expect_equal(metadata$dispersion, raw_summary$dispersion)
   expect_false(metadata$dispersion_fixed)
 
-  fixed <- object
-  fixed$family$dispersion <- 0.4
-  fixed_metadata <- mfp2:::mfp2_summary_model_metadata(
-    fixed,
-    raw_summary = list(dispersion = 99)
-  )
-  expect_equal(fixed_metadata$dispersion, 0.4)
-  expect_true(fixed_metadata$dispersion_fixed)
-
   printed <- capture.output(
     mfp2:::mfp2_print_model_header(
       family_string = "Gamma",

@@ -126,7 +126,7 @@ test_that("splines with fewer than five distinct values fall back to linear", {
 
   x <- as.matrix(d[c("x3", "z")])
   res <- capture_warnings(
-    mfp2(x, d$y, splines = c(x3 = "bspline"), verbose = FALSE)
+    mfp2(x, d$y, splines = c(x3 = "bs"), verbose = FALSE)
   )
   expect_true(any(grepl("bs\\(x3\\) has only 3 distinct values", res$warnings)))
   expect_equal(unname(initial_df(res$value)["x3"]), 1)

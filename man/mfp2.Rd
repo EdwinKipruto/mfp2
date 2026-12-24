@@ -340,7 +340,7 @@ individually. A column named in \code{splines} cannot also appear in
 \item{splines}{For \code{mfp2.default()}, the columns of \code{x} to model with
 splines. Use a named list of \code{\link[=rcs_spec]{rcs_spec()}} or \code{\link[=bs_spec]{bs_spec()}}, for example
 \code{list(age = bs_spec(df = 5), bmi = rcs_spec(df = 3))}, or a named
-character vector such as \code{c(age = "bspline", bmi = "rcs")} for the
+character vector such as \code{c(age = "bs", bmi = "rcs")} for the
 default settings. Names must be numeric columns of \code{x}. Naming a spline
 column in \code{df} is an error. See \strong{Spline terms}.}
 
@@ -472,17 +472,17 @@ the zero indicator only. Non-spike terms use the standard value \code{2}.
 \item{spline_specs}{
 For models with spline terms, a named list with one entry per spline
 variable describing the fitted spline: its \code{type} (\code{"rcs"} or
-\code{"bspline"}), maximum \code{df}, fixed \code{knots} (and \code{boundary_knots} for
+\code{"bs"}), maximum \code{df}, fixed \code{knots} (and \code{boundary_knots} for
 B-splines), the candidate coefficient counts, and its zero-indicator
 settings. Prediction and plotting reuse these knots. \code{rcs_specs} and
-\code{bspline_specs} contain the entries of each type.
+\code{bs_specs} contain the entries of each type.
 }
 
 \item{spline_selected_df}{
 A named integer vector with the selected number of spline coefficients
 for each spline variable: \code{NA} if the variable was removed, \code{0} if only
 its zero indicator was retained, \code{1} for a linear effect, and larger
-values for a spline. \code{rcs_selected_df} and \code{bspline_selected_df}
+values for a spline. \code{rcs_selected_df} and \code{bs_selected_df}
 contain the entries of each type, and \code{fp_terms$spline_df} reports the
 same values.
 }
@@ -587,7 +587,7 @@ a cubic B-spline. In the formula interface, use \code{\link[=rcs]{rcs()}} or \co
 example \code{rcs(x, df = 3)}. In the matrix interface, use \code{splines} with a
 named list of \code{\link[=rcs_spec]{rcs_spec()}} or \code{\link[=bs_spec]{bs_spec()}}, for example
 \code{splines = list(age = bs_spec(df = 5), bmi = rcs_spec(df = 3))}; a named
-character vector such as \code{splines = c(age = "bspline", bmi = "rcs")}
+character vector such as \code{splines = c(age = "bs", bmi = "rcs")}
 uses the default settings. The default maximum \code{df} is 4 for RCS and 6
 for B-splines; when knots are supplied, \code{df} follows from them. A
 spline's \code{df} is its maximum number of coefficients: an RCS with

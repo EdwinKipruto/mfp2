@@ -16,7 +16,7 @@ print_spline_step <- function(xi, criterion, fit, spec, family_string,
                               keep = FALSE) {
   criterion <- tolower(criterion)
   is_gee <- mfp2_family_is_gee(family_string)
-  form <- if (identical(spec$type, "bspline")) "bs" else "rcs"
+  form <- if (identical(spec$type, "bs")) "bs" else "rcs"
   keys <- fit$candidate_keys
   metric <- fit$metrics
   stopifnot(length(keys) == nrow(metric))

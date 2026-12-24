@@ -6,8 +6,8 @@ test_that("matrix spline specifications retain fitted knots and reuse them for p
   fit <- mfp2(x, y, splines = list(age = bs_spec(df = 6)),
               df = c(z = 4), select = 1, alpha = 1,
               verbose = FALSE)
-  expect_equal(fit$bspline_selected_df[["age"]], 6L)
-  expect_equal(fit$bspline_specs$age$knots,
+  expect_equal(fit$bs_selected_df[["age"]], 6L)
+  expect_equal(fit$bs_specs$age$knots,
                as.numeric(stats::quantile(age, c(0.25, 0.5, 0.75))))
   centered_basis <- mfp2_design_column_info(fit)
   centered_basis <- centered_basis[centered_basis$variable == "age", ]
@@ -48,9 +48,9 @@ test_that("matrix spline constructors accept fixed knots and coexist with FP", {
     age = bs_spec(knots = c(0.25, 0.5, 0.75), boundary_knots = c(0, 1)),
     bmi = rcs_spec(knots = c(1, 1.5, 2.5, 3))
   ), df = c(z = 4), select = 1, alpha = 1, verbose = FALSE)
-  expect_equal(fit$bspline_specs$age$df, 6L)
+  expect_equal(fit$bs_specs$age$df, 6L)
   expect_equal(fit$rcs_specs$bmi$df, 3L)
-  expect_equal(fit$bspline_specs$age$knots, c(0.25, 0.5, 0.75))
+  expect_equal(fit$bs_specs$age$knots, c(0.25, 0.5, 0.75))
   expect_equal(fit$rcs_specs$bmi$knots, c(1, 1.5, 2.5, 3))
   rcs_basis_info <- mfp2_design_column_info(fit)
   rcs_basis_info <- rcs_basis_info[rcs_basis_info$variable == "bmi", ]
@@ -97,10 +97,26 @@ test_that("matrix splines can share a model with a grouped linear term", {
   x <- cbind(age = age, raceB = as.integer(group == 2L),
              raceC = as.integer(group == 3L))
   y <- sin(8 * age) + (group == 2L) - (group == 3L)
-  fit <- mfp2(x, y, splines = c(age = "bspline"),
+  fit <- mfp2(x, y, splines = c(age = "bs"),
               term_groups = list(race = c("raceB", "raceC")),
               select = 1, alpha = 1, verbose = FALSE)
-  expect_equal(fit$bspline_specs$age$df, 6L)
+  expect_equal(fit$bs_specs$age$df, 6L)
   expect_length(fit$term_to_columns$race, 2L)
   expect_length(predict(fit, newdata = x[1:2, , drop = FALSE]), 2L)
+})
+
+test_that("the short form \"bs\" matches bs_spec() and names the fitted components", {
+  age <- seq(0, 1, length.out = 120)
+  x <- cbind(age = age)
+  y <- sin(8 * age)
+  short <- mfp2(x, y, splines = c(age = "bs"), select = 1, alpha = 1,
+                verbose = FALSE)
+  full <- mfp2(x, y, splines = list(age = bs_spec()), select = 1, alpha = 1,
+               verbose = FALSE)
+  expect_equal(coef(short), coef(full))
+  expect_identical(short$spline_specs$age$type, "bs")
+  expect_named(short$bs_specs, "age")
+  expect_named(short$bs_selected_df, "age")
+  expect_error(mfp2(x, y, splines = c(age = "bspline"), verbose = FALSE),
+               "must be 'bs' or 'rcs'", fixed = TRUE)
 })

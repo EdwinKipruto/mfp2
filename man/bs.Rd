@@ -146,7 +146,7 @@ from the intercept and \code{mfp2()} stops with an error. In that case,
 subtract a constant, such as the minimum, before modelling.
 
 \strong{Matrix interface.} \code{bs_spec()} describes a column of \code{x} in
-\code{mfp2(x, y, splines = ...)}. The short form \code{splines = c(age = "bspline")}
+\code{mfp2(x, y, splines = ...)}. The short form \code{splines = c(age = "bs")}
 uses automatic knots and \code{df = 6}. A spline column can also be named in
 \code{catzero_vars}, \code{spike_vars} and \code{force_max_fp_vars}, and in named
 \code{select}, \code{alpha}, \code{center} and \code{keep} settings. It cannot be named in

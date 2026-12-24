@@ -73,7 +73,7 @@
 #' example `rcs(x, df = 3)`. In the matrix interface, use `splines` with a
 #' named list of [rcs_spec()] or [bs_spec()], for example
 #' `splines = list(age = bs_spec(df = 5), bmi = rcs_spec(df = 3))`; a named
-#' character vector such as `splines = c(age = "bspline", bmi = "rcs")`
+#' character vector such as `splines = c(age = "bs", bmi = "rcs")`
 #' uses the default settings. The default maximum `df` is 4 for RCS and 6
 #' for B-splines; when knots are supplied, `df` follows from them. A
 #' spline's `df` is its maximum number of coefficients: an RCS with
@@ -537,7 +537,7 @@
 #' @param splines For `mfp2.default()`, the columns of `x` to model with
 #'   splines. Use a named list of [rcs_spec()] or [bs_spec()], for example
 #'   `list(age = bs_spec(df = 5), bmi = rcs_spec(df = 3))`, or a named
-#'   character vector such as `c(age = "bspline", bmi = "rcs")` for the
+#'   character vector such as `c(age = "bs", bmi = "rcs")` for the
 #'   default settings. Names must be numeric columns of `x`. Naming a spline
 #'   column in `df` is an error. See **Spline terms**.
 #' @param formula For `mfp2.formula()`, a model formula. Use [fp()] or [fp2()]
@@ -1161,17 +1161,17 @@
 #'   \item{spline_specs}{
 #'     For models with spline terms, a named list with one entry per spline
 #'     variable describing the fitted spline: its `type` (`"rcs"` or
-#'     `"bspline"`), maximum `df`, fixed `knots` (and `boundary_knots` for
+#'     `"bs"`), maximum `df`, fixed `knots` (and `boundary_knots` for
 #'     B-splines), the candidate coefficient counts, and its zero-indicator
 #'     settings. Prediction and plotting reuse these knots. `rcs_specs` and
-#'     `bspline_specs` contain the entries of each type.
+#'     `bs_specs` contain the entries of each type.
 #'   }
 #'
 #'   \item{spline_selected_df}{
 #'     A named integer vector with the selected number of spline coefficients
 #'     for each spline variable: `NA` if the variable was removed, `0` if only
 #'     its zero indicator was retained, `1` for a linear effect, and larger
-#'     values for a spline. `rcs_selected_df` and `bspline_selected_df`
+#'     values for a spline. `rcs_selected_df` and `bs_selected_df`
 #'     contain the entries of each type, and `fp_terms$spline_df` reports the
 #'     same values.
 #'   }
@@ -4222,9 +4222,9 @@ mfp2.formula <- function(formula,
   }
   spline_specs <- list()
   for (label in spline_labels) {
-    type <- if (is_bspline_term(label)) "bspline" else "rcs"
-    prefix <- if (type == "bspline") "bspline" else "rcs"
-    display <- if (type == "bspline") "bs" else "rcs"
+    type <- if (is_bspline_term(label)) "bs" else "rcs"
+    prefix <- if (type == "bs") "bspline" else "rcs"
+    display <- type
     original <- mf_full[[label]]
     source <- attr(original, paste0(prefix, "_name"))
     max_df <- attr(original, paste0(prefix, "_df"))
@@ -4236,7 +4236,7 @@ mfp2.formula <- function(formula,
     if (is.null(source) || !isTRUE(source_is_symbol)) {
       stop("`", display, "()` requires a simple source variable name.", call. = FALSE)
     }
-    term_call <- paste0(if (type == "bspline") "bs" else "rcs", "(", source, ")")
+    term_call <- paste0(type, "(", source, ")")
     values <- mf[[label]][, 1L]
     requested_catzero <- isTRUE(attr(original, paste0(prefix, "_catzero")))
     requested_spike <- isTRUE(attr(original, paste0(prefix, "_spike")))
@@ -4276,7 +4276,7 @@ mfp2.formula <- function(formula,
       type <- "rcs"
       max_df <- 1L
     }
-    if (type == "bspline") {
+    if (type == "bs") {
       boundaries <- attr(original, "bspline_boundary_knots")
       # With zero handling the spline describes positive values only, so the
       # default boundaries span the positive fitted values.

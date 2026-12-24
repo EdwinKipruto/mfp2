@@ -1160,9 +1160,9 @@ fit_mfp <- function(x,
   fit <- modelfit$fit
   fit[names(metadata)] <- metadata
   fit$rcs_specs <- Filter(function(spec) identical(spec$type, "rcs"), spline_specs)
-  fit$bspline_specs <- Filter(function(spec) identical(spec$type, "bspline"), spline_specs)
+  fit$bs_specs <- Filter(function(spec) identical(spec$type, "bs"), spline_specs)
   fit$rcs_selected_df <- fit$spline_selected_df[names(fit$rcs_specs)]
-  fit$bspline_selected_df <- fit$spline_selected_df[names(fit$bspline_specs)]
+  fit$bs_selected_df <- fit$spline_selected_df[names(fit$bs_specs)]
   if (length(spline_specs) > 0L) {
     fit$fp_terms$spline_df <- rep(NA_integer_, nrow(fit$fp_terms))
     for (term in names(spline_specs)) {

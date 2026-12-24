@@ -5,7 +5,7 @@
 #' @keywords internal
 #' @noRd
 spline_basis_from_spec <- function(x, spec) {
-  if (identical(spec$type, "bspline")) {
+  if (identical(spec$type, "bs")) {
     return(bspline_basis(x, spec$knots, spec$boundary_knots,
                          indicator = spec$indicator, terms = spec$basis_terms))
   }
@@ -69,7 +69,7 @@ spline_knots_vector <- function(knots, where) {
 #' @noRd
 warn_bspline_reference_outside <- function(reference, spec, term,
                                            selected_df = NULL) {
-  if (!identical(spec$type, "bspline") || is.null(spec$boundary_knots)) {
+  if (!identical(spec$type, "bs") || is.null(spec$boundary_knots)) {
     return(invisible(NULL))
   }
   if (length(selected_df) == 1L &&
@@ -178,7 +178,7 @@ spline_add_zero_indicator <- function(basis, x) {
 #' @keywords internal
 #' @noRd
 spline_form_label <- function(df, indicator, spec) {
-  if (identical(spec$type, "bspline")) {
+  if (identical(spec$type, "bs")) {
     bspline_form_label(df, indicator)
   } else {
     rcs_form_label(df, indicator)
@@ -194,7 +194,7 @@ spline_form_label <- function(df, indicator, spec) {
 #' @keywords internal
 #' @noRd
 spline_column_label <- function(term, position, spec, details = TRUE) {
-  if (identical(spec$type, "bspline")) {
+  if (identical(spec$type, "bs")) {
     bspline_column_label(term, position, spec, details = details)
   } else {
     rcs_column_label(term, position, spec$knots, spec$basis_terms, details = details)
@@ -254,7 +254,7 @@ spline_selected_df_from_fit <- function(object) {
 spline_plot_form <- function(spec, selected_df) {
   if (selected_df == 0L) return("zero indicator")
   if (selected_df == 1L) return("linear")
-  form <- if (identical(spec$type, "bspline")) "bs" else "rcs"
+  form <- if (identical(spec$type, "bs")) "bs" else "rcs"
   sprintf("%s(df=%d)", form, selected_df)
 }
 
@@ -353,7 +353,7 @@ warn_bspline_outside_boundaries <- function(values, boundaries, term_call) {
 #' @noRd
 warn_bspline_prediction_outside <- function(values, spec, term,
                                             selected_df = NULL) {
-  if (!identical(spec$type, "bspline") || is.null(spec$boundary_knots)) {
+  if (!identical(spec$type, "bs") || is.null(spec$boundary_knots)) {
     return(invisible(NULL))
   }
   # Linear and indicator-only selections are not cubic outside the knots.
@@ -389,7 +389,7 @@ warn_bspline_prediction_outside <- function(values, spec, term,
 #' @return `NULL` when `var` is not a spline term, or when it was excluded or
 #'   selected as a linear or zero-indicator-only term. Otherwise a data frame
 #'   with columns `position` (knot location), `kind` (`"interior"` or
-#'   `"boundary"`) and `type` (`"rcs"` or `"bspline"`).
+#'   `"boundary"`) and `type` (`"rcs"` or `"bs"`).
 #' @keywords internal
 #' @noRd
 get_knots <- function(fit, var) {
@@ -398,7 +398,7 @@ get_knots <- function(fit, var) {
   selected_df <- spline_selected_df_from_fit(fit)
   if (!var %in% names(selected_df)) return(NULL)
   selected <- selected_df[[var]]
-  is_bspline <- identical(spec$type, "bspline")
+  is_bspline <- identical(spec$type, "bs")
   minimum_df <- if (is_bspline) 4L else 2L
   if (is.na(selected) || selected < minimum_df) return(NULL)
   if (is_bspline) {
@@ -416,7 +416,7 @@ get_knots <- function(fit, var) {
     if (is.finite(shift) && is.finite(scale)) position <- position * scale - shift
   }
   data.frame(position = as.numeric(position), kind = kind,
-             type = if (is_bspline) "bspline" else "rcs",
+             type = if (is_bspline) "bs" else "rcs",
              stringsAsFactors = FALSE)
 }
 
@@ -437,7 +437,7 @@ mfp2_plot_add_knots <- function(p, model, term) {
   if (is.null(knots)) return(p)
   .data <- ggplot2::.data
   dashed <- knots[knots$type == "rcs" | knots$kind == "interior", , drop = FALSE]
-  dotted <- knots[knots$type == "bspline" & knots$kind == "boundary", , drop = FALSE]
+  dotted <- knots[knots$type == "bs" & knots$kind == "boundary", , drop = FALSE]
   if (nrow(dashed)) {
     p <- p + ggplot2::geom_vline(
       data = dashed, ggplot2::aes(xintercept = .data$position),

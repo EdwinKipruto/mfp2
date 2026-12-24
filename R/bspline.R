@@ -150,7 +150,7 @@ bspline_term <- function(x, df = 6L, knots = NULL, boundary_knots = NULL,
 #' subtract a constant, such as the minimum, before modelling.
 #'
 #' **Matrix interface.** `bs_spec()` describes a column of `x` in
-#' `mfp2(x, y, splines = ...)`. The short form `splines = c(age = "bspline")`
+#' `mfp2(x, y, splines = ...)`. The short form `splines = c(age = "bs")`
 #' uses automatic knots and `df = 6`. A spline column can also be named in
 #' `catzero_vars`, `spike_vars` and `force_max_fp_vars`, and in named
 #' `select`, `alpha`, `center` and `keep` settings. It cannot be named in

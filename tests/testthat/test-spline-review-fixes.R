@@ -180,7 +180,7 @@ test_that("matrix df applies to FP columns only", {
   n <- 150
   x <- cbind(age = runif(n, 20, 70), bmi = rnorm(n, 25, 3))
   y <- sin(x[, "age"] / 10) + 0.1 * x[, "bmi"] + rnorm(n, sd = 0.3)
-  fit_bs <- mfp2(x, y, df = 2, splines = c(age = "bspline"), verbose = FALSE)
+  fit_bs <- mfp2(x, y, df = 2, splines = c(age = "bs"), verbose = FALSE)
   expect_equal(fit_bs$spline_specs$age$df, 6L)
   expect_equal(fit_bs$fp_terms["bmi", "df_setting"], 2)
   fit_rcs <- mfp2(x, y, df = 2, splines = c(age = "rcs"), verbose = FALSE)
@@ -191,7 +191,7 @@ test_that("matrix df applies to FP columns only", {
   expect_error(mfp2(x, y, df = c(age = 8), splines = c(age = "rcs"),
                     verbose = FALSE),
                "rcs_spec\\(df = \\.\\.\\.\\)")
-  expect_error(mfp2(x, y, df = c(age = 8), splines = c(age = "bspline"),
+  expect_error(mfp2(x, y, df = c(age = 8), splines = c(age = "bs"),
                     verbose = FALSE),
                "bs_spec\\(df = \\.\\.\\.\\)")
 })
@@ -244,7 +244,7 @@ test_that("B-spline selection scores every middle-out candidate", {
   dat <- data.frame(x = x, y = y, z = z)
   fit <- mfp2(y ~ bs(x, df = 7) + fp(z, df = 1), data = dat,
               criterion = "aic", verbose = FALSE)
-  spec <- fit$bspline_specs$x
+  spec <- fit$bs_specs$x
   expect_equal(spec$candidate_df, 4:7)
   candidate_aic <- c(
     AIC(stats::lm(y ~ x + z)),
@@ -254,7 +254,7 @@ test_that("B-spline selection scores every middle-out candidate", {
     }, numeric(1L))
   )
   expected_df <- c(1L, spec$candidate_df)[which.min(candidate_aic)]
-  expect_equal(fit$bspline_selected_df[["x"]], expected_df)
+  expect_equal(fit$bs_selected_df[["x"]], expected_df)
 })
 
 test_that("mfpi() rejects spline terms with a clear error", {
@@ -291,7 +291,7 @@ test_that("splines on predictors with few distinct values become linear or shrin
                  "maximum df reduced from 6 to 5")
   expect_equal(fit$spline_specs$x$df, 5L)
   x <- cbind(x = sample(1:3, n, TRUE), z = z)
-  expect_warning(fit_matrix <- mfp2(x, dat$y, splines = c(x = "bspline"),
+  expect_warning(fit_matrix <- mfp2(x, dat$y, splines = c(x = "bs"),
                                     verbose = FALSE),
                  "bs\\(x\\) has only 3 distinct values; .* modelled as linear")
   expect_equal(fit_matrix$spline_specs$x$df, 1L)

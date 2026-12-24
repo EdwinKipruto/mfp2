@@ -247,7 +247,7 @@ find_best_fp_step <- function(x,
       }
     }
     if (is.null(fit_spline)) {
-      fit_spline <- if (identical(spec$type, "bspline")) {
+      fit_spline <- if (identical(spec$type, "bs")) {
         select_bspline_step(selector_args, spec)
       } else select_rcs_step(selector_args, spec$df)
       if (!is.null(memo_key)) {

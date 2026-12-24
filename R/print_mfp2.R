@@ -25,7 +25,7 @@ mfp2_print_design_info <- function(object) {
     selected_df <- spline_selected_df_from_fit(object)[[term]]
     if (!is.null(selected_df) && !is.na(selected_df) && selected_df <= 1L) next
     spec <- spline_specs_from_fit(object)[[term]]
-    label <- if (identical(spec$type, "bspline")) "BS" else "RCS"
+    label <- if (identical(spec$type, "bs")) "BS" else "RCS"
     rows <- which(info$variable == term)
     info$basis[rows[info$basis[rows] == term]] <- paste(label, "linear")
     nonlinear <- rows[grepl("^(RCS|BS)_[[:digit:]]+\\(", info$basis[rows])]

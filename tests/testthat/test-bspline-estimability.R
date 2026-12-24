@@ -40,10 +40,10 @@ test_that("formula and matrix fits reduce knots using only fitting rows", {
   query <- data.frame(x = seq(0, 6, length.out = 31))
   expected <- as.numeric(predict(reference, newdata = query))
   for (fit in list(formula_fit, matrix_fit)) {
-    expect_equal(fit$bspline_specs$x$knots, c(1, 4))
-    expect_equal(fit$bspline_specs$x$df, 5L)
-    expect_equal(fit$bspline_specs$x$candidate_df, c(4L, 5L))
-    expect_equal(fit$bspline_selected_df[["x"]], 5L)
+    expect_equal(fit$bs_specs$x$knots, c(1, 4))
+    expect_equal(fit$bs_specs$x$df, 5L)
+    expect_equal(fit$bs_specs$x$candidate_df, c(4L, 5L))
+    expect_equal(fit$bs_selected_df[["x"]], 5L)
     expect_equal(fit$fp_terms["x", "df_initial"], 5)
     expect_equal(fit$fp_terms["x", "df_final"], 5)
     expect_equal(as.numeric(predict(fit, newdata = query)), expected,
@@ -81,15 +81,15 @@ test_that("automatic knot rank checks include a retained zero indicator", {
   }
   query <- data.frame(x = c(0, 1, 3, 5, 6))
   for (fit in list(formula_fit, matrix_fit)) {
-    fitted_knots <- fit$bspline_specs$x$knots
-    expect_equal(fit$bspline_specs$x$boundary_knots, range(x[x > 0]))
+    fitted_knots <- fit$bs_specs$x$knots
+    expect_equal(fit$bs_specs$x$boundary_knots, range(x[x > 0]))
     reference_basis <- positive_basis(x, fitted_knots)
     reference <- stats::lm(dat$y ~ reference_basis + I(x == 0))
     reference_query <- cbind(1, positive_basis(query$x, fitted_knots),
                              query$x == 0) %*% stats::coef(reference)
-    expect_true(fit$bspline_specs$x$indicator)
+    expect_true(fit$bs_specs$x$indicator)
     expect_true(fit$catzero[["x"]])
-    expect_equal(fit$bspline_specs$x$df, 4L)
+    expect_equal(fit$bs_specs$x$df, 4L)
     expect_equal(fit$fp_terms["x", "df_final"], 5)
     expect_equal(as.numeric(predict(fit, newdata = query)),
                  as.numeric(reference_query), tolerance = 1e-7)

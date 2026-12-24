@@ -1,7 +1,7 @@
 #' @rdname bs
 #' @export
 bs_spec <- function(df = NULL, knots = NULL, boundary_knots = NULL) {
-  structure(list(type = "bspline", df = df, knots = knots,
+  structure(list(type = "bs", df = df, knots = knots,
                  boundary_knots = boundary_knots), class = "mfp2_spline_spec")
 }
 
@@ -44,8 +44,8 @@ prepare_matrix_splines <- function(x, splines, subset, df, df_missing,
   validate_variable_names(spike_vars, "spike_vars", original)
   if (is.character(splines)) {
     splines <- lapply(unname(splines), function(type) {
-      if (identical(type, "bspline")) bs_spec() else if (identical(type, "rcs"))
-        rcs_spec() else stop("`splines` types must be 'bspline' or 'rcs'.", call. = FALSE)
+      if (identical(type, "bs")) bs_spec() else if (identical(type, "rcs"))
+        rcs_spec() else stop("`splines` types must be 'bs' or 'rcs'.", call. = FALSE)
     }) |> stats::setNames(names(splines))
   }
   if (!is.list(splines) || !length(splines) || is.null(names(splines)) ||
@@ -85,15 +85,15 @@ prepare_matrix_splines <- function(x, splines, subset, df, df_missing,
     }
     request <- splines[[term]]
     type <- request$type
-    if (!type %in% c("bspline", "rcs")) stop("Invalid spline type.", call. = FALSE)
-    where <- paste0(if (type == "bspline") "bs_spec" else "rcs_spec",
+    if (!type %in% c("bs", "rcs")) stop("Invalid spline type.", call. = FALSE)
+    where <- paste0(if (type == "bs") "bs_spec" else "rcs_spec",
                     "() for `", term, "`")
     supplied <- spline_knots_vector(request$knots, where)
     if (!is.null(supplied) && (!is.numeric(supplied) || anyNA(supplied) ||
                               any(!is.finite(supplied)))) {
       stop("Spline knots must be finite numeric values.", call. = FALSE)
     }
-    inferred_df <- if (is.null(supplied)) NULL else if (type == "bspline")
+    inferred_df <- if (is.null(supplied)) NULL else if (type == "bs")
       length(supplied) + 3L else length(supplied) - 1L
     # `df` in mfp2() sets FP degrees of freedom and never a spline's size: a
     # single value applies to FP columns only, and a named entry for a
@@ -101,13 +101,13 @@ prepare_matrix_splines <- function(x, splines, subset, df, df_missing,
     if (!df_missing && !isTRUE(df_setting$global_scalar) &&
         isTRUE(df_setting$supplied[[term]])) {
       stop("`df` cannot be set for spline column `", term, "`; use ",
-           if (type == "bspline") "bs_spec(df = ...)" else "rcs_spec(df = ...)",
+           if (type == "bs") "bs_spec(df = ...)" else "rcs_spec(df = ...)",
            " in `splines` instead.", call. = FALSE)
     }
     user_df <- if (!is.null(request$df)) request$df else
       if (!is.null(inferred_df)) inferred_df else
-        if (type == "bspline") 6L else 4L
-    min_df <- if (type == "bspline") 4L else 1L
+        if (type == "bs") 6L else 4L
+    min_df <- if (type == "bs") 4L else 1L
     user_df <- validate_spline_df(user_df, min_df, where)
     if (type == "rcs" && user_df == 1L && !is.null(supplied)) {
       stop("`rcs_spec()` with `df = 1` is linear in `", term,
@@ -141,14 +141,14 @@ prepare_matrix_splines <- function(x, splines, subset, df, df_missing,
     # changed.
     distinct_count <- length(unique(knot_values[is.finite(knot_values)]))
     if (is.null(supplied) && user_df > 1L && distinct_count < 5L) {
-      warning(if (type == "bspline") "bs" else "rcs", "(", term, ") has only ",
+      warning(type, "(", term, ") has only ",
               distinct_count, " distinct ", if (use_indicator) "positive " else "",
               "values; automatic knots need at least 5, so it is modelled as ",
               "linear (df = 1).", call. = FALSE)
       type <- "rcs"
       user_df <- 1L
     }
-    if (type == "bspline") {
+    if (type == "bs") {
       boundaries <- request$boundary_knots
       # With zero handling the spline describes positive values only, so the
       # default boundaries span the positive fitted values.

@@ -130,8 +130,10 @@
 #' specifying values for individual columns of `x`. Unspecified columns
 #' use automatic scaling. In the formula method, supply a single value
 #' or `NULL`; use `fp()` or `fp2()` for variable-specific settings.
-#' Predictors with structural zeros use an automatic scale of 1 unless
-#' a scale is supplied explicitly. Binary predictors, the grouping
+#' Predictors with exact zeros handled by `zero`, `catzero`, or `spike`
+#' use an automatic scale of 1. With `zero` or `spike`, a supplied scale
+#' other than 1 is ignored with a warning; with `catzero` only, a supplied
+#' scale is used. Binary predictors, the grouping
 #' variable, and categorical interaction variables are not scaled.
 #' @param shift Constants added to predictors before scaling and FP
 #' transformation, or `NULL` for automatic shifting. Use `0` to disable

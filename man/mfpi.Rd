@@ -207,8 +207,10 @@ supply a single value for all predictors or a named numeric vector
 specifying values for individual columns of \code{x}. Unspecified columns
 use automatic scaling. In the formula method, supply a single value
 or \code{NULL}; use \code{fp()} or \code{fp2()} for variable-specific settings.
-Predictors with structural zeros use an automatic scale of 1 unless
-a scale is supplied explicitly. Binary predictors, the grouping
+Predictors with exact zeros handled by \code{zero}, \code{catzero}, or \code{spike}
+use an automatic scale of 1. With \code{zero} or \code{spike}, a supplied scale
+other than 1 is ignored with a warning; with \code{catzero} only, a supplied
+scale is used. Binary predictors, the grouping
 variable, and categorical interaction variables are not scaled.}
 
 \item{shift}{Constants added to predictors before scaling and FP

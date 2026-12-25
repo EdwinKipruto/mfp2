@@ -6,7 +6,7 @@
   (`bs()`) are now supported and can be combined with FP terms in the same
   model. In the matrix interface, they are specified with the new `splines`
   argument. See `vignette("splines")`.
-* Fixed FP powers: `fp(x, powers = c(0, 1), fixed_powers = TRUE)` (or
+* Fixed FP powers: `fp(x, powers = c(1, 2), fixed_powers = TRUE)` (or
   `fixed_powers_vars`) keeps a given function and tests it for inclusion only.
 * `update()` now reruns the full selection for `mfp2` and `mfpi` objects.
 * New `confint()`, `anova()`, and `family()` methods for `mfpi` objects, and
@@ -16,7 +16,7 @@
 
 * Negative-binomial models now require fastglm 0.1.5 or later.
 * Data without overdispersion no longer stop the run: the Poisson-limit fit
-  (`theta = Inf`) is accepted, reported once, and printed as `Theta: Inf`.
+  (`theta = Inf`) is accepted.
 
 ## Changes in behaviour
 
@@ -51,7 +51,7 @@
 ## Fixes, documentation, and data
 
 * A formula `offset()` written before the predictors (for example
-  `y ~ offset(o) + x + z`) no longer removes a predictor from the model.
+  `y ~ offset(o) + x + z`) no longer discards a predictor from the model.
 * The formula interface now accepts multinomial offset matrices, as the
   matrix interface does.
 * Binomial GEE models accept a two-level factor response (first level 0,

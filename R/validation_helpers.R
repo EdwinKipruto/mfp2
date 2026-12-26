@@ -1473,3 +1473,33 @@ normalize_formula_special_namespaces <- function(formula) {
   environment(out) <- env
   out
 }
+
+#' Require whole-number prior weights for binomial models
+#'
+#' `binomial()$aic()` rounds weights and successes to whole numbers, so the
+#' log-likelihood used for selection is wrong when they are not whole. The
+#' check runs before any model is fitted, because an error inside a candidate
+#' fit could be reported only as a skipped candidate.
+#' @param y Response in the fitted rows, already validated.
+#' @param weights Prior weights in the fitted rows, or `NULL`.
+#' @param family_string Canonical family name.
+#' @return `TRUE`, invisibly.
+#' @keywords internal
+#' @noRd
+validate_binomial_weights <- function(y, weights, family_string) {
+  if (!identical(family_string, "binomial")) return(invisible(TRUE))
+
+  if (is.null(weights)) weights <- rep.int(1, NROW(y))
+  whole <- function(v) all(abs(v - round(v)) <= 1e-3)  # tolerance used by glm()
+
+  if (!whole(weights)) {
+    stop("! `weights` must be whole numbers for binomial models.", call. = FALSE)
+  }
+  if (is.numeric(y) && !is.matrix(y) && !whole(y * weights)) {
+    stop(
+      "! For a proportion of successes, give the number of trials in `weights`.",
+      call. = FALSE
+    )
+  }
+  invisible(TRUE)
+}

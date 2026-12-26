@@ -653,7 +653,7 @@ described in:
 
 - Royston and Sauerbrei (2004). *A new approach to modelling interactions
   between treatment and continuous covariates in clinical trials by
-  using fractional polynomial submodels*. Statistics in Medicine,
+  using fractional polynomials*. Statistics in Medicine,
   23(16), 2509–2525.
   doi: [10.1002/sim.1815](https://doi.org/10.1002/sim.1815)
 

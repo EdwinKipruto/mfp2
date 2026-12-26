@@ -124,7 +124,7 @@
 #' @references
 #' Kipruto, E., Royston, P. and Sauerbrei, W. (2026).
 #' Multivariable Fractional Polynomial Interaction Models in R.
-#' *Journal of Statistical Software*.
+#' Submitted to *Journal of Statistical Software*.
 #'
 #' @examples
 #' data("prostate")
@@ -654,7 +654,8 @@ plot.mfpi <- function(x,
   make_diff_plot <- function(var, differences_df,
                              ref_label_value, grp_label_value,
                              main_effect_value = NA_real_,
-                             main_effect_se    = NA_real_) {
+                             main_effect_se    = NA_real_,
+                             main_effect_crit  = stats::qnorm(0.975)) {
     if (is.null(differences_df) || !is.data.frame(differences_df) ||
         nrow(differences_df) == 0L) {
       warning(
@@ -731,13 +732,12 @@ plot.mfpi <- function(x,
       )
       if (isTRUE(show_maineffect_line) && is.finite(main_effect_value) &&
           isTRUE(show_ci_maineffect) && is.finite(main_effect_se)) {
-        crit <- stats::qnorm(0.975)
         # Train the discrete x scale before a rectangle whose endpoints are
         # infinite; otherwise ggplot2 can infer a continuous x scale first.
         p <- p + ggplot2::geom_blank() + ggplot2::annotate(
           "rect", xmin = -Inf, xmax = Inf,
-          ymin = main_effect_value - crit * main_effect_se,
-          ymax = main_effect_value + crit * main_effect_se,
+          ymin = main_effect_value - main_effect_crit * main_effect_se,
+          ymax = main_effect_value + main_effect_crit * main_effect_se,
           fill = colour_maineffect, alpha = ribbon_alpha
         )
       }
@@ -819,8 +819,8 @@ plot.mfpi <- function(x,
       # Confidence band for the main-effects contrast alpha^{(M)}.
       # Drawn before the line so the ribbon sits behind it.
       if (isTRUE(show_ci_maineffect) && is.finite(main_effect_se)) {
-        me_lower <- main_effect_value - stats::qnorm(0.975) * main_effect_se
-        me_upper <- main_effect_value + stats::qnorm(0.975) * main_effect_se
+        me_lower <- main_effect_value - main_effect_crit * main_effect_se
+        me_upper <- main_effect_value + main_effect_crit * main_effect_se
         x_range <- range(plot_df$x, na.rm = TRUE)
         me_band_df <- data.frame(
           x    = x_range,
@@ -986,6 +986,7 @@ plot.mfpi <- function(x,
     # line is silently skipped.
     # -------------------------------------------------------------------------
     me_alpha <- NULL
+    me_crit <- stats::qnorm(0.975)
     if (isTRUE(show_maineffect_line) &&
         plot_type %in% c("difference", "both") &&
         length(comparison_codes) > 0L) {
@@ -996,6 +997,7 @@ plot.mfpi <- function(x,
         comparison_codes = comparison_codes,
         logit            = active_logit
       )
+      if (!is.null(me_alpha)) me_crit <- me_alpha$crit
     }
 
     if (length(comparison_codes) == 0L) {
@@ -1076,7 +1078,8 @@ plot.mfpi <- function(x,
           ref_label_value = ref_label,
           grp_label_value = grp_label_value,
           main_effect_value = me_alpha_j,
-          main_effect_se    = me_se_j
+          main_effect_se    = me_se_j,
+          main_effect_crit  = me_crit
         ),
         both = {
           p_fit <- make_fitted_plot(
@@ -1091,7 +1094,8 @@ plot.mfpi <- function(x,
             ref_label_value = ref_label,
             grp_label_value = grp_label_value,
             main_effect_value = me_alpha_j,
-            main_effect_se    = me_se_j
+            main_effect_se    = me_se_j,
+            main_effect_crit  = me_crit
           )
 
           if (!is.null(p_fit) && !is.null(p_diff)) {
@@ -1437,8 +1441,8 @@ mfpi_plot_original_group_label <- function(group_meta, internal_code) {
 #' @param logit Non-reference outcome class for a multinomial model; `NULL`
 #'   for scalar-response families.
 #'
-#' @return A list with two named numeric vectors, each with names equal to
-#'   \code{comparison_codes}:
+#' @return A list with two numeric vectors, each with names equal to
+#'   \code{comparison_codes}, and the 95\% confidence interval multiplier:
 #'   \describe{
 #'     \item{\code{estimate}}{The estimated group main-effect contrast for
 #'       each comparison group.}
@@ -1446,6 +1450,8 @@ mfpi_plot_original_group_label <- function(group_meta, internal_code) {
 #'       main-effects model's covariance matrix or its stored multinomial
 #'       information matrix.
 #'       Elements are \code{NA} when the standard error cannot be extracted.}
+#'     \item{\code{crit}}{The number by which a standard error is multiplied
+#'       to obtain the 95\% confidence limits.}
 #'   }
 #'   Returns \code{NULL} if no main-effects model can be located.
 #'
@@ -1580,5 +1586,9 @@ mfpi_plot_maineffect_alpha <- function(model, var, group_var_name,
   }
 
   if (all(is.na(out_est))) return(NULL)
-  list(estimate = out_est, se = out_se)
+  list(
+    estimate = out_est,
+    se = out_se,
+    crit = ci_multiplier(main_fit, model$family_string)
+  )
 }

@@ -584,7 +584,10 @@ order_variables_by_significance <- function(xorder,
       p_values[predictor_index] <- stats::pchisq(
         q = max(0, lrt_statistic),
         df = lrt_df,
-        lower.tail = FALSE
+        lower.tail = FALSE,
+        # Very strong effects have p-values that underflow to zero and would
+        # tie. Log p-values give the same order without underflow.
+        log.p = TRUE
       )
     }
   }

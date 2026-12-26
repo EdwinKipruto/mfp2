@@ -22,7 +22,7 @@
 #' an estimated scale.
 #'
 #' @param dist Distribution of survival times: one of the built-in names
-#'   above, or a distribution list as described in
+#'   listed under *Details*, or a distribution list as described in
 #'   [survival::survreg.distributions]. The default is `"weibull"`.
 #' @param scale Scale of the distribution. The default, `0`, estimates it
 #'   from the data. A positive value fixes it.
@@ -927,6 +927,31 @@ mfp2_multinomial_n_classes <- function(y) {
 #' @noRd
 mfp2_glm_estimates_dispersion <- function(family, family_string) {
   family_string %in% c("gaussian", "Gamma", "inverse.gaussian")
+}
+
+#' Multiplier for a Wald Confidence Interval
+#'
+#' Returns the number by which a standard error is multiplied to obtain a
+#' confidence limit. Families with an estimated dispersion use the t
+#' distribution with the residual degrees of freedom of the fit, as their
+#' p-values do. All other families use the normal distribution.
+#'
+#' @param fit Fitted model that supplies the standard errors.
+#' @param family_string Canonical family name.
+#' @param level Confidence level.
+#'
+#' @return A single number.
+#'
+#' @keywords internal
+#' @noRd
+ci_multiplier <- function(fit, family_string, level = 0.95) {
+  p <- (1 + level) / 2
+  df <- if (is.list(fit)) fit$df.residual else NULL
+  uses_t <- isTRUE(mfp2_glm_estimates_dispersion(
+    family = NULL, family_string = family_string
+  )) && is.numeric(df) && length(df) == 1L && is.finite(df) && df > 0
+
+  if (uses_t) stats::qt(p, df = df) else stats::qnorm(p)
 }
 
 #' Reject a Fixed Dispersion

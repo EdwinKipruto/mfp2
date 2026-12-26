@@ -322,7 +322,8 @@ individual coefficients therefore differ, but the fitted function is the
 same for the same knots.
 
 Because the knots are fixed in advance and not estimated, each spline
-coefficient contributes one df. By contrast, an FP$m$ function has $2m$
+coefficient contributes one df. In multinomial models, it contributes one
+df for every non-reference category. By contrast, an FP$m$ function has $2m$
 df, corresponding to $m$ coefficients and $m$ estimated powers (Royston and Sauerbrei, 2008, Section 4.9).
 
 # Function selection procedure

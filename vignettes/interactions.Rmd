@@ -54,8 +54,10 @@ library(survival)
 
 # Advanced prostate cancer data
 
-The data come from a randomised trial comparing placebo with
-diethylstilboestrol (paper, Section 4). The outcome is overall survival
+The data come from a randomised trial of placebo and three doses of
+diethylstilboestrol (paper, Section 4). The placebo group (`rx = 0`) also
+includes the patients given the lowest dose; the treatment group (`rx = 1`)
+received the higher doses. The outcome is overall survival
 (`survtime`, `cens`), and the grouping variable is the binary treatment
 `rx`. The data set already contains the recoding described in the
 paper.

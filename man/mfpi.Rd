@@ -187,8 +187,9 @@ or returned.}
 \item{weights}{An optional numeric vector of observation weights greater
 than zero, with one value per observation in the original data.
 \code{NULL} gives equal weights. Weights are used in both adjustment-model
-selection and interaction fitting. In the formula method, weights can
-refer to a column in \code{data}.}
+selection and interaction fitting. The rule for binomial models is the same
+as in \code{\link[=mfp2]{mfp2()}}. In the formula method, weights can refer to a column in
+\code{data}.}
 
 \item{offset}{An optional numeric offset for the default method, added
 to the linear predictor with its coefficient fixed at one in both
@@ -418,8 +419,7 @@ Variables that do not meet this requirement skip spike-at-zero selection.}
 \item{ftest}{Logical; default \code{FALSE}. With \code{criterion = "pvalue"}, \code{TRUE}
 uses F-tests for selection in Gaussian models with identity link and
 estimated dispersion. For any other model, a warning is given and selection
-uses likelihood-ratio (chi-square) tests, or, for GEE models, the
-difference of robust Wald statistics. With \code{criterion = "aic"} or \code{"bic"},
+uses likelihood-ratio (chi-square) tests. With \code{criterion = "aic"} or \code{"bic"},
 \code{ftest} has no effect. The initial covariate ordering is not affected.}
 
 \item{control}{Fitting controls used in both adjustment-model selection

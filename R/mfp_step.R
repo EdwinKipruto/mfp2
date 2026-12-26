@@ -2460,7 +2460,8 @@ select_fixed_fp <- function(x,
   fixed <- powers[[xi]]
   degree <- length(fixed)
   saz <- isTRUE(spike[[xi]])
-  has_binary_xi <- saz || isTRUE(catzero[[xi]])
+  # catzero[[xi]] holds the zero-indicator column, or NULL when it is not used
+  has_binary_xi <- saz || !is.null(catzero[[xi]])
   label <- sprintf("FP%d(%s) fixed%s", degree, paste(sort(fixed), collapse = ", "),
                    if (has_binary_xi) " + Binary" else "")
 

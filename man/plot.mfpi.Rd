@@ -232,7 +232,7 @@ if (requireNamespace("patchwork", quietly = TRUE) &&
 \references{
 Kipruto, E., Royston, P. and Sauerbrei, W. (2026).
 Multivariable Fractional Polynomial Interaction Models in R.
-\emph{Journal of Statistical Software}.
+Submitted to \emph{Journal of Statistical Software}.
 }
 \seealso{
 \code{\link[=mfpi]{mfpi()}}, \code{\link[=predict.mfpi]{predict.mfpi()}}, \code{\link[=summary.mfpi]{summary.mfpi()}}

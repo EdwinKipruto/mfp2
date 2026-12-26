@@ -53,8 +53,9 @@
 #' by the MFP procedure, not by these tests, and the p-values treat the
 #' selected model as fixed.
 #'
-#' The 95% confidence intervals use the multiplier 1.96. For other levels,
-#' use [confint()].
+#' The 95% confidence intervals use the t distribution for Gaussian, Gamma
+#' and inverse Gaussian models and the normal distribution for all other
+#' models, as the p-values do. For other levels, use [confint()].
 #'
 #' For multinomial models, the summary shows the selected function for each
 #' predictor and one coefficient table for each non-reference category.
@@ -1294,6 +1295,14 @@ mfp2_summary_classify_terms <- function(object) {
 
   powers_by_var <- lapply(power_slots_by_var, function(p) p[!is.na(p)])
 
+  # Selection can drop A(x) and keep only a function of x (slot 2 is NA). The
+  # function labels must then not say "ACD".
+  acd_component_kept <- vapply(
+    power_slots_by_var,
+    function(p) length(p) >= 2L && !is.na(p[2L]),
+    logical(1L)
+  )
+
   # Map conceptual variables to fitted coefficient columns by composing the
   # exact source/design metadata retained by fit_mfp(). Do not infer ownership
   # from coefficient-name patterns: non-syntactic names, factors, and ACD
@@ -1343,7 +1352,7 @@ mfp2_summary_classify_terms <- function(object) {
 
   function_table <- mfp2_summary_function_overview(
     variable_names, selected, df_final, powers_by_var,
-    acd, zero, catzero, spike, spike_dec, searched_fp
+    acd & acd_component_kept, zero, catzero, spike, spike_dec, searched_fp
   )
   function_table$Function <- mark_fixed_power_labels(
     function_table$Function, function_table$Variable, object
@@ -1942,17 +1951,19 @@ mfp2_summary_linear_table <- function(object, classified, raw_summary) {
     stringsAsFactors = FALSE
   )
 
+  crit <- ci_multiplier(object, object$family_string)
+
   if (exponentiate) {
     df$exp_coef <- exp(est)
     # Coef-scale CIs (log scale for PH / survreg)
-    df$ci_lower_coef <- est - 1.96 * se
-    df$ci_upper_coef <- est + 1.96 * se
+    df$ci_lower_coef <- est - crit * se
+    df$ci_upper_coef <- est + crit * se
     # Exponentiated CIs
-    df$ci_lower <- exp(est - 1.96 * se)
-    df$ci_upper <- exp(est + 1.96 * se)
+    df$ci_lower <- exp(est - crit * se)
+    df$ci_upper <- exp(est + crit * se)
   } else {
-    df$ci_lower <- est - 1.96 * se
-    df$ci_upper <- est + 1.96 * se
+    df$ci_lower <- est - crit * se
+    df$ci_upper <- est + crit * se
   }
 
   attr(df, "statistic_label") <- attr(cmat, "statistic_label", exact = TRUE)
@@ -2381,7 +2392,8 @@ mfp2_summary_nonlinear_table <- function(object, classified) {
     idx <- match(v, classified$variable_names)
     form <- mfp2_summary_form_label(
       classified$powers_by_var[[idx]],
-      classified$acd[idx], classified$zero[idx],
+      classified$acd[idx] && !is.na(classified$power_slots_by_var[[idx]][2L]),
+      classified$zero[idx],
       classified$catzero[idx], classified$spike[idx],
       classified$spike_dec[idx], TRUE, classified$searched_fp[idx]
     )

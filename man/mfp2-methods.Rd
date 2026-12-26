@@ -120,9 +120,11 @@ their own. To describe the fitted function, use
 
 \section{Confidence intervals}{
 
-\code{confint()} gives Wald intervals, the estimate plus or minus the normal
-quantile times its standard error, using the standard errors of the
-final model. For GEE models these are the robust standard errors. For
+\code{confint()} gives Wald intervals, the estimate plus or minus a quantile
+times its standard error, using the standard errors of the final model.
+The quantile is from the t distribution for Gaussian, Gamma and inverse
+Gaussian models and from the normal distribution for all other models.
+For GEE models the standard errors are the robust standard errors. For
 multinomial and ordinal models, the interval method of the underlying
 fit is used.
 }
@@ -171,7 +173,8 @@ to \code{\link[=mfp2]{mfp2()}}.
 \code{anova()}, \code{drop1()} and \code{add1()} give an error. They would test the
 final model as if its variables and FP powers had been chosen in
 advance, rather than selected from the data. The tests used during
-selection are shown by \code{\link[=summary.mfp2]{summary.mfp2()}}.
+selection are printed while the model is fitted, unless \code{verbose = FALSE}.
+The tests in \code{\link[=summary.mfp2]{summary.mfp2()}} describe the final model.
 }
 
 \section{Family specifications}{

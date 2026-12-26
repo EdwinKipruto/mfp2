@@ -111,7 +111,8 @@ has_rms <- requireNamespace("rms", quietly = TRUE) &&
 `mfp2` is a package that implements the multivariable fractional
 polynomial (MFP) approach to model selection. The MFP approach combines
 variable selection with the selection of suitable functional forms for
-continuous covariates.
+continuous covariates. For an overview of MFP models and their extensions,
+see Sauerbrei, Royston and Kipruto (2025).
 
 Compared with the original `mfp` package in R, `mfp2` provides a broader
 and more flexible implementation of fractional polynomial modelling. In
@@ -198,8 +199,8 @@ later. If the data show no overdispersion, the negative-binomial fit is the
 Poisson limit and theta is reported as `Inf`. Ordinal models require the
 optional `rms` package, version 7.0-0 or later. GEE models use `geepack`;
 their cluster identifiers are supplied through `id` and measurement order,
-when needed, through `waves`. Rows belonging to each cluster must be
-contiguous.
+when needed, through `waves`. Rows of the same cluster need not be
+adjacent; `mfp2()` groups them by `id`.
 
 These are the families supported by `mfp2()`. The interaction function
 `mfpi()` supports the ordinary GLM, negative-binomial, multinomial, ordinal,
@@ -576,8 +577,8 @@ Predictors with few distinct values are subject to the following rules:
 
 - With 2–3 distinct values, `df` is set to `1`, even if a higher
   predictor-specific value is supplied.
-- With 4–5 distinct values, a default or global `df` setting is capped
-  at `2`; a predictor-specific setting overrides this cap.
+- With 4–5 distinct values, `df` is capped at `2`, even if a higher
+  predictor-specific value is supplied.
 - With 6 or more distinct values, the requested `df` is retained.
 
 These restrictions reduce the complexity allowed for predictors with
@@ -630,10 +631,10 @@ The basis columns of both splines are centered by default, as for `fp()`.
 Set `rcs(x, df = 4, center = FALSE)` or
 `bs(x, df = 6, center = FALSE)` to leave one spline uncentered.
 Centering changes the intercept but leaves fitted predictions unchanged.
-`mfp2::bs()` selects
-nested models; `splines::bs()` constructs a basis directly outside
-`mfp2()`, but inside an `mfp2()` formula it gives an error, as do other
-multi-column terms such as `poly()`. Boundary knots are supplied as
+In an `mfp2()` formula, `bs()` selects among nested models, even when the
+splines package is attached. The `bs()` function in splines constructs a
+basis directly; writing `splines::bs()` in the formula gives an error, as do
+other multi-column terms such as `poly()`. Boundary knots are supplied as
 `boundary_knots` in both `bs()` and `bs_spec()`.
 
 For a six-coefficient B-spline, the selection compares exclusion, a linear
@@ -650,8 +651,8 @@ no candidate that is a single cubic polynomial without an interior knot.
 This reproducible example has a curved association for `age` and a
 logarithmic association for `size`. Fit the same data using either RCS or
 B-splines for age, while selecting an FP transformation for size.
-`select = 1` retains both predictors; functional-form selection still runs,
-so a spline can simplify to a linear effect.
+`select = 1` inside each term retains both predictors; functional-form
+selection still runs, so a spline can simplify to a linear effect.
 
 ```{r spline-example-data}
 set.seed(624)
@@ -662,10 +663,10 @@ spline_data <- data.frame(
 spline_data$y <- with(spline_data,
   2 + sin((age - 20) / 10) + log(size) + rnorm(240, sd = 0.25))
 
-fit_rcs <- mfp2(y ~ rcs(age, df = 4) + fp(size),
-                data = spline_data, select = 1, verbose = FALSE)
-fit_bs <- mfp2(y ~ mfp2::bs(age, df = 6) + fp(size),
-               data = spline_data, select = 1, verbose = FALSE)
+fit_rcs <- mfp2(y ~ rcs(age, df = 4, select = 1) + fp(size, select = 1),
+                data = spline_data, verbose = FALSE)
+fit_bs <- mfp2(y ~ bs(age, df = 6, select = 1) + fp(size, select = 1),
+               data = spline_data, verbose = FALSE)
 summary(fit_rcs)
 summary(fit_bs)
 ```
@@ -801,12 +802,14 @@ BIC &= -2 \log(L) + \log(n)\,k,
 $$
 
 where $\log(L)$ is the maximised log-likelihood, or partial
-log-likelihood for Cox models. The parameter count $k$ includes fitted
+log-likelihood for Cox and Fine–Gray models. The parameter count $k$ includes fitted
 coefficients, other estimated model parameters such as dispersion or
 scale, and an allowance for selecting FP powers. The sample size $n$
 is usually the number of observations; Cox models use the number of
 observed events, and Fine–Gray models use the number of events of the
-selected type.
+selected type. For multinomial models, $n$ is the total number of
+individuals: the sum of the counts, multiplied by any weights. For grouped
+or weighted binomial data, $n$ is the number of rows.
 
 For example, in a model with one coefficient per FP term, a predictor
 contributes four selection degrees of freedom for FP2, two for FP1,
@@ -1991,19 +1994,12 @@ print(gee_plots)
 # References
 
 Kipruto, E., Royston, P. and Sauerbrei, W. (2026). Multivariable Fractional
-Polynomial Interaction Models in R. *Journal of Statistical Software*.
+Polynomial Interaction Models in R. Submitted to *Journal of Statistical
+Software*.
 
 Kipruto, E. and Sauerbrei, W. (2026). Modelling Spike-at-Zero Covariates
-with Fractional Polynomials in R. *Journal of Statistical Software*.
-
-Sauerbrei, W., Royston, P. and Kipruto, E. (2025). Multivariable
-fractional polynomial models and extensions. In *International
-Encyclopedia of Statistical Science* (pp. 1609-1616). Berlin,
-Heidelberg: Springer Berlin Heidelberg.
-
-Huebner, M., le Cessie, S., Schmidt, C.O. and Vach, W. (2018). A
-contemporary conceptual framework for initial data analysis.
-*Observational Studies*, 4, 171-192.
+with Fractional Polynomials in R. Submitted to *Journal of Statistical
+Software*.
 
 Royston, P. and Altman, D.G. (1994). Regression using fractional
 polynomials of continuous covariates: parsimonious parametric modelling.
@@ -2016,7 +2012,7 @@ Journal*, 14(2), 329-341.
 
 Royston, P. and Sauerbrei, W. (2004). A new approach to modelling
 interactions between treatment and continuous covariates in clinical
-trials by using fractional polynomial submodels. *Statistics in
+trials by using fractional polynomials. *Statistics in
 Medicine*, 23(16), 2509-2525.
 
 Royston, P. and Sauerbrei, W. (2008). *Multivariable Model-Building: A
@@ -2032,14 +2028,10 @@ and diagnostic models: transformation of the predictors by using
 fractional polynomials. *Journal of the Royal Statistical Society Series
 A: Statistics in Society*, 162(1), 71-94.
 
-Sauerbrei, W., Meier-Hirmer, C., Benner, A. and Royston, P. (2006).
-Multivariable regression model building by using fractional polynomials:
-description of SAS, STATA and R programs. *Computational Statistics and
-Data Analysis*, 50, 3464-3485.
-
-Sauerbrei, W. and Royston, P. (2007). A new strategy for meta-analysis
-of continuous covariates in observational studies. *Statistics in
-Medicine*, 26(7), 1424-1442.
+Sauerbrei, W., Royston, P. and Kipruto, E. (2025). Multivariable
+fractional polynomial models and extensions. In *International
+Encyclopedia of Statistical Science* (pp. 1609-1616). Berlin,
+Heidelberg: Springer Berlin Heidelberg.
 
 Stamey, T.A., Kabalin, J.N., McNeal, J.E., Johnstone, I.M., Freiha, F.,
 Redwine, E.A. and Yang, N. (1989). Prostate specific antigen in the
@@ -2048,10 +2040,6 @@ prostatectomy treated patients. *Journal of Urology*, 141(5), 1076-1083.
 
 StataCorp (2023). *Stata 18 Base Reference Manual*. College Station, TX:
 Stata Press.
-
-Therneau, T.M., Grambsch, P.M. and Pankratz, V.S. (2000). Penalized
-survival models and frailty. *Journal of Computational and Graphical
-Statistics*, 12(1), 156-175.
 
 ```{r cleanup, include=FALSE}
 options(width = oldwidth)

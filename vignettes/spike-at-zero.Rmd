@@ -188,9 +188,9 @@ covariates entered without `fp()` (here `svi`). The SAZ decision for
 of the other covariates (paper, Section 2.4). Before its first SAZ
 decision, a SAZ covariate enters the model as a linear term plus the
 binary indicator, the same form used to determine the order in which
-covariates are visited. Settings passed to
-`mfp2()` (`select`, `alpha`) apply to all covariates unless overridden
-inside `fp()`.
+covariates are visited. The `select` and `alpha` values passed to `mfp2()`
+apply only to covariates written without `fp()` (here `svi`). Terms inside
+`fp()` use their own `select` and `alpha`, which default to 0.05.
 
 ```{r multivariable-saz-fit}
 fit_multi <- mfp2(

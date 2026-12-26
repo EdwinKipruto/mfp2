@@ -82,8 +82,9 @@ The joint tests are for information only. The predictors were selected
 by the MFP procedure, not by these tests, and the p-values treat the
 selected model as fixed.
 
-The 95\% confidence intervals use the multiplier 1.96. For other levels,
-use \code{\link[=confint]{confint()}}.
+The 95\% confidence intervals use the t distribution for Gaussian, Gamma
+and inverse Gaussian models and the normal distribution for all other
+models, as the p-values do. For other levels, use \code{\link[=confint]{confint()}}.
 
 For multinomial models, the summary shows the selected function for each
 predictor and one coefficient table for each non-reference category.

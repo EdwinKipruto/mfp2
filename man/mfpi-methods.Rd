@@ -81,7 +81,7 @@
 \item{object, x}{A fitted \code{\link[=mfpi]{mfpi()}} object, or an object returned by one of
 its methods, as indicated in each section.}
 
-\item{term}{Optional character vector naming continuous variables whose
+\item{term}{Optional character vector naming interaction variables whose
 term-specific interaction models should be extracted. When \code{NULL}, all
 available terms in the requested \code{model} scope are returned.}
 

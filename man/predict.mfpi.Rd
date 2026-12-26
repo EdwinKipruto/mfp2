@@ -339,9 +339,10 @@ Do not supply the \code{strata} argument for these prediction types.
 \section{Uncertainty}{
 
 For fitted functions and group differences, \code{se.fit = TRUE} returns
-pointwise standard errors and normal-approximation confidence intervals
-at the requested \code{level}. These intervals describe uncertainty
-in the fitted functions.
+pointwise standard errors and confidence intervals at the requested
+\code{level}. The intervals use the t distribution for Gaussian, Gamma and
+inverse Gaussian models and the normal distribution for all other models.
+They describe uncertainty in the fitted functions.
 
 For individual predictions, standard-error availability follows the
 prediction method used for the fitted family. Standard errors are
@@ -465,7 +466,7 @@ predict(
 \references{
 Kipruto, E., Royston, P. and Sauerbrei, W. (2026).
 Multivariable Fractional Polynomial Interaction Models in R.
-\emph{Journal of Statistical Software}.
+Submitted to \emph{Journal of Statistical Software}.
 }
 \seealso{
 \code{\link[=mfpi]{mfpi()}}, \code{\link[=plot.mfpi]{plot.mfpi()}}, \code{\link[=summary.mfpi]{summary.mfpi()}}

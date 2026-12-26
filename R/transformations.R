@@ -18,22 +18,23 @@
 #' applied after the transformation, and only to the final model.
 #'
 #' A variable with at most two distinct values is returned unchanged, as one
-#' column, unless `check_binary = FALSE`.
+#' column, unless `check_binary = FALSE` or `zero = TRUE`.
 #'
 #' @section Valid values:
 #' Powers 0 and below, powers that are not whole numbers, and repeated
 #' powers all need \eqn{z > 0}. Positive whole-number powers such as 1, 2
 #' and 3 also work for zero and negative values, unless they are repeated.
-#' The function does not check this. Values outside the valid range give
-#' `NaN` or `-Inf`. Choose `shift` so that all values are positive, or use
-#' `shift = NULL`.
+#' By default, `x` is shifted so that all values are positive. If you supply
+#' `shift` yourself, the function does not check this, and values outside the
+#' valid range can give `NaN`, `Inf`, `-Inf` or a number that is not
+#' meaningful.
 #'
 #' @section Zero values:
 #' With `zero = TRUE`, values equal to zero are kept at zero in every column,
 #' and only positive values are transformed. No shift is applied. `x` must
 #' not contain negative values. The function does not check this, and
-#' negative values give `NaN`. A positive value that happens to transform to
-#' zero, for example \eqn{\log 1}, still counts as positive.
+#' results for negative values are not meaningful. A positive value that
+#' happens to transform to zero, for example \eqn{\log 1}, still counts as positive.
 #'
 #' @param x A numeric vector.
 #' @param power A numeric vector of FP powers. The default, `1`, gives a
@@ -41,11 +42,14 @@
 #'   function returns `NULL`.
 #' @param scale A positive number to divide by after shifting. The default,
 #'   `1`, means no scaling. If `NULL`, a power of 10 is chosen from the range
-#'   of `x`. Scaling does not change which powers fit best.
-#' @param shift A number added to `x` before scaling. The default, `0`,
-#'   means no shift. If `NULL`, and `x` has a value of zero or below, the
-#'   shift makes the smallest value equal to the smallest gap between
-#'   distinct values of `x`. Ignored when `zero = TRUE`.
+#'   of `x`. Scaling does not change which powers fit best, except with
+#'   `zero = TRUE` in a model without a zero indicator.
+#' @param shift A number added to `x` before scaling. If `NULL` (default),
+#'   and `x` has a value of zero or below, the shift makes the smallest value
+#'   equal to the smallest gap between distinct values of `x`. With at most
+#'   two distinct values, no shift is applied; supply one if needed. Use `0`
+#'   for no shift. For new data, supply the shift used for the original data.
+#'   Ignored when `zero = TRUE`.
 #' @param name Optional name for the columns. For example, `name = "z"`
 #'   gives columns `z.1`, `z.2` and so on. If `NULL` (the default), the
 #'   columns have no names.
@@ -80,7 +84,7 @@
 #' transform_vector_fp(z, power = c(1, 1))
 #'
 #' # Shift a variable with non-positive values automatically.
-#' transform_vector_fp(c(-2, 0, 1.5, 4), power = 0, shift = NULL)
+#' transform_vector_fp(c(-2, 0, 1.5, 4), power = 0)
 #'
 #' # Keep zeros at zero.
 #' transform_vector_fp(c(0, 0, 2, 4), power = c(0, 1), zero = TRUE)
@@ -89,7 +93,7 @@
 transform_vector_fp <- function(x,
                                 power = 1,
                                 scale = 1,
-                                shift = 0,
+                                shift = NULL,
                                 name = NULL,
                                 zero = FALSE,
                                 check_binary = TRUE) {
@@ -1331,6 +1335,8 @@ build_fp_acd_columns <- function(x, names_vars, power_list, acdx, zero,
       x_trafo[[name]] <- transform_vector_fp(
         x[, name],
         power = power_list[[name]],
+        # The data are already shifted; never shift them a second time.
+        shift = 0,
         name = name,
         check_binary = check_binary,
         zero = zero[[name]]

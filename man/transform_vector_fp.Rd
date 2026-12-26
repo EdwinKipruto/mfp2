@@ -8,7 +8,7 @@ transform_vector_fp(
   x,
   power = 1,
   scale = 1,
-  shift = 0,
+  shift = NULL,
   name = NULL,
   zero = FALSE,
   check_binary = TRUE
@@ -23,12 +23,15 @@ function returns \code{NULL}.}
 
 \item{scale}{A positive number to divide by after shifting. The default,
 \code{1}, means no scaling. If \code{NULL}, a power of 10 is chosen from the range
-of \code{x}. Scaling does not change which powers fit best.}
+of \code{x}. Scaling does not change which powers fit best, except with
+\code{zero = TRUE} in a model without a zero indicator.}
 
-\item{shift}{A number added to \code{x} before scaling. The default, \code{0},
-means no shift. If \code{NULL}, and \code{x} has a value of zero or below, the
-shift makes the smallest value equal to the smallest gap between
-distinct values of \code{x}. Ignored when \code{zero = TRUE}.}
+\item{shift}{A number added to \code{x} before scaling. If \code{NULL} (default),
+and \code{x} has a value of zero or below, the shift makes the smallest value
+equal to the smallest gap between distinct values of \code{x}. With at most
+two distinct values, no shift is applied; supply one if needed. Use \code{0}
+for no shift. For new data, supply the shift used for the original data.
+Ignored when \code{zero = TRUE}.}
 
 \item{name}{Optional name for the columns. For example, \code{name = "z"}
 gives columns \code{z.1}, \code{z.2} and so on. If \code{NULL} (the default), the
@@ -68,16 +71,17 @@ The function does not center the columns. In \code{\link[=mfp2]{mfp2()}}, center
 applied after the transformation, and only to the final model.
 
 A variable with at most two distinct values is returned unchanged, as one
-column, unless \code{check_binary = FALSE}.
+column, unless \code{check_binary = FALSE} or \code{zero = TRUE}.
 }
 \section{Valid values}{
 
 Powers 0 and below, powers that are not whole numbers, and repeated
 powers all need \eqn{z > 0}. Positive whole-number powers such as 1, 2
 and 3 also work for zero and negative values, unless they are repeated.
-The function does not check this. Values outside the valid range give
-\code{NaN} or \code{-Inf}. Choose \code{shift} so that all values are positive, or use
-\code{shift = NULL}.
+By default, \code{x} is shifted so that all values are positive. If you supply
+\code{shift} yourself, the function does not check this, and values outside the
+valid range can give \code{NaN}, \code{Inf}, \code{-Inf} or a number that is not
+meaningful.
 }
 
 \section{Zero values}{
@@ -85,8 +89,8 @@ The function does not check this. Values outside the valid range give
 With \code{zero = TRUE}, values equal to zero are kept at zero in every column,
 and only positive values are transformed. No shift is applied. \code{x} must
 not contain negative values. The function does not check this, and
-negative values give \code{NaN}. A positive value that happens to transform to
-zero, for example \eqn{\log 1}, still counts as positive.
+results for negative values are not meaningful. A positive value that
+happens to transform to zero, for example \eqn{\log 1}, still counts as positive.
 }
 
 \examples{
@@ -99,7 +103,7 @@ transform_vector_fp(z, power = c(0.5, 2), name = "z")
 transform_vector_fp(z, power = c(1, 1))
 
 # Shift a variable with non-positive values automatically.
-transform_vector_fp(c(-2, 0, 1.5, 4), power = 0, shift = NULL)
+transform_vector_fp(c(-2, 0, 1.5, 4), power = 0)
 
 # Keep zeros at zero.
 transform_vector_fp(c(0, 0, 2, 4), power = c(0, 1), zero = TRUE)

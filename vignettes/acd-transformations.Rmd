@@ -186,7 +186,7 @@ powers for the predictor also apply to this step.
 
 With automatic shifting, $s=0$ when all values are positive; otherwise,
 a shift is chosen so that $x_i+s>0$. Active ACD predictors are not
-scaled by the ordinary MFP scale factor in version 1.1.0.
+scaled by the ordinary MFP scale factor.
 
 ## Back-transformation to the interval `(0, 1)`
 
@@ -466,10 +466,6 @@ models with a sigmoid dose-response function. *Stata Journal*, 14(2), 329--341.
 Royston, P. and Sauerbrei, W. (2016). mfpa: Extension of mfp using the ACD
 covariate transformation for enhanced parametric multivariable modeling.
 *Stata Journal*, 16(1), 72--87.
-
-Royston, P. and Sauerbrei, W. (2008). *Multivariable Model-Building: A
-Pragmatic Approach to Regression Analysis Based on Fractional Polynomials for
-Modelling Continuous Variables*. John Wiley & Sons.
 
 ```{r cleanup, include=FALSE}
 options(width = oldwidth)

@@ -79,6 +79,7 @@ models are relatively straightforward to interpret and report, which is
 important for transportability and practical usability.
 
 In detail, the MFP procedure combines:
+
 - variable selection through backward elimination with
 - selection of fractional polynomial (FP) functions for continuous variables.
 
@@ -368,7 +369,8 @@ that the sample size is "suﬃcient".
 
 The class of FP1 and FP2 functions includes a log and other transformations
 which require that the continuous variable must be positive. A preliminary
-origin-shift transformation can be applied as shown in section 2.3.2.
+origin-shift transformation can be applied. By default, `mfp2()` does this
+automatically; see `?mfp2`.
 
 Sometimes, a continuous variable has a spike at zero: a proportion of
 individuals have an observed value of zero, while the positive values follow a
@@ -456,49 +458,23 @@ Becher, H., Lorenz, E., Royston, P. and Sauerbrei, W. (2012). Analysing covariat
 
 Binder, H. and Sauerbrei, W. (2010). Adding local components to global functions for continuous covariates in multivariable regression modeling. *Statistics in Medicine*, 29, 808–817.
 
-Binder, H., Sauerbrei, W. and Royston, P. (2013). Comparison between splines and fractional polynomials for multivariable model building with continuous covariates: a simulation study with continuous response. *Statistics in Medicine*, 32, 2262–2277.
-
-Buchholz, A. and Sauerbrei, W. (2011). Comparison of procedures to assess non-linear and time-varying effects in multivariable models for survival data. *Biometrical Journal*, 53, 308–331. DOI: 10.1002/bimj.201000159.
-
-Draper, D. (1995). Assessment and propagation of model selection uncertainty (with discussion). *Journal of the Royal Statistical Society: Series B*, 57, 45–97.
-
-Dunkler, D., Sauerbrei, W. and Heinze, G. (2016). Global, parameterwise and joint post-estimation shrinkage. *Journal of Statistical Software*.
-
-Faes, C., Aerts, M., Geys, H. and Molenberghs, G. (2007). Model averaging using fractional polynomials to estimate a safe level of exposure. *Risk Analysis*, 27, 111–123.
-
-Huebner, M., le Cessie, S., Schmidt, C. O. and Vach, W. (2018). A contemporary conceptual framework for initial data analysis. *Observational Studies*, 4(1), 171–192.
-
-Royston, P. (2014). A smooth covariate rank transformation for use in regression models with a sigmoid dose-response function. *The Stata Journal*, 14, 329–341.
+Dunkler, D., Sauerbrei, W. and Heinze, G. (2016). Global, parameterwise and joint shrinkage factor estimation. *Journal of Statistical Software*, 69(8), 1–19.
 
 Royston, P. and Altman, D. G. (1994). Regression using fractional polynomials of continuous covariates: parsimonious parametric modelling. *Applied Statistics*, 43(3), 429–453. doi:10.2307/2986270.
-
-Royston, P. and Sauerbrei, W. (2004). A new approach to modelling interactions between treatment and continuous covariates in clinical trials by using fractional polynomials. *Statistics in Medicine*, 23, 2509–2525.
 
 Royston, P. and Sauerbrei, W. (2007). Improving the robustness of fractional polynomial models by preliminary covariate transformation. *Computational Statistics and Data Analysis*, 51, 4240–4253.
 
 Royston, P. and Sauerbrei, W. (2008). *Multivariable Model-Building: A Pragmatic Approach to Regression Analysis Based on Fractional Polynomials for Modelling Continuous Variables*. John Wiley & Sons, Chichester, UK.
 
-Royston, P. and Sauerbrei, W. (2013). Interaction of treatment with a continuous variable: simulation study of significance level for several methods of analysis. *Statistics in Medicine*, 32(22), 3788–3803.
-
-Royston, P. and Sauerbrei, W. (2014). Interaction of treatment with a continuous variable: simulation study of power for several methods of analysis. *Statistics in Medicine*, 33, 4695–4708.
-
 Royston, P., Altman, D. G. and Sauerbrei, W. (2006). Dichotomizing continuous predictors in multiple regression: a bad idea. *Statistics in Medicine*, 25, 127–141.
-
-Royston, P. and Sauerbrei, W. (2016). mfpa: Extension of mfp using the ACD covariate transformation for enhanced parametric multivariable modeling. *The Stata Journal*, 16(1), 72–87.
 
 Royston, P., Sauerbrei, W. and Becher, H. (2010). Modelling continuous exposures with a ‘spike’ at zero: a new procedure based on fractional polynomials. *Statistics in Medicine*, 29, 1219–1227.
 
-Sauerbrei, W. (1999). The use of resampling methods to simplify regression models in medical statistics. *Applied Statistics*, 48, 313–329.
-
-Sauerbrei, W., Abrahamowicz, M., Altman, D. G., et al. (2014). STrengthening Analytical Thinking for Observational Studies: the STRATOS initiative. *Statistics in Medicine*, 33(30), 5413–5432.
-
 Sauerbrei, W., Kipruto, E. and Balmford, J. (2023). Effects of influential points and sample size on the selection and replicability of multivariable fractional polynomial models. *Diagnostic and Prognostic Research*, 7, 7. doi:10.1186/s41512-023-00145-1.
-
-Sauerbrei, W., Meier-Hirmer, C., Benner, A. and Royston, P. (2006). Multivariable regression model building by using fractional polynomials: description of SAS, STATA and R programs. *Computational Statistics and Data Analysis*, 50, 3464–3485.
 
 Sauerbrei, W., Perperoglou, A., Schmid, M., Abrahamowicz, M., Becher, H., Binder, H., Dunkler, D., Harrell Jr., F. E., Royston, P. and Heinze, G. for TG2 of the STRATOS initiative (2020). State of the art in selection of variables and functional forms in multivariable analysis: outstanding issues. *Diagnostic and Prognostic Research*, 4, 3, 1–18. DOI: 10.1186/s41512-020-00074-3.
 
-Sauerbrei, W. and Royston, P. (1999). Building multivariable prognostic and diagnostic models: transformation of the predictors using fractional polynomials. *Journal of the Royal Statistical Society: Series A*, 162, 71–94.
+Sauerbrei, W. and Royston, P. (1999). Building multivariable prognostic and diagnostic models: transformation of the predictors by using fractional polynomials. *Journal of the Royal Statistical Society: Series A*, 162, 71–94.
 
 Sauerbrei, W. and Royston, P. (2011). Multivariable fractional polynomial models. In Lovric, M. (ed.), *International Encyclopedia of Statistical Science*. Springer, Berlin, pp. 899–902.
 
@@ -508,15 +484,7 @@ Sauerbrei, W., Royston, P. and Look, M. (2007a). A new proposal for multivariabl
 
 Sauerbrei, W., Royston, P. and Binder, H. (2007b). Selection of important variables and determination of functional form for continuous predictors in multivariable model-building. *Statistics in Medicine*, 26, 5512–5528.
 
-Sauerbrei, W. and Royston, P. (2007). Modelling to extract more information from clinical trials data: on some roles for the bootstrap. *Statistics in Medicine*, 26, 4989–5001.
-
-Shmueli, G. (2010). To explain or to predict? *Statistical Science*, 3, 289–310.
-
-Stamey, T. A., Kabalin, J. N., McNeal, J. E., Johnstone, I. M., Freiha, F., Redwine, E. A. and Yang, N. (1989). Prostate specific antigen in the diagnosis and treatment of adenocarcinoma of the prostate. II. Radical prostatectomy treated patients. *The Journal of Urology*, 141(5), 1076–1083.
-
-StataCorp. (2023). *Stata: Release 18. Statistical Software*. StataCorp LLC, College Station, TX.
-
-Therneau, T. M. and Grambsch, P. M. (2000). *Modeling Survival Data: Extending the Cox Model*. Springer, New York, pp. 39–77.
+Shmueli, G. (2010). To explain or to predict? *Statistical Science*, 25(3), 289–310.
 
 ```{r cleanup, include=FALSE}
 options(width = oldwidth)

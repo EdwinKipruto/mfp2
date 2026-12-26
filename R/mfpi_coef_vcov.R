@@ -58,7 +58,7 @@
 #' transformations. Repeated FP powers use the standard repeated-power form;
 #' for example, powers `c(-2, -2)` are displayed as `x^-2` and
 #' `x^-2 * log(x)` (with any fitted shift included in `x`).
-#' @param term Optional character vector naming continuous variables whose
+#' @param term Optional character vector naming interaction variables whose
 #'   term-specific interaction models should be extracted. When `NULL`, all
 #'   available terms in the requested `model` scope are returned.
 #' @param model Character scalar indicating which stored interaction models are

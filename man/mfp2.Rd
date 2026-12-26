@@ -91,9 +91,12 @@ used; a warning names them.}
 outcome on the left side of the formula. Its required format depends on
 \code{family}; see \strong{Model families and responses}.}
 
-\item{weights}{Optional numeric observation weights. All weights must
-be strictly positive. In the formula interface, an expression is evaluated
-first in \code{data} and then in the formula environment.}
+\item{weights}{Optional numeric vector of prior weights, as in
+\code{\link[stats:glm]{stats::glm()}}. All weights must be strictly positive. For a binomial model,
+prior weights give the number of trials when the response is the proportion
+of successes. They must be whole numbers; other values, such as
+inverse-probability weights, are not supported. In the formula interface, an
+expression is evaluated first in \code{data} and then in the formula environment.}
 
 \item{offset}{A known term added to the model, such as the log of exposure
 time. With formula input you can write \code{offset()} in the formula instead,
@@ -206,7 +209,8 @@ predictor does not prevent selection of a simpler functional form.}
 \item{xorder}{Order in which predictors are examined during selection:
 \code{"ascending"} (default), \code{"descending"}, or \code{"original"}.
 To rank predictors, each is tested as a whole by removing it from
-the full starting model. \code{"ascending"} visits the smallest
+the full starting model. For GEE models, a robust Wald test in the full
+model is used instead. \code{"ascending"} visits the smallest
 p-value first, \code{"descending"} the largest, and \code{"original"} follows
 the input term order.}
 
@@ -695,8 +699,10 @@ Use \code{\link[=negbin_family]{negbin_family()}} for negative-binomial count re
 family with a link, for example \code{binomial(link = "probit")}, using any
 link supported by \code{\link[stats:glm]{stats::glm()}}. Quasi families are not supported.
 
-Binomial responses may be values from 0 to 1, a two-level factor, or a
-two-column matrix of success and failure counts. For a factor, the first
+Binomial responses may be a two-level factor, a numeric vector with values
+between 0 and 1, interpreted as the proportion of successful cases (with the
+total number of cases given by \code{weights}), or a two-column matrix with the
+numbers of successes and failures. For a factor, the first
 level is failure and the second is success, as in \code{\link[stats:glm]{stats::glm()}}; this
 also applies to binomial GEE models. Poisson and negative-
 binomial responses must be nonnegative integer counts. Count matrices
@@ -934,7 +940,8 @@ differ from a fit where the data were subset before calling \code{mfp2()}.
 Zero handling (\code{zero}, \code{catzero} and \code{spike}) is decided on the selected
 observations: if they contain no exact zeros, the option is turned off
 with a warning. Spline knots are also placed using the selected
-observations.
+observations. The limit on \code{df} for predictors with few distinct values is
+also based on the selected observations.
 
 In the formula interface, you can select rows using a column of \code{data}.
 For example, if \code{dat} has a column called \code{group}, this fits the model

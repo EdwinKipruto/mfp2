@@ -20,6 +20,12 @@
 
 ## Changes in behaviour
 
+* Binomial models no longer support weights that are not whole numbers.
+  Previously, selection could use a wrong log-likelihood.
+* `transform_vector_fp()` now shifts non-positive values automatically by
+  default. Use `shift = 0` for the previous behaviour.
+* Confidence intervals for Gaussian, Gamma and inverse Gaussian models now
+  use the t distribution, as the p-values already did.
 * The distinct-value limit on FP `df` is now applied in the same way to every
   predictor, whether `df` is the global value, the `fp()` default, a value set
   in `fp(x, df = )`, or a named entry in the matrix interface: two or three

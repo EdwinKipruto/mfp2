@@ -8,7 +8,7 @@ survreg_family(dist = "weibull", scale = 0, parms = NULL)
 }
 \arguments{
 \item{dist}{Distribution of survival times: one of the built-in names
-above, or a distribution list as described in
+listed under \emph{Details}, or a distribution list as described in
 \link[survival:survreg.distributions]{survival::survreg.distributions}. The default is \code{"weibull"}.}
 
 \item{scale}{Scale of the distribution. The default, \code{0}, estimates it

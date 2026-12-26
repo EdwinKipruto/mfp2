@@ -93,19 +93,20 @@
 #' \describe{
 #'   \item{patnr}{Patient number.}
 #'   \item{age}{Age at diagnosis in years.}
-#'   \item{wt}{Weight in kg.}
-#'   \item{sbp}{Systolic blood pressure.}
-#'   \item{dbp}{Diastolic blood pressure.}
-#'   \item{sz}{Size of the primary tumour in mm.}
+#'   \item{wt}{Weight index: weight in kg - height in cm + 200.}
+#'   \item{sbp}{Systolic blood pressure in cm Hg.}
+#'   \item{dbp}{Diastolic blood pressure in cm Hg.}
+#'   \item{sz}{Size of the primary tumour in square cm.}
 #'   \item{ap}{Serum acid phosphatase.}
-#'   \item{hg}{Haemoglobin.}
+#'   \item{hg}{Haemoglobin in g/l.}
 #'   \item{sg}{Combined index of tumour stage and grade.}
 #'   \item{pf}{Performance status (0/1).}
 #'   \item{hx}{History of cardiovascular disease (0 = no, 1 = yes).}
 #'   \item{bm}{Bone metastases (0 = no, 1 = yes).}
 #'   \item{stage}{Clinical stage (3 or 4).}
 #'   \item{ekg}{Abnormal electrocardiogram (0 = no, 1 = yes).}
-#'   \item{rx}{Treatment (0 = placebo, 1 = treatment).}
+#'   \item{rx}{Treatment (0 = placebo or the lowest dose of
+#'     diethylstilboestrol, 1 = higher doses).}
 #'   \item{survtime}{Time to death or censoring, in months.}
 #'   \item{cens}{Event indicator (0 = censored, 1 = died).}
 #' }

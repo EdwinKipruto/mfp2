@@ -1672,7 +1672,7 @@ predict.mfp2 <- function(object,
            (add_intercept && !identical(object$family_string, "ordinal"))),
         intercept_name = intercept_name
       )
-      mult <- stats::qnorm(1 - alpha / 2)
+      mult <- ci_multiplier(object, object$family_string, level = 1 - alpha)
       res <- data.frame(variable = res_variable, variable_pre = res_variable_pre,
                         stringsAsFactors = FALSE)
       if (length(res_columns)) {

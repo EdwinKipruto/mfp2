@@ -201,15 +201,24 @@ confint.mfpi <- function(object, parm, level = 0.95, term = NULL,
   beta <- coef(object, term = term, model = model, ...)
   V <- vcov(object, term = term, model = model, ...)
 
+  fits <- mfpi_get_accessor_fits(object, term = term, model = model)
+  crit <- vapply(fits, function(fit) {
+    ci_multiplier(
+      fit$test_results$interaction_model$fit,
+      mfpi_family_string(object),
+      level = level
+    )
+  }, numeric(1L))
+
   a <- (1 - level) / 2
   probs <- c(a, 1 - a)
   pct <- paste(format(100 * probs, trim = TRUE, scientific = FALSE, digits = 3), "%")
 
-  one <- function(b, v) {
+  one <- function(b, v, crit) {
     b <- unclass(b)
     nm <- names(b)
     se <- sqrt(diag(as.matrix(v)))
-    ci <- as.numeric(b) + outer(as.numeric(se), stats::qnorm(probs))
+    ci <- as.numeric(b) + outer(as.numeric(se), c(-crit, crit))
     dimnames(ci) <- list(nm, pct)
     ci
   }
@@ -222,12 +231,12 @@ confint.mfpi <- function(object, parm, level = 0.95, term = NULL,
         call. = FALSE
       )
     }
-    out <- Map(one, beta, V)
+    out <- Map(one, beta, V, crit)
     names(out) <- names(beta)
     return(out)
   }
 
-  ci <- one(beta, V)
+  ci <- one(beta, V, crit)
   if (!missing(parm)) {
     if (is.character(parm)) {
       unknown <- setdiff(parm, rownames(ci))

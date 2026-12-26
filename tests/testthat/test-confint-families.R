@@ -17,7 +17,12 @@ expect_wald_confint <- function(m, level = 0.95) {
   V <- as.matrix(vcov(m))
   nm <- intersect(names(cf), rownames(V))
   expect_gt(length(nm), 0L)
-  z <- stats::qnorm(1 - (1 - level) / 2)
+  p <- 1 - (1 - level) / 2
+  z <- if (m$family_string %in% c("gaussian", "Gamma", "inverse.gaussian")) {
+    stats::qt(p, df = m$df.residual)
+  } else {
+    stats::qnorm(p)
+  }
   se <- sqrt(diag(V))[nm]
   expect_equal(unname(ci[nm, 1]), unname(cf[nm] - z * se), tolerance = 1e-8)
   expect_equal(unname(ci[nm, 2]), unname(cf[nm] + z * se), tolerance = 1e-8)

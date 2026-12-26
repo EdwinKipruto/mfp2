@@ -177,8 +177,10 @@
 #' family with a link, for example `binomial(link = "probit")`, using any
 #' link supported by [stats::glm()]. Quasi families are not supported.
 #'
-#' Binomial responses may be values from 0 to 1, a two-level factor, or a
-#' two-column matrix of success and failure counts. For a factor, the first
+#' Binomial responses may be a two-level factor, a numeric vector with values
+#' between 0 and 1, interpreted as the proportion of successful cases (with the
+#' total number of cases given by `weights`), or a two-column matrix with the
+#' numbers of successes and failures. For a factor, the first
 #' level is failure and the second is success, as in [stats::glm()]; this
 #' also applies to binomial GEE models. Poisson and negative-
 #' binomial responses must be nonnegative integer counts. Count matrices
@@ -404,7 +406,8 @@
 #' Zero handling (`zero`, `catzero` and `spike`) is decided on the selected
 #' observations: if they contain no exact zeros, the option is turned off
 #' with a warning. Spline knots are also placed using the selected
-#' observations.
+#' observations. The limit on `df` for predictors with few distinct values is
+#' also based on the selected observations.
 #'
 #' In the formula interface, you can select rows using a column of `data`.
 #' For example, if `dat` has a column called `group`, this fits the model
@@ -548,9 +551,12 @@
 #'   formulas are exempt because those models have no ordinary intercept.
 #' @param data For `mfp2.formula()`, a data frame containing the variables in
 #' `formula`.
-#' @param weights Optional numeric observation weights. All weights must
-#' be strictly positive. In the formula interface, an expression is evaluated
-#' first in `data` and then in the formula environment.
+#' @param weights Optional numeric vector of prior weights, as in
+#' [stats::glm()]. All weights must be strictly positive. For a binomial model,
+#' prior weights give the number of trials when the response is the proportion
+#' of successes. They must be whole numbers; other values, such as
+#' inverse-probability weights, are not supported. In the formula interface, an
+#' expression is evaluated first in `data` and then in the formula environment.
 #' @param offset A known term added to the model, such as the log of exposure
 #' time. With formula input you can write `offset()` in the formula instead,
 #' anywhere among the terms. For multinomial models, supply a matrix with one
@@ -657,7 +663,8 @@
 #' @param xorder Order in which predictors are examined during selection:
 #' `"ascending"` (default), `"descending"`, or `"original"`.
 #' To rank predictors, each is tested as a whole by removing it from
-#' the full starting model. `"ascending"` visits the smallest
+#' the full starting model. For GEE models, a robust Wald test in the full
+#' model is used instead. `"ascending"` visits the smallest
 #' p-value first, `"descending"` the largest, and `"original"` follows
 #' the input term order.
 #' @param powers Optional named list of candidate FP powers for individual
@@ -3058,8 +3065,9 @@ mfp2.default <- function(x,
   # Fixed-power terms get df = 2m below, whatever the cap gives; do not warn
   # about them here.
   df_typed[names(fixed_power_tuples)] <- FALSE
+  # Count distinct values in the rows used for fitting, not in the full data.
   df.list <- cap_df_by_distinct_values(
-    x = preprocess_x,
+    x = zero_eligibility_x,
     df = stats::setNames(as.numeric(df.list), vnames),
     spike = spike,
     typed = df_typed
@@ -3232,6 +3240,9 @@ mfp2.default <- function(x,
     if (!is.null(id_keep)) id_keep <- id_keep[subset]
     if (!is.null(waves_keep)) waves_keep <- waves_keep[subset]
   }
+
+  # Binomial prior weights must be whole numbers in the fitted rows
+  validate_binomial_weights(y, weights, family_string)
 
   # geepack treats a contiguous run of equal IDs as one cluster. Group the
   # fitted rows once for all candidate models and the retained geeglm fit.
@@ -4985,7 +4996,8 @@ confint.mfp2 <- function(object, parm, level = 0.95, ...) {
     }
   }
 
-  ci <- unname(cf) + outer(unname(ses), stats::qnorm(probs))
+  crit <- ci_multiplier(object, object$family_string, level = level)
+  ci <- unname(cf) + outer(unname(ses), c(-crit, crit))
   dimnames(ci) <- list(nm, pct)
 
   if (!missing(parm)) {

@@ -593,9 +593,10 @@ build_group_fp_basis <- function(cont_mat,
 #'
 #' @section Uncertainty:
 #' For fitted functions and group differences, `se.fit = TRUE` returns
-#' pointwise standard errors and normal-approximation confidence intervals
-#' at the requested `level`. These intervals describe uncertainty
-#' in the fitted functions.
+#' pointwise standard errors and confidence intervals at the requested
+#' `level`. The intervals use the t distribution for Gaussian, Gamma and
+#' inverse Gaussian models and the normal distribution for all other models.
+#' They describe uncertainty in the fitted functions.
 #'
 #' For individual predictions, standard-error availability follows the
 #' prediction method used for the fitted family. Standard errors are
@@ -639,7 +640,7 @@ build_group_fp_basis <- function(cont_mat,
 #' @references
 #' Kipruto, E., Royston, P. and Sauerbrei, W. (2026).
 #' Multivariable Fractional Polynomial Interaction Models in R.
-#' *Journal of Statistical Software*.
+#' Submitted to *Journal of Statistical Software*.
 #'
 #' @examples
 #' data("prostate")
@@ -1687,7 +1688,7 @@ mfpi_compute_function_prediction <- function(object, term, fit_result, basis,
   )
   k <- length(group_labels)
   n <- nrow(basis$x)
-  crit <- stats::qnorm((1 + level) / 2)
+  crit <- ci_multiplier(interaction_model$fit, family_string, level = level)
 
   ref_pos <- mfpi_resolve_reference_group(
     reference = reference,
@@ -2744,7 +2745,10 @@ mfpi_build_ordinary_design <- function(object, term, fit_result, newdata,
       spike_decision = spike_decision_cols,
       keep_x_order = FALSE,
       reset_zero = FALSE,
-      check_binary = TRUE
+      # `newdata` can hold only one or two distinct values of a continuous
+      # predictor. Its fitted powers must still be applied; truly binary terms
+      # were fitted with power 1 and are unaffected.
+      check_binary = FALSE
     )
 
     if (!is.null(x_trans) && !is.null(x_trans$x_transformed) &&

@@ -113,8 +113,9 @@
 #' @param weights An optional numeric vector of observation weights greater
 #' than zero, with one value per observation in the original data.
 #' `NULL` gives equal weights. Weights are used in both adjustment-model
-#' selection and interaction fitting. In the formula method, weights can
-#' refer to a column in `data`.
+#' selection and interaction fitting. The rule for binomial models is the same
+#' as in [mfp2()]. In the formula method, weights can refer to a column in
+#' `data`.
 #' @param offset An optional numeric offset for the default method, added
 #' to the linear predictor with its coefficient fixed at one in both
 #' adjustment-model selection and interaction fitting. Supply one value
@@ -333,8 +334,7 @@
 #' @param ftest Logical; default `FALSE`. With `criterion = "pvalue"`, `TRUE`
 #' uses F-tests for selection in Gaussian models with identity link and
 #' estimated dispersion. For any other model, a warning is given and selection
-#' uses likelihood-ratio (chi-square) tests, or, for GEE models, the
-#' difference of robust Wald statistics. With `criterion = "aic"` or `"bic"`,
+#' uses likelihood-ratio (chi-square) tests. With `criterion = "aic"` or `"bic"`,
 #' `ftest` has no effect. The initial covariate ordering is not affected.
 #' @param control Fitting controls used in both adjustment-model selection
 #' and interaction fitting. Use [stats::glm.control()],
@@ -1583,7 +1583,10 @@ mfpi.default <- function(
   # entries already contain ordinary defaults, with explicitly mapped design
   # blocks receiving their structural df = 1 fallback.
   df_default <- df
-  df_list <- setNames(assign_df(x = preprocess_x, df_default = df_default), vnames)
+  # Count distinct values in the rows used for fitting. Formula calls already
+  # supply these rows in `x`; matrix-interface subsets are applied later.
+  fit_x <- if (is.null(subset)) x else x[subset, , drop = FALSE]
+  df_list <- setNames(assign_df(x = fit_x, df_default = df_default), vnames)
 
   # Discrete interaction terms are ordinary, uncentred design columns. They
   # must never inherit continuous-variable preprocessing or FP settings from
@@ -1788,6 +1791,9 @@ mfpi.default <- function(
       strata_keep <- droplevels(strata_keep[subset])
     }
   }
+
+  # Binomial prior weights must be whole numbers in the fitted rows
+  validate_binomial_weights(y, weights, family_string)
 
   # zero_vars applies the interaction function only to x > 0. Validate this
   # requirement after the optional subset has been applied, because a variable

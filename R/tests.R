@@ -107,8 +107,9 @@ calculate_deviance_test <- function(deviances, dfs) {
 #'
 #' @details
 #' Uses formula on page 23 from here: https://www.stata.com/manuals/rfp.pdf:
-#' \deqn{F = \frac{d_2}{d_1} (exp(\frac{D_2 - D_1}{n}) - 1),}
-#' where \eqn{D} refers to deviances of two models 1 and 2.
+#' \deqn{F = \frac{d_2}{d_1} (exp(\frac{D_1 - D_2}{n}) - 1),}
+#' where \eqn{D_1} and \eqn{D_2} are the deviances of the reduced model 1
+#' and the full model 2.
 #' \eqn{d1} is the number of additional parameters used in in model 2 as
 #' compared to model 1, i.e. `dfs_resid[1] - dfs_resid[2]`.
 #' \eqn{d2} is the number of residual degrees of freedom minus the number of
@@ -178,7 +179,7 @@ calculate_f_test <- function(deviances,
     )
   }
 
-  statistic <- (d2 / d1) * (exp(dev_diff / n_obs) - 1)
+  statistic <- (d2 / d1) * expm1(dev_diff / n_obs)
 
   pvalue <- 1
   if (dev_diff != 0) {

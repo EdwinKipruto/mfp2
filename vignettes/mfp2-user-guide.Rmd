@@ -108,11 +108,15 @@ has_rms <- requireNamespace("rms", quietly = TRUE) &&
 
 # Introduction to the `mfp2` package
 
-`mfp2` is a package that implements the multivariable fractional
-polynomial (MFP) approach to model selection. The MFP approach combines
-variable selection with the selection of suitable functional forms for
-continuous covariates. For an overview of MFP models and their extensions,
-see Sauerbrei, Royston and Kipruto (2025).
+`mfp2` builds multivariable regression models by combining variable
+selection with the selection of functional forms for continuous
+covariates. The effect of a continuous covariate can be modelled by a
+fractional polynomial (FP), a restricted cubic spline or a cubic B-spline,
+and these can be combined in the same model. The package implements the
+multivariable fractional polynomial (MFP) approach and extends it to
+splines. For an overview of MFP models and their extensions, see Sauerbrei,
+Royston and Kipruto (2025). Splines are described in
+`vignette("splines", package = "mfp2")`.
 
 Compared with the original `mfp` package in R, `mfp2` provides a broader
 and more flexible implementation of fractional polynomial modelling. In
@@ -121,8 +125,8 @@ allows fractional polynomial functions of arbitrary degree, denoted FPm,
 where \(m = 1, \ldots, M\). The package also extends model selection
 beyond p-value based procedures by allowing selection using Akaike
 information criterion (AIC) and Bayesian information criterion (BIC).
-Additional functionality includes support for sigmoid relationships
-through the approximate cumulative distribution (ACD) transformation,
+Additional functionality includes restricted cubic and B-spline terms,
+support for sigmoid relationships through the approximate cumulative distribution (ACD) transformation,
 spike-at-zero (SAZ) modelling for semi-continuous covariates, and
 interaction modelling between categorical grouping variables and
 continuous, binary, or categorical covariates through `mfpi()`. These extensions are implemented
@@ -138,7 +142,7 @@ and an outcome variable `y`. In `mfp2`, ACD modelling is available
 through the main `mfp2()` function.
 
 The `mfp2()` function implements spike-at-zero (SAZ) modelling for semi-continuous
-covariates with a point mass at zero. An SAZ covariate has two potential components: a binary indicator distinguishing zero from positive values and an FP or linear function applied to
+covariates with a point mass at zero. An SAZ covariate has two potential components: a binary indicator distinguishing zero from positive values and an FP, spline or linear function applied to
 positive values. With p-value selection, a two-stage procedure is used. Stage 1 
 determines whether to retain the covariate and selects the function for its 
 positive values, with the binary indicator included in each candidate model 
@@ -212,7 +216,8 @@ models.
 We recommend the **formula interface** for most analyses because it is
 easier to use and handles categorical predictors automatically. Supply a
 formula and a data frame, use `fp()` for continuous predictors whose FP
-settings you want to specify, and include factors directly. The formula
+settings you want to specify, `rcs()` or `bs()` for spline terms, and
+include factors directly. The formula
 interface constructs the numeric model matrix and assesses each
 categorical predictor as a complete term.
 
@@ -617,6 +622,9 @@ mfp2(
 ```
 
 # Restricted cubic and B-spline terms
+
+The user chooses between an FP and a spline for each covariate; `mfp2()`
+does not compare the two.
 
 In the formula interface, `rcs(x, df = 4)` fits restricted cubic splines
 with linear tails. `bs(x, df = 6)` fits cubic B-splines with fixed

@@ -1440,7 +1440,8 @@ normalize_formula_special_namespaces <- function(formula) {
 
     if (length(expr) > 1L) {
       for (i in seq.int(2L, length(expr))) {
-        expr[[i]] <- rewrite_call(expr[[i]])
+        # Assigning NULL would delete the argument, as in `fp(x, shift = NULL)`.
+        if (!is.null(expr[[i]])) expr[[i]] <- rewrite_call(expr[[i]])
       }
     }
 

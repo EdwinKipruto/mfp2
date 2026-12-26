@@ -341,8 +341,9 @@ a formula, both are set within the term, for example
 `rcs(x, select = 0.01, alpha = 0.05)`. Their default is 0.05, and the
 global `select` and `alpha` arguments of `mfp2()` are not used for that
 term. In the matrix interface, these arguments also apply to spline
-terms. Models are compared using likelihood-ratio tests by default. For
-`rcs(x, df = 4)`, the procedure is as follows:
+terms. Models are compared using likelihood-ratio tests by default, or
+robust Wald tests for GEE models. For `rcs(x, df = 4)`, the procedure is
+as follows:
 
 1. Test RCS(4) against the null model using 4 df and the `select`
    level. If the test is not significant, omit $x$ and stop.

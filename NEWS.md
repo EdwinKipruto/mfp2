@@ -58,6 +58,8 @@
 
 * A formula `offset()` written before the predictors (for example
   `y ~ offset(o) + x + z`) no longer discards a predictor from the model.
+* `fp()` and `rcs()` terms with an argument set to `NULL`, such as
+  `fp(x, shift = NULL, df = 2)`, no longer give an error.
 * The formula interface now accepts multinomial offset matrices, as the
   matrix interface does.
 * Binomial GEE models accept a two-level factor response (first level 0,

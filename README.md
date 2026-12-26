@@ -143,7 +143,7 @@ simulated `art` data:
 data("art")
 
 fit_splines <- mfp2(
-  y ~ rcs(x5, df = 4) + bs(x6, df = 6) + fp(x1) + fp(x3) + fp(x7) +
+q  y ~ rcs(x5, df = 4) + bs(x6, df = 6) + fp(x1) + fp(x3) + fp(x7) +
     fp(x10) + x2 + x8,
   data = art,
   criterion = "aic",

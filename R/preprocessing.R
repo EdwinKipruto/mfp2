@@ -13,8 +13,9 @@
 #' input data.
 #'
 #' Note that the estimation of powers is unaffected by scaling; the same powers
-#' are found for scaled input data. In extreme cases, scaling is necessary to
-#' preserve accuracy; see Royston and Sauerbrei (2008).
+#' are found for scaled input data. The exception is a predictor with zeros
+#' kept at zero in a model without a zero indicator. In extreme cases, scaling
+#' is necessary to preserve accuracy; see Royston and Sauerbrei (2008).
 #' This function uses the scaling formula from Section 4.11.1 of
 #' Royston and Sauerbrei (2008). Further information can also be found in the
 #' Stata manual for mfp at https://www.stata.com/manuals/rfp.pdf.

@@ -7,7 +7,7 @@ value_named_spline_data <- function() {
   list(value = value, y = 2 + sin(value) + value + rnorm(200, sd = 0.2))
 }
 
-test_that("term results are not shadowed by a design column named `value`", {
+test_that("term results are correct for a predictor named `value`", {
   d <- value_named_spline_data()
   fit <- mfp2(cbind(value = d$value), d$y,
               splines = list(value = rcs_spec(df = 4)),
@@ -18,8 +18,8 @@ test_that("term results are not shadowed by a design column named `value`", {
   full <- predict(fit, newdata = nd)
   expect_equal(term$value, unname(full))
   expect_true(term$lower < term$value && term$value < term$upper)
-  expect_true("value_column" %in% names(term))
-  expect_equal(term$value_column, 8)
+  expect_named(term, c("variable", "variable_pre", "value", "se",
+                       "lower", "upper"))
   contrast <- predict(fit, newdata = nd, type = "contrasts", terms = "value",
                       terms_seq = "data", ref = list(value = 8))$value
   expect_equal(c(contrast$value, contrast$se, contrast$lower, contrast$upper),
@@ -31,10 +31,12 @@ test_that("spline columns are always rebuilt from the original predictor", {
   z <- c(rep(0, 40), runif(160, 1, 10))
   d <- data.frame(x = z, y = 1 + log1p(z) + rnorm(200, sd = 0.1))
   fit <- mfp2(y ~ rcs(x, df = 3, force_max = TRUE), data = d, verbose = FALSE)
-  at_zero <- predict(fit, newdata = d[d$x == 0, ][1, , drop = FALSE],
-                     type = "terms", terms = "x", terms_seq = "data")$x
-  basis_names <- grep("^rcs", names(at_zero), value = TRUE)
-  stale <- cbind(data.frame(x = 8), at_zero[, basis_names, drop = FALSE])
+  # Basis columns with the values for x = 0, which must be ignored.
+  basis_names <- grep("^rcs", colnames(fit$x_original), value = TRUE)
+  expect_gt(length(basis_names), 0L)
+  at_zero <- as.data.frame(fit$x_original[which(d$x == 0)[1], basis_names,
+                                          drop = FALSE], check.names = FALSE)
+  stale <- cbind(data.frame(x = 8), at_zero)
   expect_equal(predict(fit, newdata = stale),
                predict(fit, newdata = data.frame(x = 8)))
   expect_error(predict(fit, newdata = at_zero[, basis_names, drop = FALSE]),
@@ -224,4 +226,26 @@ test_that("bs() rejects Boundary.knots and points to boundary_knots", {
   fit <- mfp2(y ~ bs(x, boundary_knots = c(-0.1, 1.1), select = 1), data = d,
               verbose = FALSE)
   expect_equal(fit$spline_specs$x$boundary_knots, c(-0.1, 1.1))
+})
+
+test_that("FP and spline terms return the same columns", {
+  set.seed(5)
+  d <- data.frame(x = runif(150, 1, 5), z = runif(150, 1, 5))
+  d$y <- sin(d$x) + log(d$z) + rnorm(150, sd = 0.3)
+  d$cat <- factor(sample(letters[1:3], 150, replace = TRUE))
+  columns <- c("variable", "variable_pre", "value", "se", "lower", "upper")
+  for (form in list(y ~ rcs(x, select = 1) + fp(z, select = 1),
+                    y ~ bs(x, select = 1) + fp(z, select = 1))) {
+    fit <- mfp2(form, data = d, verbose = FALSE)
+    for (type in c("terms", "contrasts")) {
+      res <- predict(fit, type = type)
+      expect_named(res$x, columns)
+      expect_named(res$z, columns)
+    }
+  }
+  fit <- mfp2(cat ~ rcs(x, select = 1, alpha = 1), data = d,
+              family = "multinomial", verbose = FALSE)
+  for (type in c("terms", "contrasts")) {
+    expect_setequal(names(predict(fit, type = type)$x), c(columns, "logit"))
+  }
 })

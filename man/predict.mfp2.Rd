@@ -125,7 +125,7 @@ value);
 \item \code{lower}, \code{upper}: its confidence limits.
 }
 
-Grouped terms and spline terms may also include their model columns. A
+Grouped terms may also include their model columns. A
 model column whose name matches one of the result columns above gets the
 suffix \verb{_column}. Multinomial term and contrast results include a
 \code{logit} column identifying the non-reference category.

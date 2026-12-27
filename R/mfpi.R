@@ -2444,6 +2444,8 @@ mfpi.formula <- function(formula,
     drop.unused.levels = TRUE,
     na.action = stats::na.fail
   )
+  # Treat text predictors as factors, so that each one is assessed as a whole.
+  mf_full <- formula_characters_to_factors(mf_full)
   # Reuse the complete frame when no subset was requested. For a genuine subset,
   # create a retained-row frame and drop unused factor levels before model.matrix()
   # rebuilds the fitted categorical coding.

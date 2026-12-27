@@ -679,7 +679,7 @@
 #' - `se`: its standard error;
 #' - `lower`, `upper`: its confidence limits.
 #'
-#' Grouped terms and spline terms may also include their model columns. A
+#' Grouped terms may also include their model columns. A
 #' model column whose name matches one of the result columns above gets the
 #' suffix `_column`. Multinomial term and contrast results include a
 #' `logit` column identifying the non-reference category.
@@ -1675,7 +1675,9 @@ predict.mfp2 <- function(object,
       mult <- ci_multiplier(object, object$family_string, level = 1 - alpha)
       res <- data.frame(variable = res_variable, variable_pre = res_variable_pre,
                         stringsAsFactors = FALSE)
-      if (length(res_columns)) {
+      # Spline basis columns are internal, like the transformed values of FP
+      # terms, so only the columns of factors and other groups are returned.
+      if (length(res_columns) && is.null(spline_spec)) {
         res_columns <- as.data.frame(res_columns, check.names = FALSE,
                                      stringsAsFactors = FALSE)
         names(res_columns) <- prediction_result_column_names(names(res_columns))
@@ -2457,13 +2459,14 @@ mfp2_predict_multinomial_terms <- function(object,
       design_columns <- as.data.frame(source_block, check.names = FALSE,
                                       stringsAsFactors = FALSE)
       names(design_columns) <- prediction_result_column_names(names(design_columns))
-      base_frame <- cbind(
-        data.frame(variable = labels,
-                   variable_pre = if (is.null(spline_spec)) labels else
-                     spline_data$variable_pre,
-                   stringsAsFactors = FALSE),
-        design_columns
+      base_frame <- data.frame(
+        variable = labels,
+        variable_pre = if (is.null(spline_spec)) labels else
+          spline_data$variable_pre,
+        stringsAsFactors = FALSE
       )
+      # Spline basis columns are internal; see `predict.mfp2()`.
+      if (is.null(spline_spec)) base_frame <- cbind(base_frame, design_columns)
       if (type == "contrasts") {
         reference_value <- if (display_term %in% names(ref)) ref[[display_term]] else ref[[t]]
         reference_block <- if (is.null(spline_spec)) {

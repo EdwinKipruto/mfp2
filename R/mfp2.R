@@ -3918,6 +3918,8 @@ mfp2.formula <- function(formula,
     drop.unused.levels = TRUE,
     na.action = stats::na.pass
   )
+  # Treat text predictors as factors, so that each one is assessed as a whole.
+  mf_full <- formula_characters_to_factors(mf_full)
   # Keep the ordinary formula path independent of subset-specific helpers.
   # A genuine subset is resolved once; otherwise all evaluated model-frame rows
   # are retained in their original order.

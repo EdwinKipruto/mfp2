@@ -1504,3 +1504,27 @@ validate_binomial_weights <- function(y, weights, family_string) {
   }
   invisible(TRUE)
 }
+
+
+#' Convert text predictors of a formula model to factors
+#'
+#' `model.matrix()` expands a character predictor into the same indicator
+#' columns as a factor. Without this conversion, the columns would be treated
+#' as separate terms and could be selected individually. The response is left
+#' unchanged.
+#'
+#' @param model_frame Evaluated model frame.
+#'
+#' @return The model frame with character predictors converted to factors.
+#'
+#' @keywords internal
+#' @noRd
+formula_characters_to_factors <- function(model_frame) {
+  response <- attr(attr(model_frame, "terms"), "response")
+  for (i in setdiff(seq_along(model_frame), response)) {
+    if (is.character(model_frame[[i]]) && is.null(dim(model_frame[[i]]))) {
+      model_frame[[i]] <- factor(model_frame[[i]])
+    }
+  }
+  model_frame
+}

@@ -778,8 +778,7 @@ Introduction to Statistical Learning: With Applications in R*, 2nd
 edition. Springer, New York.
 
 Kipruto, E. and Sauerbrei, W. (2026). Modelling spike-at-zero covariates
-with fractional polynomials in R. Manuscript submitted to the *Journal of
-Statistical Software*.
+with fractional polynomials in R. Submitted.
 
 Marcus, R., Peritz, E. and Gabriel, K. R. (1976). On closed testing
 procedures with special reference to ordered analysis of variance.

@@ -28,7 +28,7 @@ bibentry(bibtype = "Unpublished",
               person(given = "Patrick", family = "Royston"),
               person(given = "Willi", family = "Sauerbrei")),
   year    = "2026",
-  note    = "Submitted to Journal of Statistical Software",
+  note    = "Submitted",
   header  = "If mfpi() is used, please also cite:"
 )
 
@@ -37,6 +37,6 @@ bibentry(bibtype = "Unpublished",
   author  = c(person(given = "Edwin", family = "Kipruto"),
               person(given = "Willi", family = "Sauerbrei")),
   year    = "2026",
-  note    = "Submitted to Journal of Statistical Software",
+  note    = "Submitted",
   header  = "If spike-at-zero modelling is used, please also cite:"
 )

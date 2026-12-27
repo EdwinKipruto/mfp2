@@ -441,5 +441,4 @@ fitted objects (Section 3), and discusses the results in more detail
 ## Paper reference {#paper-reference}
 
 Kipruto, E., and Sauerbrei, W. *Modelling Spike-at-Zero Covariates with
-Fractional Polynomials in R*. Manuscript submitted to the *Journal of
-Statistical Software*.
+Fractional Polynomials in R*. Submitted.

@@ -400,5 +400,4 @@ detail (Section 4) and a comparison with the Stata `mfpi` command
 ## Paper reference {#paper-reference}
 
 Kipruto, E., Royston, P., and Sauerbrei, W. *Multivariable Fractional
-Polynomial Interaction Models in R*. Manuscript submitted to the
-*Journal of Statistical Software*.
+Polynomial Interaction Models in R*. Submitted.

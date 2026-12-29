@@ -26,10 +26,14 @@ are given. The minimum is 1, which gives a linear term with no knots.
 In the matrix interface, set the maximum df of a spline column here, in
 \code{rcs_spec()}; the global \code{df} argument of \code{mfp2()} does not apply to it.}
 
-\item{knots}{Optional knots, given as a strictly increasing vector that
-includes both boundary knots (\code{df + 1} values). Not used with \code{df = 1}.}
+\item{knots}{Optional knots, given as a strictly increasing vector of
+\code{df + 1} values. At least three knots are needed: both boundary knots,
+which are included here unlike in \code{\link[=bs]{bs()}}, and one interior knot. Knots
+cannot be given with \code{df = 1}. A one-row or one-column matrix is used
+as a vector, without sorting; any other matrix gives an error.}
 
-\item{x}{A numeric predictor.}
+\item{x}{A numeric predictor, given by its variable name. Expressions such
+as \code{rcs(log(x))} are not allowed; create the variable first.}
 
 \item{catzero}{If \code{TRUE}, add an indicator for \code{x = 0} whenever the term
 is kept in the model. Default \code{FALSE}.}
@@ -46,19 +50,20 @@ selection. Default \code{0.05}. This value overrides the global \code{alpha} of
 
 \item{select}{Significance level for keeping the predictor under p-value
 selection. Default \code{0.05}; use \code{1} to force inclusion. This value
-overrides the global \code{select} of \code{mfp2()}.}
+overrides the global \code{select} of \code{mfp2()}. To keep the predictor under
+any criterion, use \code{keep} in \code{mfp2()}.}
 
-\item{force_max}{If \code{TRUE}, keep the most complex spline allowed by \code{df},
-together with its zero indicator if there is one, under every selection
-criterion. In the matrix interface, name the column in
-\code{force_max_fp_vars} instead.}
+\item{force_max}{If \code{TRUE}, keep the predictor in the model with the most
+complex spline allowed by \code{df}, together with its zero indicator if
+there is one, under every selection criterion. In the matrix interface,
+name the column in \code{force_max_fp_vars} instead.}
 }
 \value{
 For \code{rcs()}, a matrix with one row per observation: a linear
 column, up to \code{df - 1} nonlinear columns, and an optional zero-indicator
-column. The options take effect when the term is used in an \code{\link[=mfp2]{mfp2()}}
-formula. For \code{rcs_spec()}, a specification for one entry of the
-\code{splines} argument of \code{\link[=mfp2]{mfp2()}}.
+column. \code{mfp2()} rebuilds it with the knots chosen for the fit and saves
+those knots for prediction. For \code{rcs_spec()}, a specification for one
+entry of the \code{splines} argument of \code{\link[=mfp2]{mfp2()}}.
 }
 \description{
 Use \code{rcs()} inside an \code{\link[=mfp2]{mfp2()}} formula to model a continuous predictor
@@ -71,61 +76,79 @@ argument.
 \details{
 Each predictor can appear in only one of \code{\link[=fp]{fp()}}, \code{rcs()} or \code{\link[=bs]{bs()}}.
 Spline terms cannot be used in interactions and are not supported by
-\code{\link[=mfpi]{mfpi()}}.
+\code{\link[=mfpi]{mfpi()}}. Inside an \code{mfp2()} formula, \code{rcs()} always means this function,
+even when the rms package is attached; see \strong{Compatibility with the
+\code{mfp}, \code{splines} and \code{rms} packages} in \code{\link[=mfp2]{mfp2()}}.
 
 \strong{Knots and df.} The complexity of a restricted cubic spline is set by
-its number of knots, as in Harrell (2015). A spline with k knots,
-counting the two boundary knots, uses k - 1 degrees of freedom, and
-\code{rcs()} takes this value as \code{df}. For example, \code{df = 4} allows at most 5
-knots. With this default, \code{mfp2()} chooses among exclusion, a linear
-effect, and splines with df 2, 3 or 4 (3, 4 or 5 knots). With \code{df = 1}
-the term is linear, so only its inclusion is tested, as for
-\code{fp(x, df = 1)}. The global \code{df} argument of \code{mfp2()} does not apply to
-spline terms.
+its number of knots, as in Harrell (2015). The degrees of freedom equal
+the number of knots minus one, where the two boundary knots are counted.
+For example, a spline with 5 knots has 4 degrees of freedom.
+
+The argument \code{df} sets the maximum degrees of freedom. With the default,
+\code{df = 4}, \code{mfp2()} chooses among exclusion, a linear effect, and splines
+with 3, 4 or 5 knots (df 2, 3 or 4). With \code{df = 1}, the term is linear
+and only its inclusion is tested. The global \code{df} argument of \code{mfp2()}
+does not apply to spline terms.
+
+\strong{Difference from the rms package.} In \code{rms::rcs(x, 5)}, the number 5 is
+the number of knots. In \code{mfp2}, the second argument is \code{df}, so the same
+spline is written as \code{rcs(x, df = 4)}.
 
 \strong{Knot placement.} When knots are not given, they are placed at the
-quantiles recommended by Harrell (2015). If the smallest or largest value
-is frequent (at least the proportion set by \code{options(fractied)}, default
-0.05), a knot is placed just inside it. With fewer than 100 observations,
-the outer knots move to the fifth smallest and fifth largest values,
-except on a side that already has such a knot, or when fewer than five
-other observations remain. If heavily tied values give more knots than
-requested, the two outer knots and the interior knots nearest the
-standard quantiles are kept, so \code{df} is never exceeded.
+quantiles recommended by Harrell (2015). With the default \code{df = 4}, these
+are the 5th, 27.5th, 50th, 72.5th and 95th percentiles.
 
-The knots are placed once, for the maximum \code{df}, and then held fixed.
-Simpler candidates use subsets of these knots: both boundary knots are
-always kept, and interior knots are added from the middle outwards, one
-at a time and on alternating sides. For example, with \code{df = 4} and knots
-at the 5th, 27.5th, 50th, 72.5th and 95th percentiles, the \code{df = 2}
-candidate uses the 5th, 50th and 95th percentiles, and the \code{df = 3}
-candidate adds the 27.5th. Because each candidate contains the knots of
-the simpler ones, the candidate models are nested and the tests between
-them are valid.
+The positions are adjusted in two situations, as in the rms package:
+\itemize{
+\item With fewer than 100 observations, the boundary knots are usually the
+fifth smallest and fifth largest values.
+\item When many observations share the smallest or largest value, such as many
+exact zeros, a knot is usually placed at the next observed value.
+}
 
-\strong{Few distinct values.} With automatic knots, a predictor with fewer
-than five distinct values (positive values with \code{catzero} or \code{spike}) is
-modelled as linear, with a warning. If tied values give fewer knots than
-needed, or the spline cannot be estimated, the maximum \code{df} is lowered
-with a warning, but not below \code{df = 2}. Knots that you supply are never
-changed; if they do not give a spline that can be estimated, \code{mfp2()}
-stops with an error.
+The knots used in the model are stored in \code{fit$spline_specs}. To choose
+the positions yourself, use \code{knots}.
 
-\strong{Zero values.} With \code{catzero} or \code{spike}, the predictor must be
-nonnegative, and the spline describes the positive values only. The
-automatic knots are placed on the positive values, and the spline is zero
-at exact zeros, so the zero group is described by the indicator alone.
-With \code{spike = TRUE}, the candidate without the indicator gives the zeros
-the value of the curve's linear lower tail, extended to zero. Whether a
-predictor is eligible for spike-at-zero depends on \code{min_saz_prop} in
-\code{mfp2()}. If it is not eligible, \code{spike} is turned off with a warning,
-and the indicator is kept only if \code{catzero = TRUE} was set.
+\strong{Candidate models.} The knots are placed once, for the maximum \code{df}, and
+then held fixed. Simpler candidates use subsets of these knots. Both
+boundary knots are always kept, and interior knots are added from the
+middle outwards. With the default \code{df = 4}, the candidates are:
+\itemize{
+\item \code{df = 2}: 5th, 50th and 95th percentiles;
+\item \code{df = 3}: 5th, 27.5th, 50th and 95th percentiles;
+\item \code{df = 4}: all five percentiles.
+}
 
-\strong{Other points.} Beyond the boundary knots, the fitted curve is a
-straight line. Spline terms are not shifted or scaled. If a predictor has
-very large values but a small spread, the spline cannot be told apart
-from the intercept and \code{mfp2()} stops with an error. In that case,
-subtract a constant, such as the minimum, before modelling.
+Because each candidate contains the knots of the simpler ones, the
+candidate models are nested and can be compared by the model comparison
+tests of \code{mfp2()}.
+
+\strong{Few distinct values.} A spline needs enough distinct values of the
+predictor. With automatic knots, \code{mfp2()} proceeds as follows:
+\itemize{
+\item Fewer than five distinct values: the predictor is modelled as linear,
+with a warning. Zeros are not counted with \code{catzero} or \code{spike}.
+\item Too few distinct values for the requested \code{df}: the maximum \code{df} is
+lowered, with a warning.
+\item Too few distinct positions for three knots: \code{mfp2()} stops with an
+error.
+}
+
+Knots that you supply are never changed. If the spline cannot be estimated
+with them, \code{mfp2()} stops with an error.
+
+\strong{Zero values.} With \code{catzero} or \code{spike}, the spline and its automatic
+knots use only the positive values, and a separate indicator describes
+the zeros. See \code{vignette("splines", package = "mfp2")} for details.
+
+\strong{Beyond the boundary knots.} Outside the boundary knots, the fitted
+curve is a straight line. The automatic boundary knots usually lie inside
+the range of the data, for example at the 5th and 95th percentiles, so
+the curve is also linear for the smallest and largest observed values.
+
+\strong{Shifting and scaling.} Unlike \code{\link[=fp]{fp()}} terms, spline terms are not
+shifted or scaled.
 
 \strong{Matrix interface.} \code{rcs_spec()} describes a column of \code{x} in
 \code{mfp2(x, y, splines = ...)}. The short form \code{splines = c(age = "rcs")}

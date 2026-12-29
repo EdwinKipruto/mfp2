@@ -88,50 +88,53 @@ bspline_term <- function(x, df = 6L, knots = NULL, boundary_knots = NULL,
 #'
 #' @details
 #' **Knots and df.** The spline is always cubic, and the model supplies its
-#' own intercept. A cubic curve without knots therefore uses 3 degrees of
-#' freedom (for x, x^2 and x^3), and each interior knot adds one more. A
-#' B-spline with m interior knots thus uses m + 3 degrees of freedom, and
-#' `bs()` takes this value as `df`. For example, `df = 6` allows at most 3
-#' interior knots. With this default, `mfp2()` chooses among exclusion, a
-#' linear effect, and B-splines with df 4, 5 or 6 (1, 2 or 3 interior
-#' knots). There is no cubic candidate without knots, so the minimum is
+#' own intercept. Without interior knots, the spline is an ordinary cubic
+#' polynomial with 3 degrees of freedom. Each interior knot adds one more.
+#' For example, a B-spline with 3 interior knots has 6 degrees of freedom.
+#'
+#' The argument `df` sets the maximum degrees of freedom. With the default,
+#' `df = 6`, `mfp2()` chooses among exclusion, a linear effect, and
+#' B-splines with 1, 2 or 3 interior knots (df 4, 5 or 6). A cubic
+#' polynomial without interior knots is not a candidate, so the minimum is
 #' `df = 4`. The global `df` argument of `mfp2()` does not apply to spline
 #' terms.
 #'
 #' **Knot placement.** When knots are not given, the boundary knots are the
 #' smallest and largest fitting values, and the interior knots are placed at
-#' equally spaced quantiles of the values between them. The knots are placed
-#' once, for the maximum `df`, and then held fixed. Simpler candidates use
-#' subsets of these knots: interior knots are added from the middle
-#' outwards, one at a time and on alternating sides. For example, with
-#' `df = 6` and knots at the 25th, 50th and 75th percentiles, the `df = 4`
-#' candidate uses the 50th percentile, the `df = 5` candidate adds the
-#' 25th, and the `df = 6` candidate uses all three. Because each candidate
-#' contains the knots of the simpler ones, the candidate models are nested
-#' and the tests between them are valid.
+#' equally spaced quantiles of the values between them. With the default
+#' `df = 6`, these are the 25th, 50th and 75th percentiles.
 #'
-#' **Few distinct values.** With automatic knots, a predictor with fewer
-#' than five distinct values (positive values with `catzero` or `spike`) is
-#' modelled as linear, with a warning. Quantile knots that coincide are
-#' merged, and a quantile knot that falls on a boundary knot is dropped.
-#' This is common when many observations share the smallest or largest
-#' value, such as many exact zeros. If the spline cannot be estimated on the
-#' fitting rows, fewer knots are placed. In both cases the maximum `df` is
-#' lowered, with a warning that gives the reason. Knots that you supply are
-#' never changed; if they do not give a spline that can be estimated,
-#' `mfp2()` stops with an error.
+#' The knots used in the model are stored in `fit$spline_specs`. To choose
+#' the positions yourself, use `knots` and `boundary_knots`.
 #'
-#' **Zero values.** With `catzero` or `spike`, the predictor must be
-#' nonnegative, and the spline describes the positive values only. The
-#' automatic knots, including the boundary knots, are placed on the
-#' positive values, and the spline is zero at exact zeros, so the zero group
-#' is described by the indicator alone. With `spike = TRUE`, the candidate
-#' without the indicator gives the zeros the value at which all spline
-#' columns are zero. For a B-spline this value is generally not on the
-#' fitted curve. Whether a predictor is eligible for spike-at-zero depends
-#' on `min_saz_prop` in `mfp2()`. If it is not eligible, `spike` is turned
-#' off with a warning, and the indicator is kept only if `catzero = TRUE`
-#' was set.
+#' **Candidate models.** The knots are placed once, for the maximum `df`, and
+#' then held fixed. Simpler candidates use subsets of these knots, and
+#' interior knots are added from the middle outwards. With the default
+#' `df = 6`, the interior knots of the candidates are:
+#'
+#' * `df = 4`: 50th percentile;
+#' * `df = 5`: 25th and 50th percentiles;
+#' * `df = 6`: 25th, 50th and 75th percentiles.
+#'
+#' Because each candidate contains the knots of the simpler ones, the
+#' candidate models are nested and can be compared by the model comparison
+#' tests of `mfp2()`.
+#'
+#' **Few distinct values.** A spline needs enough distinct values of the
+#' predictor. With automatic knots, `mfp2()` proceeds as follows:
+#'
+#' * Fewer than five distinct values: the predictor is modelled as linear,
+#'   with a warning. Zeros are not counted with `catzero` or `spike`.
+#' * Too few distinct values for the requested `df`: the maximum `df` is
+#'   lowered, with a warning.
+#' * No position for an interior knot: `mfp2()` stops with an error.
+#'
+#' Knots that you supply are never changed. If the spline cannot be estimated
+#' with them, `mfp2()` stops with an error.
+#'
+#' **Zero values.** With `catzero` or `spike`, the spline and its automatic
+#' knots use only the positive values, and a separate indicator describes
+#' the zeros. See `vignette("splines", package = "mfp2")` for details.
 #'
 #' **Beyond the boundary knots.** Outside the boundary knots, the fitted
 #' curve continues as the cubic polynomial of the outermost interval. Its
@@ -144,10 +147,8 @@ bspline_term <- function(x, df = 6L, knots = NULL, boundary_knots = NULL,
 #' changed. There is no warning when the selected function is linear or only
 #' the zero indicator.
 #'
-#' **Other points.** Spline terms are not shifted or scaled. If a predictor
-#' has very large values but a small spread, the spline cannot be told apart
-#' from the intercept and `mfp2()` stops with an error. In that case,
-#' subtract a constant, such as the minimum, before modelling.
+#' **Shifting and scaling.** Unlike [fp()] terms, spline terms are not
+#' shifted or scaled.
 #'
 #' **Matrix interface.** `bs_spec()` describes a column of `x` in
 #' `mfp2(x, y, splines = ...)`. The short form `splines = c(age = "bs")`
@@ -157,7 +158,8 @@ bspline_term <- function(x, df = 6L, knots = NULL, boundary_knots = NULL,
 #' `df`, `shift`, `scale`, `powers`, `zero_vars`, `acd_vars`,
 #' `fixed_powers_vars` or `term_groups`.
 #'
-#' @param x A numeric predictor.
+#' @param x A numeric predictor, given by its variable name. Expressions such
+#'   as `bs(log(x))` are not allowed; create the variable first.
 #' @param df Maximum degrees of freedom: 3 for the cubic curve plus one for
 #'   each interior knot. The default is 6 (3 interior knots), or
 #'   `length(knots) + 3` when `knots` are given. The minimum is 4 (one
@@ -165,11 +167,13 @@ bspline_term <- function(x, df = 6L, knots = NULL, boundary_knots = NULL,
 #'   column here, in `bs_spec()`; the global `df` argument of `mfp2()` does
 #'   not apply to it.
 #' @param knots Optional interior knots, given as a strictly increasing
-#'   vector of `df - 3` values. A one-row or one-column matrix is used as a
-#'   vector, without sorting; any other matrix gives an error.
+#'   vector of `df - 3` values inside the boundary knots. Unlike in [rcs()],
+#'   the boundary knots are not included. A one-row or one-column matrix is
+#'   used as a vector, without sorting; any other matrix gives an error.
 #' @param boundary_knots Optional pair of increasing boundary knots. The
 #'   default is the range of the fitting values, or of the positive fitting
-#'   values with `catzero` or `spike`.
+#'   values with `catzero` or `spike`. Fitting values outside the boundary
+#'   knots are allowed, with a warning.
 #' @param catzero If `TRUE`, add an indicator for `x = 0` whenever the term
 #'   is kept in the model. Default `FALSE`.
 #' @param spike If `TRUE`, request spike-at-zero selection, in which the
@@ -181,17 +185,23 @@ bspline_term <- function(x, df = 6L, knots = NULL, boundary_knots = NULL,
 #'   `mfp2()`.
 #' @param select Significance level for keeping the predictor under p-value
 #'   selection. Default `0.05`; use `1` to force inclusion. This value
-#'   overrides the global `select` of `mfp2()`.
-#' @param force_max If `TRUE`, keep the most complex spline allowed by `df`,
-#'   together with its zero indicator if there is one, under every selection
-#'   criterion. In the matrix interface, name the column in
-#'   `force_max_fp_vars` instead.
+#'   overrides the global `select` of `mfp2()`. To keep the predictor under
+#'   any criterion, use `keep` in `mfp2()`.
+#' @param force_max If `TRUE`, keep the predictor in the model with the most
+#'   complex spline allowed by `df`, together with its zero indicator if
+#'   there is one, under every selection criterion. In the matrix interface,
+#'   name the column in `force_max_fp_vars` instead.
 #' @param ... Not used. Any other argument gives an error.
 #'
-#' @return For `bs()`, a matrix of B-spline columns for use as a formula
-#'   term. `mfp2()` rebuilds it with the knots chosen for the fit and saves
-#'   those knots for prediction. For `bs_spec()`, a specification for one
-#'   entry of the `splines` argument of [mfp2()].
+#' @return For `bs()`, a matrix with one row per observation: a linear
+#'   column, `df - 1` nonlinear B-spline columns, and an optional
+#'   zero-indicator column. `mfp2()` rebuilds it with the knots chosen for
+#'   the fit and saves those knots for prediction. For `bs_spec()`, a
+#'   specification for one entry of the `splines` argument of [mfp2()].
+#'
+#' @references
+#' de Boor, C., 2001. \emph{A Practical Guide to Splines}. Revised edition.
+#' Springer.
 #'
 #' @seealso [mfp2()] (section **Spline terms**), [rcs()], [fp()],
 #'   [predict.mfp2()], [plot.mfp2()]

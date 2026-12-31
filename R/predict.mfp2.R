@@ -1561,7 +1561,9 @@ predict.mfp2 <- function(object,
             allow_missing_predictors = TRUE,
             check_binary = FALSE
           ))
-          res_value <- res_value - as.numeric(x_ref_trafo %*% term_coef)
+          # Subtract the reference row before multiplying, so that the
+          # contrast at the reference is exactly zero on every platform.
+          res_value <- as.numeric(sweep(x_trafo, 2L, x_ref_trafo) %*% term_coef)
         }
       } else {
         # Singleton numeric terms retain the ordinary FP prediction path.
@@ -1657,7 +1659,9 @@ predict.mfp2 <- function(object,
             reset_zero = FALSE,
             allow_missing_predictors = TRUE
           ))
-          res_value <- res_value - as.numeric(x_ref_trafo %*% term_coef)
+          # Subtract the reference row before multiplying, so that the
+          # contrast at the reference is exactly zero on every platform.
+          res_value <- as.numeric(sweep(x_trafo, 2L, x_ref_trafo) %*% term_coef)
         }
       }
 
@@ -2539,7 +2543,8 @@ mfp2_predict_multinomial_terms <- function(object,
       term_coef[is.na(term_coef)] <- 0
       value <- as.numeric(x_trafo %*% term_coef)
       if (type == "contrasts") {
-        value <- value - as.numeric(x_ref_trafo %*% term_coef)
+        # As in predict.mfp2(): exactly zero at the reference.
+        value <- as.numeric(sweep(x_trafo, 2L, x_ref_trafo) %*% term_coef)
       } else if (include_intercept) {
         intercept_q <- coefficient_matrix[q, "(Intercept)"]
         if (!is.na(intercept_q)) value <- value + intercept_q

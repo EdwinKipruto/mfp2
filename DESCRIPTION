@@ -2,7 +2,7 @@ Package: mfp2
 Type: Package
 Title: Multivariable Fractional Polynomial Models with Extensions
 Version: 1.1.2
-Date: 2026-11-22
+Date: 2027-01-25
 Authors@R: c(
     person("Edwin", "Kipruto", role = c("aut", "cre"),
            email = "kiprutoedwin2626@gmail.com"),
@@ -61,7 +61,6 @@ LinkingTo: Rcpp
 Config/testthat/edition: 3
 Roxygen: list(markdown = TRUE)
 Config/roxygen2/version: 8.1.1
-Packaged: 2026-12-10 20:00:04 UTC; Edwin Kipruto
 Author: Edwin Kipruto [aut, cre],
   Michael Kammer [aut],
   Patrick Royston [aut],

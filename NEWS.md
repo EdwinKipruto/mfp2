@@ -39,8 +39,6 @@
 * `anova()`, `drop1()`, and `add1()` for `mfp2` objects, and single-model
   methods such as `fitted()` and `residuals()` for `mfpi` objects, now give
   an informative error.
-* In `mfp2()`, formulas without an intercept and multi-column terms such as
-  `poly(x, 3)` now give a clear error.
 * Spike-at-zero FP terms start the backfitting cycles with their zero
   indicator.
 * Equidistant contrasts from `predict()` and `plot()` now include the

@@ -40,53 +40,40 @@ has_ggplot2 <- requireNamespace("ggplot2", quietly = TRUE)
 
 Fractional polynomials (FPs) model the effect of a continuous covariate
 with a small number of power transformations, each defined over the whole
-range of the covariate. The resulting functions are smooth, can be
-written as simple formulas, and have been widely studied in
-multivariable model building (Royston and Sauerbrei, 2008). Splines are
-an alternative in which the function is built from polynomial pieces,
-here cubic, joined smoothly at knots. Because the pieces
-are defined between knots, splines may capture local features that are
-difficult to represent with an FP. Adding further power terms makes an FP
-more flexible, but each term still acts over the whole range of the
-covariate. The computational cost also increases, because the powers are
-selected by fitting a model for each combination of candidate powers.
-With the default set of eight powers, there are 36 combinations for two
-terms, 120 for three and 330 for four, and the search is repeated for
-each covariate in every cycle of the algorithm. For a spline with knots
-fixed in advance, only a few nested candidates are compared.
-
-The flexibility of a spline depends on the number and position of the
-knots: too many knots may lead to overfitting, and unrestricted cubic
-splines can behave erratically near the boundaries of the data
-(Perperoglou et al., 2019).
+range of the covariate. The resulting functions are smooth and can be
+written as simple formulas (Royston and Sauerbrei, 2008). Splines are an
+alternative. They divide the range of the covariate at knots. The splines
+considered here are cubic polynomials between the knots, and the pieces
+are joined smoothly at the knots (Harrell, 2015, Section 2.4.4). They may
+therefore represent local features that are difficult to capture with an
+FP. Their flexibility depends on the number and position of the knots.
+Too many knots may lead to overfitting, and unrestricted cubic splines can
+behave erratically near the boundaries of the data (Perperoglou et al.,
+2019).
 
 Neither approach is preferable in all situations. In a simulation study
-comparing FPs and splines for a continuous outcome, no procedure
-performed best in all scenarios (Binder et al., 2013), and guidance on
-choosing between the approaches remains limited (Sauerbrei et al., 2020).
-The choice may therefore depend on subject-matter knowledge, the sample
-size, the expected shape of the effect, and the aim of the analysis.
+with a continuous outcome, the multivariable FP (MFP) procedure was better
+at recovering simpler functions, whereas splines were better at recovering
+more complex functions (Binder et al., 2013). There is not yet enough
+evidence for general recommendations (Sauerbrei et al., 2020). The choice
+may therefore depend on subject-matter knowledge, the sample size, the
+expected shape of the effect, and the aim of the analysis.
 
-In `mfp2`, spline terms can be fitted alongside FP terms in the same
-model. The multivariable selection procedure for FPs has previously been
-adapted to cubic regression splines by Royston and Sauerbrei (2007).
-Two spline types are available:
+In `mfp2`, spline and FP terms can be combined in the same model. Two
+spline types are available:
 
 - restricted cubic splines, `rcs()` (Harrell, 2015);
 - cubic B-splines, `bs()` (de Boor, 2001).
 
-For each spline term, the candidates are omission, a linear effect, and
-a sequence of nested splines up to a prespecified maximum df. With
-p-value selection, the most complex spline, that is, the one with the
-maximum df, is compared with omission and then with successively simpler
-candidates. With AIC or BIC, all
-candidates are compared at once and the one with the lowest value is
-selected. As for FP terms, the other covariates are updated in
-backfitting cycles.
+For each spline term, `mfp2()` selects among omission, a linear effect, and
+a sequence of nested splines up to a prespecified maximum number of degrees
+of freedom (df). The selection uses p-values, AIC or BIC. A similar
+extension of the MFP procedure to cubic regression splines was described by
+Royston and Sauerbrei (2007).
 
-This vignette describes how these terms are defined, how their
-candidate models are constructed, and how the selection procedure
-works. For FP methodology, see
+This vignette describes the spline types, their candidate models and the
+selection procedure. A general introduction to the package is given in
+`vignette("mfp2-user-guide", package = "mfp2")`, and the FP methodology in
 `vignette("mfp-methodology", package = "mfp2")`.
 
 The examples use the prostate cancer data (Stamey et al., 1989) with
@@ -190,7 +177,8 @@ exceptions:
   knots are requested. Only the five values 2 to 6 lie between the
   smallest and largest, so these are used as the knots. For a score from 1
   to 6, only four values lie in between, so four knots are used and the
-  maximum df is reduced from 4 to 3, with a warning.
+  maximum df is reduced from 4 to 3, with a warning. With fewer than five
+  distinct values, the covariate is modelled as linear, with a warning.
 
 Ties can also make knots coincide in other cases. The maximum df is then
 reduced, with a warning; the requested df is never exceeded.
@@ -198,8 +186,10 @@ reduced, with a warning; the requested df is never exceeded.
 ## Cubic B-splines
 
 A cubic B-spline is also built from cubic polynomials joined smoothly at
-the knots, but it is not restricted to be linear in the tails. It can be
-written as
+the knots, but it is not restricted to be linear in the tails. B-splines
+are a numerically more stable basis for cubic splines than truncated power
+functions (Harrell, 2015, Section 2.4.4; Perperoglou et al., 2019). The
+function can be written as
 
 $$
 f(x) = \sum_{j=1}^{K+3} \beta_j B_j(x),
@@ -259,9 +249,11 @@ knots. A restricted cubic spline is linear in this region, on the scale
 of the linear predictor (Harrell, 2015, Section 2.4.5; Perperoglou et
 al., 2019). As its default boundary knots usually lie within the range of
 the data, the function is also linear in the tails of the observed
-distribution. For a B-spline, `mfp2` continues the cubic polynomial of
-the outermost interval. With the default boundary knots, this affects
-only values outside the observed range.
+distribution. The B-spline basis itself does not allow extrapolation
+beyond the boundary knots (Harrell, 2015, Section 2.4.4). To obtain
+predictions there, `mfp2` continues the cubic polynomial of the outermost
+interval, as does `splines::bs()`. With the default boundary knots, this
+affects only values outside the observed range.
 
 Unrestricted cubic splines may behave poorly in the tails (Stone and Koo,
 1985; Harrell, 2015, Section 2.4.5), and the linearity constraint tends
@@ -365,7 +357,7 @@ level (Royston and Sauerbrei, 2008, Section 9.3.2). The
 p-values, standard errors and confidence intervals of the final model
 do not account for the selection of covariates and functional forms.
 Consequently, standard errors and p-values may be too small, and
-confidence intervals too narrow (Harrell, 2015, Section 2.7.1; Heinze
+confidence intervals too narrow (Harrell, 2015, Section 4.3; Heinze
 et al., 2018, Section 3.2).
 
 For `bs(x, df = 6)` the steps are the same, with the most complex

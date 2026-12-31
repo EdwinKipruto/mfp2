@@ -1400,9 +1400,9 @@ validate_scalar_fp <- function(arg, arg_name, var_name, type,
 #'
 #' Rewrites formula-special calls that base R does not recognize when
 #' namespace-qualified, e.g. survival::strata(x) -> strata(x) and
-#' stats::offset(x) -> offset(x). It also binds the bare `fp()` and `fp2()`
-#' names to this package's implementations so another attached package cannot
-#' intercept their evaluation. The original call object should still be stored
+#' stats::offset(x) -> offset(x). It also binds bare `fp()`, `fp2()`, `rcs()`,
+#' and `bs()` to this package's implementations so another attached
+#' package cannot intercept their evaluation. The original call is still stored
 #' on the fitted object; this normalized formula is for internal parsing.
 #'
 #' @param formula A model formula.
@@ -1440,7 +1440,8 @@ normalize_formula_special_namespaces <- function(formula) {
 
     if (length(expr) > 1L) {
       for (i in seq.int(2L, length(expr))) {
-        expr[[i]] <- rewrite_call(expr[[i]])
+        # Assigning NULL would delete the argument, as in `fp(x, shift = NULL)`.
+        if (!is.null(expr[[i]])) expr[[i]] <- rewrite_call(expr[[i]])
       }
     }
 
@@ -1465,9 +1466,65 @@ normalize_formula_special_namespaces <- function(formula) {
   env <- new.env(parent = environment(formula))
   env$fp <- fp2
   env$fp2 <- fp2
+  env$rcs <- rcs
+  env$bs <- bs
   env$strata <- survival::strata
   env$offset <- stats::offset
 
   environment(out) <- env
   out
+}
+
+#' Require whole-number prior weights for binomial models
+#'
+#' `binomial()$aic()` rounds weights and successes to whole numbers, so the
+#' log-likelihood used for selection is wrong when they are not whole. The
+#' check runs before any model is fitted, because an error inside a candidate
+#' fit could be reported only as a skipped candidate.
+#' @param y Response in the fitted rows, already validated.
+#' @param weights Prior weights in the fitted rows, or `NULL`.
+#' @param family_string Canonical family name.
+#' @return `TRUE`, invisibly.
+#' @keywords internal
+#' @noRd
+validate_binomial_weights <- function(y, weights, family_string) {
+  if (!identical(family_string, "binomial")) return(invisible(TRUE))
+
+  if (is.null(weights)) weights <- rep.int(1, NROW(y))
+  whole <- function(v) all(abs(v - round(v)) <= 1e-3)  # tolerance used by glm()
+
+  if (!whole(weights)) {
+    stop("! `weights` must be whole numbers for binomial models.", call. = FALSE)
+  }
+  if (is.numeric(y) && !is.matrix(y) && !whole(y * weights)) {
+    stop(
+      "! For a proportion of successes, give the number of trials in `weights`.",
+      call. = FALSE
+    )
+  }
+  invisible(TRUE)
+}
+
+
+#' Convert text predictors of a formula model to factors
+#'
+#' `model.matrix()` expands a character predictor into the same indicator
+#' columns as a factor. Without this conversion, the columns would be treated
+#' as separate terms and could be selected individually. The response is left
+#' unchanged.
+#'
+#' @param model_frame Evaluated model frame.
+#'
+#' @return The model frame with character predictors converted to factors.
+#'
+#' @keywords internal
+#' @noRd
+formula_characters_to_factors <- function(model_frame) {
+  response <- attr(attr(model_frame, "terms"), "response")
+  for (i in setdiff(seq_along(model_frame), response)) {
+    if (is.character(model_frame[[i]]) && is.null(dim(model_frame[[i]]))) {
+      model_frame[[i]] <- factor(model_frame[[i]])
+    }
+  }
+  model_frame
 }

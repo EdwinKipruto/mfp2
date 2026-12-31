@@ -216,9 +216,9 @@ test_that("24.18 subset NULL bypasses custom contrast processing", {
 })
 
 
-# Test purpose: Inline factor wrappers, binary factors, and interactions that
-# include a categorical variable must all be rebuilt from the retained rows.
-test_that("24.19 formula subset rebuilds inline, binary, and interaction coding", {
+# Test purpose: Inline factor wrappers and binary factors must be rebuilt from
+# the retained rows. Interaction terms are rejected by mfp2().
+test_that("24.19 formula subset rebuilds inline and binary factor coding", {
   set.seed(2419)
   dat <- expand.grid(
     stage_code = 1:3,
@@ -234,17 +234,15 @@ test_that("24.19 formula subset rebuilds inline, binary, and interaction coding"
     0.5 * (dat$stage_code == 2L) -
     0.3 * (dat$stage_code == 3L) +
     0.6 * dat$binary_code +
-    0.2 * dat$x * (dat$group == "B") -
-    0.15 * dat$x * (dat$group == "C") +
+    0.2 * (dat$group == "B") +
     rnorm(nrow(dat), sd = 0.25)
   dat$keep_row <- seq_len(nrow(dat)) %% 7L != 0L
 
   fit <- mfp2(
-    y ~ x + factor(stage_code) + as.factor(binary_code) +
-      group + x:group,
+    y ~ x + factor(stage_code) + as.factor(binary_code) + group,
     data = dat,
     subset = keep_row,
-    keep = c("x", "stage_code", "binary_code", "group", "x:group"),
+    keep = c("x", "stage_code", "binary_code", "group"),
     df = 1,
     select = 1,
     alpha = 1,
@@ -258,8 +256,7 @@ test_that("24.19 formula subset rebuilds inline, binary, and interaction coding"
 
   retained <- droplevels(dat[dat$keep_row, , drop = FALSE])
   expected <- stats::model.matrix(
-    ~ x + factor(stage_code) + as.factor(binary_code) +
-      group + x:group,
+    ~ x + factor(stage_code) + as.factor(binary_code) + group,
     data = retained
   )[, -1L, drop = FALSE]
 
@@ -269,6 +266,12 @@ test_that("24.19 formula subset rebuilds inline, binary, and interaction coding"
     unname(expected),
     tolerance = 1e-12
   )
-  expect_true(all(c("stage_code", "binary_code", "group", "x:group") %in%
+  expect_true(all(c("stage_code", "binary_code", "group") %in%
                     names(fit$term_to_columns)))
+
+  expect_error(
+    mfp2(y ~ x + factor(stage_code) + group + x:group, data = dat,
+         subset = keep_row, verbose = FALSE),
+    "formulas take no interaction terms"
+  )
 })

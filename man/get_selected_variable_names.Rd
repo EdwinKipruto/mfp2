@@ -2,7 +2,7 @@
 % Please edit documentation in R/mfp2.R
 \name{get_selected_variable_names}
 \alias{get_selected_variable_names}
-\title{Extract Names of Selected Variables from an \code{mfp2} Model}
+\title{Names of the Predictors in the Final Model}
 \usage{
 get_selected_variable_names(object)
 }
@@ -10,27 +10,34 @@ get_selected_variable_names(object)
 \item{object}{A fitted \code{\link[=mfp2]{mfp2()}} object.}
 }
 \value{
-Character vector of selected predictor names, ordered according to the
-\code{xorder} used in the \code{\link[=mfp2]{mfp2()}} call.
+A character vector of predictor names. It is empty if no
+predictor was kept.
 }
 \description{
-Returns the names of predictors retained in the final model after MFP
-selection, as recorded in the \code{selected} column of \code{object$fp_terms}.
-Usually a selected variable has at least one fractional-polynomial power
-that is not \code{NA}. The exception is a spike-at-zero term for which only
-the binary indicator for \code{x = 0} is retained: it is selected although
-all of its powers are \code{NA}. Factors are reported by their variable name,
-not by their contrast columns.
+Returns the names of the predictors that \code{\link[=mfp2]{mfp2()}} kept in the final
+model.
+}
+\details{
+Each predictor is named once, as it was given to \code{mfp2()}, whatever its
+function. An FP, spline or factor predictor therefore appears by its
+name, not by the names of its coefficients. A spike-at-zero predictor
+counts as selected if any part of it was kept, including when only its
+zero indicator was kept.
+
+The names are in the order in which \code{mfp2()} processed the predictors,
+set by its \code{xorder} argument.
 }
 \examples{
-# Gaussian model
 data("prostate")
 x <- as.matrix(prostate[, 2:8])
-y <- as.numeric(prostate$lpsa)
-fit <- mfp2(x, y, verbose = FALSE)
+fit <- mfp2(x, prostate$lpsa, verbose = FALSE)
 get_selected_variable_names(fit)
 
+# Spline terms are named by their predictor.
+fit_splines <- mfp2(lpsa ~ rcs(cavol, df = 4) + bs(age, df = 6) + svi,
+                    data = prostate, verbose = FALSE)
+get_selected_variable_names(fit_splines)
 }
 \seealso{
-\code{\link[=mfp2]{mfp2()}}, \code{\link[=print.mfp2]{print.mfp2()}}
+\code{\link[=mfp2]{mfp2()}}, \code{\link[=summary.mfp2]{summary.mfp2()}}
 }

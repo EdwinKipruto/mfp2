@@ -62,6 +62,47 @@ mfp2_gee_cluster_order <- function(id) {
   order(cluster, seq_along(cluster), method = "radix")
 }
 
+#' Return GEE Row-Level Results in Retained Input Order
+#'
+#' The GEE engine needs each cluster's rows to be contiguous, so the fit is
+#' computed on rows permuted by `row_order`. Users expect `fitted()`,
+#' `residuals()` and the stored data to follow their own row order, as for
+#' `lm()` and `glm()`. This helper undoes the permutation for every row-level
+#' result. Only the engine objects `fit$geese` and `fit$data` stay in grouped
+#' order, because geepack requires contiguous clusters there.
+#'
+#' @param fit Fitted GEE object whose rows follow `row_order`.
+#' @param row_order Permutation of the retained input rows used for fitting.
+#'
+#' @return `fit` with row-level components in retained input order.
+#'
+#' @keywords internal
+#' @noRd
+mfp2_gee_restore_input_order <- function(fit, row_order) {
+  if (is.null(row_order) || identical(row_order, seq_along(row_order))) {
+    return(fit)
+  }
+  n <- length(row_order)
+  input_order <- order(row_order)
+  components <- c(
+    "residuals", "fitted.values", "linear.predictors", "weights",
+    "prior.weights", "y", "model", "offset", "id", "x", "x_original",
+    "y_original"
+  )
+  for (component in components) {
+    value <- fit[[component]]
+    if (is.null(value)) next
+    if (is.data.frame(value) || is.matrix(value)) {
+      if (nrow(value) == n) {
+        fit[[component]] <- value[input_order, , drop = FALSE]
+      }
+    } else if (is.atomic(value) && length(value) == n) {
+      fit[[component]] <- value[input_order]
+    }
+  }
+  fit
+}
+
 #' Robust Wald Test for a Coefficient Block
 #'
 #' Tests the joint null hypothesis that the coefficients selected by `indices`
@@ -694,6 +735,10 @@ prepare_gee_family <- function(family, y, id, waves = NULL, weights = NULL,
       "two-column success/failure matrix).",
       call. = FALSE
     )
+  } else if (is.factor(y)) {
+    # As in glm(): the first level is failure (0) and the other level is
+    # success (1). as.numeric() would give the level codes 1 and 2.
+    y_model <- as.numeric(y != levels(y)[1L])
   } else {
     y_model <- as.numeric(y)
   }

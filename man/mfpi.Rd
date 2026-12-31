@@ -33,6 +33,7 @@ mfpi(x, ...)
   alpha = 0.05,
   keep = NULL,
   force_max_fp_vars = NULL,
+  fixed_powers_vars = NULL,
   xorder = c("ascending", "descending", "original"),
   powers = NULL,
   ties = c("efron", "breslow"),
@@ -186,8 +187,9 @@ or returned.}
 \item{weights}{An optional numeric vector of observation weights greater
 than zero, with one value per observation in the original data.
 \code{NULL} gives equal weights. Weights are used in both adjustment-model
-selection and interaction fitting. In the formula method, weights can
-refer to a column in \code{data}.}
+selection and interaction fitting. The rule for binomial models is the same
+as in \code{\link[=mfp2]{mfp2()}}. In the formula method, weights can refer to a column in
+\code{data}.}
 
 \item{offset}{An optional numeric offset for the default method, added
 to the linear predictor with its coefficient fixed at one in both
@@ -206,8 +208,10 @@ supply a single value for all predictors or a named numeric vector
 specifying values for individual columns of \code{x}. Unspecified columns
 use automatic scaling. In the formula method, supply a single value
 or \code{NULL}; use \code{fp()} or \code{fp2()} for variable-specific settings.
-Predictors with structural zeros use an automatic scale of 1 unless
-a scale is supplied explicitly. Binary predictors, the grouping
+Predictors with exact zeros handled by \code{zero}, \code{catzero}, or \code{spike}
+use an automatic scale of 1. With \code{zero} or \code{spike}, a supplied scale
+other than 1 is ignored with a warning; with \code{catzero} only, a supplied
+scale is used. Binary predictors, the grouping
 variable, and categorical interaction variables are not scaled.}
 
 \item{shift}{Constants added to predictors before scaling and FP
@@ -250,24 +254,30 @@ At least five observations and two groups must remain, with at least
 two observations per group, or three if any FP2 interaction is requested.
 These minimum counts do not guarantee that the models can be fitted.}
 
-\item{family}{The regression family or model. Default: \code{"gaussian"}.
-Supported GLM families are \code{"gaussian"}, \code{"binomial"}, \code{"poisson"},
-\code{"Gamma"}, and \code{"inverse.gaussian"}, supplied as a name, function,
-or family object. Use \code{\link[=negbin_family]{negbin_family()}} for negative-binomial
-regression with a \code{"log"}, \code{"sqrt"}, or \code{"identity"} link (requires
-\code{fastglm}); \code{"negbin"} is shorthand for \code{negbin_family(link = "log")}.
-Use \code{"multinomial"} or \code{\link[=multinomial_family]{multinomial_family()}}
-for outcomes with at least three classes, supplied as class labels
-or a matrix of class counts.
-Use \code{"ordinal"} or \code{\link[=ordinal_family]{ordinal_family()}} for ordered outcomes with at
-least three categories (requires \code{rms} version 7.0-0 or later).
-An ordered factor sets the category order; otherwise numeric categories
-are ordered numerically and character or unordered-factor categories
-alphabetically.
-Use \code{"cox"} for right-censored survival data or \code{\link[=survreg_family]{survreg_family()}}
-for parametric survival regression. Both require a \code{\link[survival:Surv]{survival::Surv()}}
-response. The response must meet the selected family's requirements.
-Quasi-likelihood, GEE, and Fine--Gray models are not supported.}
+\item{family}{Model family. Default \code{"gaussian"}. One of:
+\itemize{
+\item A standard GLM family: \code{"gaussian"}, \code{"binomial"}, \code{"poisson"},
+\code{"Gamma"} or \code{"inverse.gaussian"}. Give it as a name (upper or lower
+case), a function such as \code{poisson}, or a family object such as
+\code{binomial(link = "probit")}. A name or function uses the family's
+default link. A family object may use any link the family allows;
+see \code{\link[stats:family]{stats::family()}}. Quasi families are not allowed.
+For Gaussian, Gamma and inverse-Gaussian families, the dispersion
+is always estimated from the data. Supplying a fixed dispersion is
+not currently implemented. For Gamma models, the likelihood-ratio
+tests, AIC and BIC are based on the log likelihood returned by
+\code{glm()}, which uses a deviance-based dispersion estimate. The AIC
+and BIC used for selection also count the searched FP powers, so
+they can differ from \code{AIC()} on a \code{glm} fit of the same terms.
+\item \code{"cox"} for a Cox proportional-hazards model with a
+right-censored \code{\link[survival:Surv]{survival::Surv()}} response.
+\item A family specification from \code{\link[=negbin_family]{negbin_family()}},
+\code{\link[=multinomial_family]{multinomial_family()}}, \code{\link[=ordinal_family]{ordinal_family()}} or \code{\link[=survreg_family]{survreg_family()}}.
+The names \code{"negbin"}, \code{"multinomial"}, \code{"ordinal"} and \code{"survreg"}
+are shorthand for these with their default settings.
+}
+GEE and Fine-Gray models are not supported. See \code{\link[=mfp2]{mfp2()}} for the
+response each family needs.}
 
 \item{criterion}{The selection criterion for the adjustment model and
 interactions: \code{"pvalue"} (default), \code{"aic"}, or \code{"bic"}.
@@ -312,6 +322,17 @@ the maximum FP degree for individual variables through \code{fp()} or \code{fp2(
 This argument does not change the interaction form specified by
 \code{interaction_forms}.}
 
+\item{fixed_powers_vars}{An optional character vector naming adjustment
+variables whose FP powers are fixed rather than estimated, with the exact
+power tuple of each given in \code{powers} (for example
+\code{powers = list(age = c(0, 1))}). Repeated powers are kept, and \code{df} is set
+to twice the number of powers. Only inclusion is tested, and the term
+counts one df per coefficient (plus one for a zero indicator). Not allowed
+for the group variable, interaction variables, \code{acd_vars} or grouped
+terms. Choose the powers before seeing the data. The default is \code{NULL}.
+In the formula method, use \code{fp(x, powers = ..., fixed_powers = TRUE)}.
+See \code{\link[=mfp2]{mfp2()}} for details.}
+
 \item{xorder}{The order in which adjustment terms are assessed:
 \code{"ascending"} (default) orders terms from smallest to largest p-value
 for their contribution to the initial full linear model;
@@ -326,7 +347,14 @@ variables also use these powers. Power \code{0} represents the natural
 logarithm, and power \code{1} represents a linear function. These powers
 are used for both adjustment and interaction functions. FP2 models
 allow repeated powers. In the formula method, powers specified in
-\code{fp()} or \code{fp2()} override this argument for the same variable.}
+\code{fp()} or \code{fp2()} override this argument for the same variable. For
+variables in \code{fixed_powers_vars}, the vector is the exact power tuple.
+If a searched set of powers does not include 1, power 1 is added with a
+message so that the linear function is nested in the FP search. This
+applies under p-value, AIC and BIC selection. For example, \code{powers = 4}
+is searched as \{1, 4\}, so the FP2 candidates are (1, 1), (1, 4) and
+(4, 4). Fixed powers (\code{fixed_powers = TRUE} or \code{fixed_powers_vars}) are
+used exactly as supplied.}
 
 \item{ties}{The method for handling tied event times in Cox models:
 \code{"efron"} (default) or \code{"breslow"}. Ignored for other families.}
@@ -388,10 +416,11 @@ required for spike-at-zero modelling. Must be greater than 0 and less
 than 0.5. Default: \code{0.10}, requiring at least 10\% in each component.
 Variables that do not meet this requirement skip spike-at-zero selection.}
 
-\item{ftest}{Whether to use F-tests instead of likelihood-ratio chi-square
-tests for Gaussian adjustment-model selection and interaction testing.
-Default: \code{FALSE}. Other families use chi-square tests and issue a warning
-if \code{TRUE} is supplied.}
+\item{ftest}{Logical; default \code{FALSE}. With \code{criterion = "pvalue"}, \code{TRUE}
+uses F-tests for selection in Gaussian models with identity link and
+estimated dispersion. For any other model, a warning is given and selection
+uses likelihood-ratio (chi-square) tests. With \code{criterion = "aic"} or \code{"bic"},
+\code{ftest} has no effect. The initial covariate ordering is not affected.}
 
 \item{control}{Fitting controls used in both adjustment-model selection
 and interaction fitting. Use \code{\link[stats:glm.control]{stats::glm.control()}},
@@ -445,7 +474,7 @@ automatically.}
 \item{fitter}{The GLM fitting method: \code{"base"} (default) or \code{"fastglm"}.
 The latter requires the optional \code{fastglm} package. Ordinary GLMs warn
 and retry with the base fitter if \code{fastglm} is unavailable or fitting
-fails. Negative-binomial models require \code{fastglm} and select it
+fails. Negative-binomial models require \code{fastglm} (0.1.5 or later) and select it
 automatically. Survival models are unaffected by this argument.}
 
 \item{formula}{A model formula containing the response, grouping variable,
@@ -455,7 +484,8 @@ terms. Use \code{fp()} or \code{fp2()} to specify variable-specific adjustment-m
 and preprocessing settings. These settings override the corresponding
 global defaults but do not determine the interaction form, which is set
 by \code{interaction_forms}. Include offsets using \code{offset(...)} and survival
-strata using \code{strata(...)}. See \emph{Formula interface}.}
+strata using \code{strata(...)}. Formulas take no interaction terms; request
+interactions with \code{group_var} through \code{interaction_vars}. See \emph{Formula interface}.}
 
 \item{data}{A data frame containing the variables used in \code{formula}.
 Formula expressions, weights, and subsetting expressions are evaluated
@@ -471,6 +501,10 @@ The main components are:
 \item \code{all_model_metrics}: results for every tested interaction, including
 p-values, test degrees of freedom, AIC and BIC comparisons between models
 with and without interaction, and selected FP powers.
+\code{df_total} is the df of the focal predictor and grouping terms, including
+their selected FP powers. The displayed AIC and BIC use these df only.
+Their differences between the main-effects and interaction models are
+what is used for selection.
 \item \code{best_model_metrics}: results for interactions that meet the selection
 rule specified by \code{criterion} and its associated threshold.
 \item \code{all_interaction_models}: fitted interaction models for all tested
@@ -514,6 +548,18 @@ The adjustment terms are held fixed, except that the variable being tested
 is modelled separately as part of the interaction comparison.
 A separate interaction model is returned for each tested variable;
 selected interactions are not combined into a single model.
+
+Spline terms (\code{\link[=rcs]{rcs()}} and \code{\link[=bs]{bs()}}) are not supported in
+\code{mfpi()}, either as adjustment terms or as interaction variables; a
+formula containing them stops with an error. Use \code{\link[=fp]{fp()}} terms, or fit
+spline models with \code{\link[=mfp2]{mfp2()}}.
+
+Adjustment variables can use user-specified fixed FP powers
+(\code{fp(x, powers = c(0, 1), fixed_powers = TRUE)} or \code{fixed_powers_vars}).
+Such a term is only tested for inclusion in the adjustment model and,
+if selected, is held at that function in the interaction models. The
+group variable and the interaction variables cannot use fixed powers,
+because their functions are estimated in the interaction search.
 }
 \section{Methods (by class)}{
 \itemize{

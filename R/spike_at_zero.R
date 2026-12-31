@@ -1250,7 +1250,8 @@ fit_saz_reduced_models <- function(stage1_selection,
 #'
 #' @keywords internal
 #' @noRd
-compute_saz_stage2_metrics <- function(fit1, fit2, fit3, n_obs, power_best) {
+compute_saz_stage2_metrics <- function(fit1, fit2, fit3, n_obs, power_best,
+                                       fixed_powers = FALSE) {
 
   # power_best is stage 1's selected power vector for xi, which can contain
   # NA components for inactive ACD terms (e.g. c(NA, 1) for "linear only in
@@ -1284,7 +1285,10 @@ compute_saz_stage2_metrics <- function(fit1, fit2, fit3, n_obs, power_best) {
   # must retain that penalty. Every other surviving power vector likewise
   # contributes one extra df per estimated power.
   searched_fp <- selected_step_is_searched_fp(fit1)
-  deg2 <- if (length(power_best) == 1L && power_best == 1 && !searched_fp) {
+  # A fixed-power function (fp(x, fixed_powers = TRUE)) estimates no powers.
+  deg2 <- if (isTRUE(fixed_powers)) {
+    0L
+  } else if (length(power_best) == 1L && power_best == 1 && !searched_fp) {
     0L
   } else {
     degree
@@ -1611,7 +1615,8 @@ evaluate_saz_stage2 <- function(fit1,
                                 ftest,
                                 spike_decision,
                                 verbose,
-                                fitter = "base") {
+                                fitter = "base",
+                                fixed_powers = FALSE) {
 
   if (!identical(tolower(criterion), "pvalue")) {
     stop(
@@ -1653,7 +1658,8 @@ evaluate_saz_stage2 <- function(fit1,
     fit2 = models$fit2,
     fit3 = models$fit3,
     n_obs = n_obs,
-    power_best = power_best
+    power_best = power_best,
+    fixed_powers = fixed_powers
   )
 
   # Step 3: Decide whether both components, continuous-only, or binary-only

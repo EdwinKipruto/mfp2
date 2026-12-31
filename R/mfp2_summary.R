@@ -18,138 +18,89 @@
 #                                     two methods stay in exact agreement.
 #
 # =============================================================================
-#' Summarize an `mfp2` Model Fit
+#' Summarise a Fitted `mfp2` Model
 #'
-#' Produces a structured, MFP-aware summary of a fitted [mfp2()] model. Unlike
-#' the raw model-specific summary output, this
-#' method separates interpretable linear terms from fractional-polynomial (FP)
-#' and other nonlinear terms, whose individual coefficients are curve
-#' parameters rather than per-unit effect sizes.
-#'
-#' For multinomial models, the structured summary reports the common selected
-#' functional forms and an outcome-specific coefficient table containing the
-#' estimate, standard error, z statistic, and p-value for each non-reference
-#' logit. Model-fit values are reported as minus twice the log likelihood.
+#' `summary()` reports the model selected by [mfp2()]: the function chosen
+#' for each predictor, the coefficients of linear terms, a joint test for
+#' each nonlinear term, and the model fit.
 #'
 #' @details
-#' The summary is organised into the following sections:
+#' The printed summary has these parts:
 #' \itemize{
-#'   \item \strong{Selection Overview}: a compact overview of the selected
-#'     functional form for each variable.
-#'   \item \strong{Ordinal Intercepts}: for ordinal models, the estimated
-#'     threshold intercepts with standard errors, Wald statistics, p-values,
-#'     and confidence intervals.
-#'   \item \strong{Linear Terms}: variables entering the model as a single
-#'     linear term (including binary-only spike variables and factor levels),
-#'     with the coefficient, standard error, test statistic, p-value, and
-#'     confidence interval. GLM coefficients are always reported on their
-#'     fitted link scale; supported survival models additionally report the
-#'     usual exponentiated effect when it has a standard interpretation.
-#'   \item \strong{Nonlinear Terms}: one row per variable modelled by an FP1,
-#'     FP2, ACD, or spike/catzero compound form. Each row reports a joint
-#'     likelihood-ratio test (LRT) of all of that variable's terms, using the
-#'     package's selection-adjusted degrees of freedom. The LRT compares the
-#'     final MFP model with an otherwise unchanged model that omits the variable.
-#'   \item \strong{Model Fit}: full-linear and final-MFP deviances for GLMs,
-#'     or minus twice the fitted likelihood for survival models (partial
-#'     likelihood for Cox and Fine--Gray), with model degrees of freedom.
-#'     GEE models instead show selection scores for AIC/BIC, and omit this
-#'     block for p-value selection.
+#'   \item **Selection Overview**: the selected function and df for each
+#'     predictor, including those removed from the model.
+#'   \item **Ordinal Intercepts**: for ordinal models, the intercepts with
+#'     standard errors, tests and confidence intervals.
+#'   \item **Linear Terms**: predictors that enter as a single linear term,
+#'     including binary predictors and factor levels, with the coefficient,
+#'     standard error, test statistic, p-value and 95% confidence interval.
+#'     For Cox and other survival models where it has a standard meaning,
+#'     the exponentiated coefficient, such as the hazard ratio, is also
+#'     shown.
+#'   \item **Nonlinear Terms**: one row for each predictor with an FP,
+#'     spline, ACD or spike-at-zero function. Its individual coefficients
+#'     describe a curve and are not effects on their own, so the row gives a
+#'     joint likelihood-ratio test instead. The test compares the final
+#'     model with the same model without that predictor. Its df follow the
+#'     FP convention (FP1 = 2, FP2 = 4). For splines, the df are the number
+#'     of spline coefficients plus any zero indicator.
+#'   \item **Model Fit**: the deviance (or minus twice the log-likelihood)
+#'     of the full linear model and of the final model, with their df.
+#'     For GEE models, the selection scores are shown instead.
 #' }
 #'
-#' The joint LRT is a diagnostic: the variable was selected by the MFP
-#' procedure, not by this test. The degrees of freedom follow the
-#' Royston--Sauerbrei convention used throughout the package (2 df per FP1,
-#' 4 df per FP2), so the reported p-values acknowledge the FP power search
-#' rather than treating the powers as fixed in advance.
+#' The joint tests are for information only. The predictors were selected
+#' by the MFP procedure, not by these tests, and the p-values treat the
+#' selected model as fixed.
 #'
-#' Coefficients for nonlinear terms are omitted from the default output. Set
-#' \code{formulas = TRUE} to append the fitted-function formulas, or
-#' \code{basis = TRUE} to append the individual fitted basis coefficients. For
-#' an active ACD component, either option also prints the fitted definition of
-#' \eqn{A(x)}, including the scale used during fitting. Set
-#' \code{raw = TRUE} to obtain the underlying model-specific summary object
-#' instead.
+#' The 95% confidence intervals use the t distribution for Gaussian, Gamma
+#' and inverse Gaussian models and the normal distribution for all other
+#' models, as the p-values do. For other levels, use [confint()].
 #'
-#' The structured header names the fitted model and its link where applicable.
-#' It also reports interpretation-critical nuisance parameters: the
-#' distribution, fixed or estimated scale, scale strata, and censoring pattern
-#' for `survreg` models; estimated or fixed dispersion for Gaussian, Gamma, and
-#' inverse-Gaussian GLMs; and the estimated theta for negative-binomial models.
-#' Ordinal and multinomial headers additionally report unweighted frequencies
-#' of the responses used for fitting.
-#'
-#' @section Coefficient statistics:
-#' The linear-terms table reports the coefficient statistics from the applicable
-#' GLM, Cox, or `survreg` summary. For a robust Cox fit, it uses the robust
-#' standard error so that the estimate, test statistic, and p-value remain
-#' consistent. When these statistics cannot be read directly from a compatible
-#' model summary, they are calculated from the fitted coefficients and
-#' [stats::vcov()] when possible.
+#' For multinomial models, the summary shows the selected function for each
+#' predictor and one coefficient table for each non-reference category.
 #'
 #' @param object A fitted [mfp2()] object.
-#' @param formulas Logical. If \code{TRUE}, append the fitted-function formula
-#'   for each nonlinear variable. Default \code{FALSE}.
-#' @param basis Logical. If \code{TRUE}, append a table of the individual fitted
-#'   basis coefficients for nonlinear terms. Default \code{FALSE}.
-#' @param raw Logical. If \code{TRUE}, bypass the structured summary and return
-#'   the raw model-specific summary object, with
-#'   the fitting call replaced by the original [mfp2()] call. Default
-#'   \code{FALSE}.
-#' @param notes Logical. If \code{FALSE}, suppress the explanatory model-df note
-#'   when the structured summary is printed. Default \code{TRUE}.
-#' @param digits Number of decimal places used when printing numeric output
-#'   other than fractional-polynomial powers and degrees of freedom. Defaults
-#'   to 3.
-#' @param ... Further arguments. When \code{raw = TRUE}, passed to the
-#'   underlying summary method; otherwise ignored.
+#' @param x An object returned by `summary()`.
+#' @param formulas Whether to add the fitted function of each nonlinear
+#'   predictor as a formula. Default `FALSE`.
+#' @param basis Whether to add a table of the individual basis
+#'   coefficients of nonlinear terms, with the fitted knots of spline
+#'   terms. Default `FALSE`.
+#' @param raw Whether to return the summary of the underlying fit, for
+#'   example from [stats::summary.glm()], instead. Default `FALSE`.
+#' @param notes Whether to print the note that explains the df in Model
+#'   Fit. Default `TRUE`.
+#' @param digits Number of decimal places to print. Default `3`.
+#' @param ... Not used.
 #'
 #' @return
-#' When \code{raw = FALSE}, an object of class \code{"summary.mfp2"}: a list
-#' with components \code{call}, \code{family}, \code{criterion},
-#' \code{converged}, \code{n}, \code{nevents}, model-specific components
-#' \code{distribution}, \code{scale}, \code{scale_fixed}, \code{dispersion},
-#' \code{dispersion_fixed},
-#' \code{scale_strata}, \code{distribution_parameters}, \code{censoring},
-#' \code{link}, \code{theta}, and \code{response_frequencies}, plus \code{function_table},
-#' \code{linear_terms}, \code{nonlinear_terms}, \code{basis} (or \code{NULL}),
-#' \code{formulas} (or \code{NULL}), \code{acd_definitions} (or
-#' \code{NULL}), \code{ordinal_intercepts} (a threshold-inference data frame
-#' for ordinal models, otherwise \code{NULL}), \code{fit},
-#' \code{raw_summary}, and \code{notes}. For compatibility with earlier
-#' versions, it also contains \code{coefficients}, \code{cov.scaled} and
-#' \code{cov.unscaled} when the underlying summary provides them (for example
-#' for GLM-type models); these are not printed. For multinomial models,
-#' \code{linear_terms}, \code{nonlinear_terms}, \code{basis},
-#' \code{formulas}, \code{acd_definitions}, \code{ordinal_intercepts}, and
-#' \code{fit} are replaced by \code{coefficients} (the outcome-specific
-#' coefficient table), \code{model_fit_values}, \code{multinomial},
-#' \code{class_levels}, \code{reference_class}, \code{n_logits}, and
-#' \code{digits}. A dedicated \code{print} method renders these. When
-#' \code{raw = TRUE}, the underlying summary object.
+#' `summary()`: an object of class `"summary.mfp2"`. This is a list whose
+#' most useful components are `linear_terms` and `nonlinear_terms`, data
+#' frames with the tables above, and `raw_summary`, the summary of the
+#' underlying fit. For multinomial models, `coefficients` holds the
+#' coefficient table. With `raw = TRUE`, the summary of the underlying fit.
+#'
+#' `print()`: `x`, invisibly.
+#'
+#' @seealso [mfp2()], [confint.mfp2()], [print.mfp2()]
 #'
 #' @examples
 #' data("prostate")
+#' fit <- mfp2(lpsa ~ fp(age) + fp(cavol) + fp(weight) + svi,
+#'             data = prostate, verbose = FALSE)
+#' summary(fit)
 #'
-#' fit <- mfp2(
-#'   lpsa ~ fp(age) + svi,
-#'   data = prostate,
-#'   select = 1,
-#'   alpha = 1,
-#'   verbose = FALSE
-#' )
-#'
+#' # The tables are also available as data frames.
 #' fit_summary <- summary(fit)
-#'
-#' # The standardized coefficient statistics for selected linear terms.
 #' fit_summary$linear_terms
+#' fit_summary$nonlinear_terms
 #'
-#' # The original model-specific coefficient table remains available.
-#' fit_summary$raw_summary$coefficients
-#'
-#' @seealso [mfp2()], [print.mfp2()], [stats::summary.glm()],
-#'   [survival::summary.coxph()], [survival::summary.survreg()]
-#'
+#' # A spline term is summarised as one term. formulas and basis add the
+#' # fitted function and the coefficients of its basis columns.
+#' fit_bs <- mfp2(lpsa ~ bs(cavol, df = 6) + svi, data = prostate,
+#'                verbose = FALSE)
+#' summary(fit_bs, formulas = TRUE, basis = TRUE)
 #' @export
 summary.mfp2 <- function(object,
                          formulas = FALSE,
@@ -562,7 +513,7 @@ mfp2_summary_model_metadata <- function(object,
       out$link <- "log"
     }
     if (is.numeric(object$theta) && length(object$theta) == 1L &&
-        is.finite(object$theta) && object$theta > 0) {
+        !is.na(object$theta) && object$theta > 0) {
       out$theta <- unname(object$theta)
     }
   }
@@ -594,39 +545,35 @@ mfp2_summary_model_metadata <- function(object,
     }
   }
 
-  # Gaussian, Gamma, and inverse-Gaussian GLMs estimate (or may explicitly
-  # fix) a dispersion parameter in the underlying fitting function. Preserve
-  # that native value and terminology; do not derive an SD, Gamma shape, or
-  # any other transformed quantity for the custom mfp2 display.
+  # Gaussian, Gamma, and inverse-Gaussian GLMs estimate a dispersion
+  # parameter in the underlying fitting function (a fixed value is rejected
+  # at fit time). Preserve that native value and terminology; do not derive
+  # an SD, Gamma shape, or any other transformed quantity for the display.
   if (isTRUE(family_string %in% c(
     "gaussian", "Gamma", "inverse.gaussian"
   ))) {
-    family_dispersion <- if (is.list(object$family)) {
-      object$family$dispersion
+    if (is.null(raw_summary)) raw_summary <- mfp2_summary_raw(object)
+    fitted_dispersion <- if (!is.null(raw_summary)) {
+      raw_summary$dispersion
     } else {
       NULL
     }
-    fixed_dispersion <- is.numeric(family_dispersion) &&
-      length(family_dispersion) == 1L && is.finite(family_dispersion) &&
-      family_dispersion > 0
-
-    if (fixed_dispersion) {
-      out$dispersion <- unname(family_dispersion)
-      out$dispersion_fixed <- TRUE
-    } else {
-      if (is.null(raw_summary)) raw_summary <- mfp2_summary_raw(object)
-      fitted_dispersion <- if (!is.null(raw_summary)) {
-        raw_summary$dispersion
-      } else {
-        NULL
-      }
-      if (is.numeric(fitted_dispersion) &&
-          length(fitted_dispersion) == 1L &&
-          is.finite(fitted_dispersion) && fitted_dispersion > 0) {
-        out$dispersion <- unname(fitted_dispersion)
-        out$dispersion_fixed <- FALSE
-      }
+    if (is.numeric(fitted_dispersion) &&
+        length(fitted_dispersion) == 1L &&
+        is.finite(fitted_dispersion) && fitted_dispersion > 0) {
+      out$dispersion <- unname(fitted_dispersion)
+      out$dispersion_fixed <- FALSE
     }
+  }
+
+  # Binomial, Poisson, and negative-binomial GLMs have a fixed unit GLM
+  # dispersion. Record it, as stats::summary.glm() does, so that methods
+  # inherited from "glm" that read summary(object)$dispersion (sigma(),
+  # cooks.distance(), rstandard(), influence.measures()) work. The printed
+  # summary does not display it for these families.
+  if (isTRUE(family_string %in% c("binomial", "poisson", "negbin"))) {
+    out$dispersion <- 1
+    out$dispersion_fixed <- TRUE
   }
 
   if (mfp2_family_is_ordinal(family_string)) {
@@ -1148,7 +1095,11 @@ mfp2_print_model_specific_parameters <- function(family_string, metadata,
   }
 
   if (identical(family_string, "negbin") && length(metadata$theta) == 1L) {
-    cat(sprintf("Theta: %s (estimated)\n", fmt(metadata$theta)))
+    if (is.infinite(metadata$theta)) {
+      cat("Theta: Inf (estimated; Poisson limit, no overdispersion)\n")
+    } else {
+      cat(sprintf("Theta: %s (estimated)\n", fmt(metadata$theta)))
+    }
   }
 
   if (isTRUE(family_string %in% c(
@@ -1307,6 +1258,16 @@ mfp2_summary_classify_terms <- function(object) {
   zero    <- mfp2_summary_flag(fp_terms, "zero")
   catzero <- mfp2_summary_flag(fp_terms, "catzero")
   spike   <- mfp2_summary_flag(fp_terms, "spike")
+  if (length(spline_specs_from_fit(object)) > 0L) {
+    for (term in intersect(names(spline_specs_from_fit(object)), variable_names)) {
+      i <- match(term, variable_names)
+      spec <- spline_specs_from_fit(object)[[term]]
+      spike[[i]] <- isTRUE(spec$spike)
+      catzero[[i]] <- isTRUE(spec$indicator) && selected[[i]] &&
+        tail(object$formula_term_to_columns[[term]], 1L) %in%
+          object$term_to_columns[[term]]
+    }
+  }
   searched_fp <- mfp2_summary_flag(fp_terms, "searched_fp")
 
   df_final <- if ("df_final" %in% names(fp_terms)) {
@@ -1334,6 +1295,14 @@ mfp2_summary_classify_terms <- function(object) {
 
   powers_by_var <- lapply(power_slots_by_var, function(p) p[!is.na(p)])
 
+  # Selection can drop A(x) and keep only a function of x (slot 2 is NA). The
+  # function labels must then not say "ACD".
+  acd_component_kept <- vapply(
+    power_slots_by_var,
+    function(p) length(p) >= 2L && !is.na(p[2L]),
+    logical(1L)
+  )
+
   # Map conceptual variables to fitted coefficient columns by composing the
   # exact source/design metadata retained by fit_mfp(). Do not infer ownership
   # from coefficient-name patterns: non-syntactic names, factors, and ACD
@@ -1356,6 +1325,9 @@ mfp2_summary_classify_terms <- function(object) {
     if (!selected[i]) next
 
     p <- powers_by_var[[i]]
+    spline_state <- if (variable_names[[i]] %in% names(spline_selected_df_from_fit(object))) {
+      spline_selected_df_from_fit(object)[[variable_names[[i]]]]
+    } else NULL
     plain_linear <- (length(p) == 1L && isTRUE(p == 1)) &&
       !searched_fp[i] &&
       !acd[i] && !zero[i] && !catzero[i] && !spike[i]
@@ -1364,7 +1336,11 @@ mfp2_summary_classify_terms <- function(object) {
     saz_binary_only <- spike[i] &&
       mfp2_summary_saz_is_binary_only(spike_dec[i])
 
-    if (plain_linear) {
+    if (!is.null(spline_state) && !is.na(spline_state) && spline_state == 0L) {
+      is_linear[i] <- TRUE
+      binary_only[i] <- TRUE
+    } else if (plain_linear || (!is.null(spline_state) &&
+                         !is.na(spline_state) && spline_state %in% c(0L, 1L))) {
       is_linear[i] <- TRUE
     } else if (saz_binary_only) {
       is_linear[i] <- TRUE
@@ -1376,8 +1352,20 @@ mfp2_summary_classify_terms <- function(object) {
 
   function_table <- mfp2_summary_function_overview(
     variable_names, selected, df_final, powers_by_var,
-    acd, zero, catzero, spike, spike_dec, searched_fp
+    acd & acd_component_kept, zero, catzero, spike, spike_dec, searched_fp
   )
+  function_table$Function <- mark_fixed_power_labels(
+    function_table$Function, function_table$Variable, object
+  )
+
+  if (length(spline_selected_df_from_fit(object)) > 0L) {
+    for (term in intersect(names(spline_selected_df_from_fit(object)), variable_names)) {
+      state <- spline_selected_df_from_fit(object)[[term]]
+      function_table[function_table$Variable == term, "Function"] <-
+        spline_form_label(state, catzero[[match(term, variable_names)]],
+                          spline_specs_from_fit(object)[[term]])
+    }
+  }
 
   list(
     variable_names = variable_names,
@@ -1642,6 +1630,7 @@ mfp2_summary_function_overview <- function(variable_names, selected, df_final,
 mfp2_summary_coef_to_display <- function(object) {
   t2c <- object$term_to_columns
   tmc <- object$transformed_to_model_columns
+  source_map <- object$transformed_column_to_source
 
   if (is.null(t2c) || is.null(tmc)) {
     return(stats::setNames(character(0L), character(0L)))
@@ -1662,13 +1651,23 @@ mfp2_summary_coef_to_display <- function(object) {
     } else {
       stats::setNames(raw_cols, raw_cols)
     }
+    if (!is.null(spline_specs_from_fit(object)[[v]])) {
+      full_cols <- object$formula_term_to_columns[[v]]
+      display_for_raw <- stats::setNames(vapply(raw_cols, function(col) {
+        position <- match(col, full_cols)
+        if (is.na(position)) stop("Spline coefficient column is missing from the fitted mapping.")
+        spline_column_label(v, position, spline_specs_from_fit(object)[[v]])
+      }, character(1L)), raw_cols)
+    }
 
     for (raw_col in raw_cols) {
-      # transformed_to_model_columns is keyed by raw column; its value is the
-      # final fitted coefficient name. Names and values can be identical for
-      # scalar predictors, but for FP terms with multiple basis columns the
-      # same raw column may map to multiple fitted names.
-      hits <- which(names(tmc) == raw_col)
+      # Join through the recorded source mapping; transformed columns commonly
+      # carry a .1 suffix even for a single fitted raw column.
+      hits <- if (!is.null(source_map)) {
+        which(unname(source_map[names(tmc)]) == raw_col)
+      } else {
+        which(names(tmc) == raw_col)
+      }
       if (length(hits) == 0L) next
       fitted_names <- as.character(tmc[hits])
       out_names  <- c(out_names, fitted_names)
@@ -1952,17 +1951,19 @@ mfp2_summary_linear_table <- function(object, classified, raw_summary) {
     stringsAsFactors = FALSE
   )
 
+  crit <- ci_multiplier(object, object$family_string)
+
   if (exponentiate) {
     df$exp_coef <- exp(est)
     # Coef-scale CIs (log scale for PH / survreg)
-    df$ci_lower_coef <- est - 1.96 * se
-    df$ci_upper_coef <- est + 1.96 * se
+    df$ci_lower_coef <- est - crit * se
+    df$ci_upper_coef <- est + crit * se
     # Exponentiated CIs
-    df$ci_lower <- exp(est - 1.96 * se)
-    df$ci_upper <- exp(est + 1.96 * se)
+    df$ci_lower <- exp(est - crit * se)
+    df$ci_upper <- exp(est + crit * se)
   } else {
-    df$ci_lower <- est - 1.96 * se
-    df$ci_upper <- est + 1.96 * se
+    df$ci_lower <- est - crit * se
+    df$ci_upper <- est + crit * se
   }
 
   attr(df, "statistic_label") <- attr(cmat, "statistic_label", exact = TRUE)
@@ -2391,10 +2392,17 @@ mfp2_summary_nonlinear_table <- function(object, classified) {
     idx <- match(v, classified$variable_names)
     form <- mfp2_summary_form_label(
       classified$powers_by_var[[idx]],
-      classified$acd[idx], classified$zero[idx],
+      classified$acd[idx] && !is.na(classified$power_slots_by_var[[idx]][2L]),
+      classified$zero[idx],
       classified$catzero[idx], classified$spike[idx],
       classified$spike_dec[idx], TRUE, classified$searched_fp[idx]
     )
+    form <- mark_fixed_power_labels(form, v, object)
+    if (!is.null(spline_specs_from_fit(object)[[v]])) {
+      form <- spline_form_label(spline_selected_df_from_fit(object)[[v]],
+                                classified$catzero[[idx]],
+                                spline_specs_from_fit(object)[[v]])
+    }
     test <- if (is_gee) {
       mfp2_summary_gee_wald_term(object, classified, v)
     } else {
@@ -2735,6 +2743,9 @@ mfp2_factor_design_column_info <- function(object, term, source) {
 #'
 #' @param object An `"mfp2"` model object.
 #'
+#' @param spline_details Whether to include fitted knots and B-spline column
+#'   indices in the basis labels.
+#'
 #' @return A data frame with columns `variable`, `transformed_column`,
 #'   `model_column`, `basis`, `center`, `centered`, `zero_handled`, and
 #'   `component`, one row per transformed column. Returns an empty data
@@ -2742,7 +2753,7 @@ mfp2_factor_design_column_info <- function(object, term, source) {
 #'
 #' @keywords internal
 #' @noRd
-mfp2_design_column_info <- function(object) {
+mfp2_design_column_info <- function(object, spline_details = TRUE) {
   transformed_to_model <- object$transformed_to_model_columns
   transformed_to_source <- object$transformed_column_to_source
   transformed_component <- object$transformed_column_component
@@ -2891,7 +2902,15 @@ mfp2_design_column_info <- function(object) {
       NULL
     }
 
-    if (!is.null(factor_column)) {
+    spline_spec <- spline_specs_from_fit(object)[[term]]
+    if (!is.null(spline_spec)) {
+      # The full mapping retains positions after knot columns are dropped.
+      position <- match(source, object$formula_term_to_columns[[term]])
+      if (is.na(position)) stop("Spline design column is missing from the fitted mapping.")
+      display_variable <- term
+      basis <- spline_column_label(term, position, spline_spec,
+                                   details = spline_details)
+    } else if (!is.null(factor_column)) {
       display_variable <- factor_column$variable
       basis <- factor_column$basis
     } else if (mapped_block) {
@@ -3238,7 +3257,7 @@ mfp2_summary_formula_strings <- function(object, classified, digits = 3L) {
   if (length(nl_vars) == 0L) return(NULL)
 
   coefs <- object$coefficients
-  design_info <- mfp2_design_column_info(object)
+  design_info <- mfp2_design_column_info(object, spline_details = FALSE)
   out <- character(length(nl_vars))
   for (i in seq_along(nl_vars)) {
     v <- nl_vars[i]
@@ -3479,6 +3498,7 @@ mfp2_summary_model_fit_values <- function(object) {
     )
     attr(values, "statistic_label") <- label
     attr(values, "heading") <- "Selection Scores"
+    attr(values, "spline_present") <- length(spline_specs_from_fit(object)) > 0L
     return(values)
   }
   fit_statistic <- c(
@@ -3540,6 +3560,7 @@ mfp2_summary_model_fit_values <- function(object) {
   } else if (mfp2_family_is_ordinal(family_string)) {
     attr(values, "n_ordinal_intercepts") <- length(object$mfp2_ordinal_intercepts)
   }
+  attr(values, "spline_present") <- length(spline_specs_from_fit(object)) > 0L
   values
 }
 
@@ -3624,6 +3645,9 @@ mfp2_format_model_fit_block <- function(values, digits, heading_printer,
     if (!is.null(heading)) {
       cat("df counts fitted mean-model coefficients, including the intercept, plus 1 df\n")
       cat("for each selected FP power. Smaller selection scores are preferred.\n")
+      if (isTRUE(attr(values, "spline_present"))) {
+        cat("For spline terms, df counts retained spline and zero-indicator coefficients.\n")
+      }
       return(invisible(NULL))
     }
     n_logits <- attr(values, "n_logits", exact = TRUE)
@@ -3655,22 +3679,13 @@ mfp2_format_model_fit_block <- function(values, digits, heading_printer,
       )
     }
     for (ln in note_lines) cat(ln, "\n", sep = "")
+    if (isTRUE(attr(values, "spline_present"))) {
+      cat("For spline terms, df counts retained spline and zero-indicator coefficients.\n")
+    }
   }
 }
 
-#' Print a Summary of an `mfp2` Model Fit
-#'
-#' Renders the structured summary produced by [summary.mfp2()].
-#'
-#' @param x An object of class \code{"summary.mfp2"}.
-#' @param notes Logical. If \code{FALSE}, suppress the explanatory model-df
-#'   note. Defaults to the value stored by [summary.mfp2()].
-#' @param ... Not used.
-#'
-#' @return Invisibly returns \code{x}.
-#'
-#' @seealso [summary.mfp2()], [print.mfp2()]
-#'
+#' @rdname summary.mfp2
 #' @export
 print.summary.mfp2 <- function(x, notes = x$notes, ...) {
   validate_logical_vector(notes, "notes", allowed_lengths = 1L)

@@ -12,7 +12,7 @@ test_that("plot() rejects newdata and warns about other unused arguments", {
   expect_warning(plot(fit, terms = "cavol", main = "x"),
                  "Ignoring argument\\(s\\) not used by `plot\\(\\)`.*main")
   expect_no_warning(p <- plot(fit, terms = "cavol"))
-  expect_s3_class(p$cavol, "ggplot")
+  expect_s3_class(p, "ggplot")
 })
 
 test_that("plotted term values equal predict(type = 'terms')", {
@@ -20,7 +20,7 @@ test_that("plotted term values equal predict(type = 'terms')", {
   data("prostate", package = "mfp2")
   fit <- mfp2(lpsa ~ fp(cavol, df = 4, select = 1, force_max_fp = TRUE) + age,
               data = prostate, select = 1, verbose = FALSE)
-  p <- plot(fit, terms = "cavol", partial_only = TRUE)$cavol
+  p <- plot(fit, terms = "cavol", partial_only = TRUE)
   built <- ggplot2::ggplot_build(p)
   geoms <- vapply(p$layers, function(l) class(l$geom)[1L], character(1L))
   line <- built$data[[which(geoms == "GeomLine")]]

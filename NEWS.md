@@ -1,3 +1,80 @@
+# mfp2 1.1.2
+
+## New features
+
+* Regression splines: restricted cubic splines (`rcs()`) and cubic B-splines
+  (`bs()`) are now supported and can be combined with FP terms in the same
+  model. In the matrix interface, they are specified with the new `splines`
+  argument. See `vignette("splines")`.
+* Fixed FP powers: `fp(x, powers = c(1, 2), fixed_powers = TRUE)` (or
+  `fixed_powers_vars`) keeps a given function and tests it for inclusion only.
+* `update()` now reruns the full selection for `mfp2` and `mfpi` objects.
+* New `confint()`, `anova()`, and `family()` methods for `mfpi` objects, and
+  a `print()` method for family specifications.
+
+## Negative-binomial models
+
+* Negative-binomial models now require fastglm 0.1.5 or later.
+* Data without overdispersion no longer stop the run: the Poisson-limit fit
+  (`theta = Inf`) is accepted.
+
+## Changes in behaviour
+
+* Binomial models no longer support weights that are not whole numbers.
+  Previously, selection could use a wrong log-likelihood.
+* `transform_vector_fp()` now shifts non-positive values automatically by
+  default. Use `shift = 0` for the previous behaviour.
+* Confidence intervals for Gaussian, Gamma and inverse Gaussian models now
+  use the t distribution, as the p-values already did.
+* The distinct-value limit on FP `df` is now applied in the same way to every
+  predictor, whether `df` is the global value, the `fp()` default, a value set
+  in `fp(x, df = )`, or a named entry in the matrix interface: two or three
+  distinct values allow `df = 1`, and four or five allow at most `df = 2`.
+  Previously, `fp(x)` and named `df` entries kept `df = 4` for predictors with
+  four or five distinct values. A warning is given only when a `df` you set
+  for a predictor is lowered. `force_max_fp` keeps the most complex form
+  allowed after this limit.
+* `logLik()` for `mfp2` objects counts the estimated FP powers in its df, so
+  `AIC()` and `BIC()` penalise them.
+* `anova()`, `drop1()`, and `add1()` for `mfp2` objects, and single-model
+  methods such as `fitted()` and `residuals()` for `mfpi` objects, now give
+  an informative error.
+* Spike-at-zero FP terms start the backfitting cycles with their zero
+  indicator.
+* Equidistant contrasts from `predict()` and `plot()` now include the
+  reference value when it lies inside the range, so the contrast is exactly
+  zero there. The result can then have `nseq + 1` rows.
+* With `subset`, zero handling (`zero`, `catzero`, `spike`) for FP terms is
+  decided on the selected observations. Without exact zeros there, the option
+  is turned off with a warning instead of adding a zero indicator that cannot
+  be estimated. Shifts and scales still use the full data.
+* For predictors with exact zeros handled by `zero` or `spike`, a supplied
+  `scale` other than 1 is now ignored with a warning, because it could change
+  the model being compared during selection.
+
+## Fixes, documentation, and data
+
+* A formula `offset()` written before the predictors (for example
+  `y ~ offset(o) + x + z`) no longer discards a predictor from the model.
+* `fp()` terms with an argument set to `NULL`, such as
+  `fp(x, shift = NULL, df = 2)`, no longer give an error.
+* The formula interface now accepts multinomial offset matrices, as the
+  matrix interface does.
+* Binomial GEE models accept a two-level factor response (first level 0,
+  second level 1); it previously failed with a convergence error.
+* `plot()`: the confidence interval at x = 0, and for a numeric binary
+  predictor, is drawn as a vertical line without caps. The caps could stretch
+  the x axis far beyond the data when the predictor's range is narrow.
+  Factor levels keep capped intervals.
+* `plot()`: the confidence band is drawn beneath the residual points and the
+  fitted curve, so an opaque band (`alpha_fill = 1`) no longer hides them.
+* `sigma()`, `cooks.distance()`, and `rstandard()` now work for binomial,
+  Poisson, and negative-binomial models.
+* Help pages are consolidated in `?"mfp2-methods"` and `?"mfpi-methods"`.
+* The `pima` dataset has been removed at the request of the data collectors.
+* For indicator-only spike terms in term and contrast predictions, `variable`
+  now shows the original value and `variable_pre` the zero indicator.
+
 # mfp2 1.1.1
 
 * Restored the mfp2 vignette (mfp2-user-guide.Rmd), which was inadvertently omitted from version 1.1.0.

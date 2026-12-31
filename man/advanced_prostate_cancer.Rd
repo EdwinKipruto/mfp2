@@ -3,34 +3,40 @@
 \docType{data}
 \name{advanced_prostate_cancer}
 \alias{advanced_prostate_cancer}
-\title{Advanced prostate cancer dataset used in Royston and Sauerbrei (2008) book.}
+\title{Advanced Prostate Cancer Trial Data}
 \format{
-A dataset with 475 observations (338 deaths) and 17 variables.
+A data frame with 475 rows and 17 variables:
 \describe{
 \item{patnr}{Patient number.}
-\item{age}{Age at diagnosis in years (continuous).}
-\item{wt}{Standardized weight (continuous).}
-\item{sbp}{Systolic blood pressure (continuous).}
-\item{dbp}{Diastolic blood pressure (continuous).}
-\item{sz}{Size of primary tumour (continuous).}
-\item{ap}{Serum acid phosphatase (continuous).}
-\item{hg}{Haemoglobin (g/100 ml) (continuous).}
-\item{sg}{Gleason stage-grade category (continuous).}
-\item{pf}{Performance status (binary).}
-\item{hx}{History of cardiovascular disease (binary).}
-\item{bm}{Presence of bone metastases (binary).}
-\item{stage}{Stage 4 vs stage 3 (binary).}
-\item{ekg}{Abnormal electrocardiogram (binary).}
-\item{rx}{Treatment group (binary).}
-\item{survtime}{Time to death (overall survival).}
-\item{cens}{Censoring (0 = censored, 1 = event).}
+\item{age}{Age at diagnosis in years.}
+\item{wt}{Weight index: weight in kg - height in cm + 200.}
+\item{sbp}{Systolic blood pressure in cm Hg.}
+\item{dbp}{Diastolic blood pressure in cm Hg.}
+\item{sz}{Size of the primary tumour in square cm.}
+\item{ap}{Serum acid phosphatase.}
+\item{hg}{Haemoglobin in g/l.}
+\item{sg}{Combined index of tumour stage and grade.}
+\item{pf}{Performance status (0/1).}
+\item{hx}{History of cardiovascular disease (0 = no, 1 = yes).}
+\item{bm}{Bone metastases (0 = no, 1 = yes).}
+\item{stage}{Clinical stage (3 or 4).}
+\item{ekg}{Abnormal electrocardiogram (0 = no, 1 = yes).}
+\item{rx}{Treatment (0 = placebo or the lowest dose of
+diethylstilboestrol, 1 = higher doses).}
+\item{survtime}{Time to death or censoring, in months.}
+\item{cens}{Event indicator (0 = censored, 1 = died).}
 }
+}
+\source{
+Royston, P. and Sauerbrei, W. (2008). \emph{Multivariable
+Model-Building}. Wiley.
 }
 \usage{
 data(advanced_prostate_cancer)
 }
 \description{
-Advanced prostate cancer dataset used in Royston and Sauerbrei (2008) book.
+Overall survival of 475 men with advanced prostate cancer in a
+randomised trial, with 338 deaths.
 }
 \examples{
 data(advanced_prostate_cancer)

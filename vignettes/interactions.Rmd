@@ -1,5 +1,6 @@
 ---
 title: "Multivariable Fractional Polynomial Interaction Models"
+subtitle: 'Package version `r as.character(utils::packageVersion("mfp2"))`'
 author: "Edwin Kipruto, Patrick Royston and Willi Sauerbrei"
 output:
   rmarkdown::html_vignette:
@@ -53,8 +54,10 @@ library(survival)
 
 # Advanced prostate cancer data
 
-The data come from a randomised trial comparing placebo with
-diethylstilboestrol (paper, Section 4). The outcome is overall survival
+The data come from a randomised trial of placebo and three doses of
+diethylstilboestrol (paper, Section 4). The placebo group (`rx = 0`) also
+includes the patients given the lowest dose; the treatment group (`rx = 1`)
+received the higher doses. The outcome is overall survival
 (`survtime`, `cens`), and the grouping variable is the binary treatment
 `rx`. The data set already contains the recoding described in the
 paper.
@@ -204,9 +207,10 @@ p_adj <- plot(fit_adjusted, terms = "age", plot_type = "both",
 
 # Selection with AIC
 
-With `criterion = "aic"`, AIC is used in both stages. The interaction is
-selected when it lowers AIC by more than `min_improvement` (default 2).
-`criterion = "bic"` works the same way (paper, Section 2.6).
+With `criterion = "aic"`, the adjustment stage selects terms by AIC. In
+the interaction stage, the interaction is selected when the main-effects
+AIC minus the interaction AIC exceeds `min_improvement` (default 2).
+`criterion = "bic"` works the same way with BIC.
 
 ```{r aic-fit}
 fit_aic <- mfpi(
@@ -293,7 +297,12 @@ print(fit_fixed_linear)
 with treatment is still FP2, as set by `interaction_forms`. To use a
 known transformation in the adjustment model (for example, `log(x)`),
 create the transformed variable first and enter it with `df = 1`
-(paper, Section 4.6).
+(paper, Section 4.6), or give the FP powers directly with
+`fp(x, powers = 0, fixed_powers = TRUE)`. A fixed-power adjustment term
+is only tested for inclusion and, if selected, is held at that function
+in the interaction models. Fixed powers are not allowed for the group
+variable or the interaction variables, whose functions are estimated in
+the interaction search.
 
 # More than two groups
 
@@ -391,5 +400,4 @@ detail (Section 4) and a comparison with the Stata `mfpi` command
 ## Paper reference {#paper-reference}
 
 Kipruto, E., Royston, P., and Sauerbrei, W. *Multivariable Fractional
-Polynomial Interaction Models in R*. Manuscript submitted to the
-*Journal of Statistical Software*.
+Polynomial Interaction Models in R*. Submitted.

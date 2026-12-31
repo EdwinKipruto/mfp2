@@ -37,7 +37,9 @@ mfp2(x, ...)
   spike_vars = NULL,
   min_saz_prop = 0.1,
   force_max_fp_vars = NULL,
+  fixed_powers_vars = NULL,
   term_groups = NULL,
+  splines = NULL,
   verbose = TRUE,
   fitter = c("base", "fastglm"),
   id = NULL,
@@ -89,139 +91,157 @@ used; a warning names them.}
 outcome on the left side of the formula. Its required format depends on
 \code{family}; see \strong{Model families and responses}.}
 
-\item{weights}{Optional numeric observation weights. All weights must
-be strictly positive. In the formula interface, an expression is evaluated
-first in \code{data} and then in the formula environment.}
+\item{weights}{Optional numeric vector of prior weights, as in
+\code{\link[stats:glm]{stats::glm()}}. All weights must be strictly positive. For a binomial model,
+prior weights give the number of trials when the response is the proportion
+of successes. They must be whole numbers; other values, such as
+inverse-probability weights, are not supported. In the formula interface, an
+expression is evaluated first in \code{data} and then in the formula environment.}
 
 \item{offset}{A known term added to the model, such as the log of exposure
-time. With formula input you can write \code{offset()} in the formula instead.
+time. With formula input you can write \code{offset()} in the formula instead,
+anywhere among the terms. For multinomial models, supply a matrix with one
+row per observation and one column per category, or one column per
+non-reference category, in either interface.
+Named columns are matched to the response categories by name, and extra
+columns are ignored; unnamed columns are used in category order. If
+\code{subset} removes a response category, the matrix must have column names.
 When predicting for new data, supply the matching offset.}
 
-\item{cycles}{Maximum number of MFP backfitting cycles. Default \code{5}.}
+\item{cycles}{Maximum number of selection cycles. Default \code{5}. See
+\strong{Convergence and inference}.}
 
-\item{scale}{Divisor used when preparing predictors for FP selection.
-\code{NULL} chooses scales automatically; \code{1} turns off automatic scaling.
-In \code{mfp2.default()}, use a named value such as \code{c(age = 10)} to set
-one column's scale. In formulas, a single unnamed value applies to every
-term that does not set its own; use \code{fp()} or \code{fp2()} for one term.
-Binary and ACD predictors always use scale \code{1}. Predictors with exact-zero
-handling (\code{zero}, \code{catzero}, or \code{spike}) use an automatic scale of \code{1}; an
-explicitly supplied scale is still used. See \strong{Shifting, scaling, and
+\item{scale}{Divisor applied to FP predictors during selection. \code{NULL}
+(default) chooses it automatically, and \code{1} turns automatic scaling off.
+In \code{mfp2.default()}, a single value applies to all columns, and a named
+value such as \code{c(age = 10)} sets one column. In a formula, a single value
+applies to every term that does not set its own. Use \code{fp(x, scale = )}
+for one term. See \strong{Shifting, scaling, and centering}.}
+
+\item{shift}{Value added to FP predictors before transformation. \code{NULL}
+(default) chooses it automatically, and \code{0} turns automatic shifting off.
+In \code{mfp2.default()}, a single value applies to all columns, and a named
+value such as \code{c(age = 20)} sets one column. In a formula, a single value
+applies to every term that does not set its own. Use \code{fp(x, shift = )}
+for one term. See \strong{Shifting, scaling, and centering}.}
+
+\item{df}{Maximum FP complexity: \code{1} allows a linear effect only, and
+\verb{2m} allows up to FPm. The default \code{4} allows up to FP2. In
+\code{mfp2.default()}, a single value applies to all FP columns, and a named
+value such as \code{c(age = 2)} sets one column. In a formula, this value
+applies to continuous terms written without \code{fp()}, \code{fp2()}, \code{rcs()} or
+\code{bs()}. Use \code{fp(x, df = )} for one term. Predictors with few distinct
+values get a lower maximum. \code{df} does not apply to spline terms. See
+\strong{Fractional-polynomial model selection} and \strong{Spline terms}.}
+
+\item{center}{If \code{TRUE} (default), center predictors after
+transformation. \code{FALSE} leaves them uncentered. In \code{mfp2.default()}, use
+one logical value for all predictors or a named vector for selected
+columns. Unspecified columns use \code{TRUE}. In a formula, this value applies
+to terms written without \code{fp()}, \code{fp2()}, \code{rcs()} or \code{bs()}. Set \code{center}
+inside those terms to choose it for them. See \strong{Shifting, scaling, and
 centering}.}
 
-\item{shift}{Value added to predictors before FP transformation.
-\code{NULL} chooses shifts automatically; \code{0} turns off automatic shifting.
-In \code{mfp2.default()}, use a named value such as \code{c(age = 20)} to set
-one column's shift. In formulas, a single unnamed value applies to every
-term that does not set its own; use \code{fp()} or \code{fp2()} for one term.
-Binary and linear predictors, and those using exact-zero handling,
-always have shift \code{0}. See \strong{Shifting, scaling, and centering}.}
-
-\item{df}{Maximum FP complexity: \code{1} allows linear only, \code{2} allows up
-to FP1, and \code{4} allows up to FP2. The default is \code{4}. Selection may
-choose a simpler form or omit the predictor. In \code{mfp2.default()}, use
-a named value such as \code{c(age = 2)} for one column. In \code{mfp2.formula()},
-the top-level value applies only to terms outside \code{fp()} or \code{fp2()};
-those terms default to \code{df = 4} unless set explicitly, for example
-\code{fp(age, df = 2)}. Predictors with few distinct values may be limited
-to a simpler form. See \strong{Fractional-polynomial model selection}.}
-
-\item{center}{If \code{TRUE} (default), center predictors after any FP or ACD
-transformation; \code{FALSE} leaves them uncentered. Continuous terms use
-their mean and binary terms use their lower observed value in the data.
-Centering does not change fitted values. In \code{mfp2.default()},
-use one logical value for all predictors or a named vector for selected
-columns; unspecified columns use \code{TRUE}. In \code{mfp2.formula()}, the
-top-level value applies only to terms outside \code{fp()} or \code{fp2()}; set
-\code{center} inside the term to change it for an \code{fp()} term.}
-
 \item{subset}{Optional observations used for model selection and fitting.
-Formula calls accept an expression evaluated in \code{data} and the formula
-environment. Matrix calls accept a logical vector or unique numeric/integer
-row positions. Automatic shift and scale values are estimated before the
-subset is applied. See the Subsetting section.}
+In a formula call, give an expression evaluated in \code{data} and then in the
+formula environment. In a matrix call, give a logical vector or unique row
+numbers. See \strong{Subsetting}.}
 
-\item{family}{Model family; default \code{"gaussian"}. Supported GLM families
-are \code{"gaussian"}, \code{"binomial"}, \code{"poisson"}, \code{"Gamma"}, and
-\code{"inverse.gaussian"}, supplied as a name, function, or family object.
-Quasi families are not supported. Use \code{\link[=negbin_family]{negbin_family()}} for
-negative-binomial models, choosing a \code{"log"} (default), \code{"sqrt"}, or
-\code{"identity"} link; \code{"negbin"} is shorthand for
-\code{negbin_family(link = "log")}. Use \code{"multinomial"} or
-\code{\link[=multinomial_family]{multinomial_family()}} for multinomial models;
-\code{"ordinal"} or \code{\link[=ordinal_family]{ordinal_family()}} for cumulative-link ordinal models;
-\code{"cox"} for Cox models; \code{\link[=survreg_family]{survreg_family()}} for parametric survival
-models; \code{\link[=finegray_family]{finegray_family()}} for Fine--Gray models; or \code{\link[=gee_family]{gee_family()}}
-for generalized estimating equations. GEE supports Gaussian,
-binomial, Poisson, and Gamma response families, but not
-negative-binomial responses.}
+\item{family}{Model family. Default \code{"gaussian"}. One of:
+\itemize{
+\item A standard GLM family: \code{"gaussian"}, \code{"binomial"}, \code{"poisson"},
+\code{"Gamma"} or \code{"inverse.gaussian"}. Give it as a name (upper or lower
+case), a function such as \code{poisson}, or a family object such as
+\code{binomial(link = "probit")}. A name or function uses the family's
+default link. A family object may use any link the family allows;
+see \code{\link[stats:family]{stats::family()}}. Quasi families are not allowed.
+For Gaussian, Gamma and inverse-Gaussian families, the dispersion
+is always estimated from the data. Supplying a fixed dispersion is
+not currently implemented. For Gamma models, the likelihood-ratio
+tests, AIC and BIC are based on the log likelihood returned by
+\code{glm()}, which uses a deviance-based dispersion estimate. The AIC
+and BIC used for selection also count the searched FP powers, so
+they can differ from \code{AIC()} on a \code{glm} fit of the same terms.
+\item \code{"cox"} for a Cox proportional-hazards model with a
+right-censored \code{\link[survival:Surv]{survival::Surv()}} response.
+\item A family specification from \code{\link[=negbin_family]{negbin_family()}},
+\code{\link[=multinomial_family]{multinomial_family()}}, \code{\link[=ordinal_family]{ordinal_family()}}, \code{\link[=survreg_family]{survreg_family()}},
+\code{\link[=finegray_family]{finegray_family()}} or \code{\link[=gee_family]{gee_family()}}. The names \code{"negbin"},
+\code{"multinomial"}, \code{"ordinal"}, \code{"survreg"} and \code{"finegray"} are
+shorthand for these with their default settings.
+}
+See \strong{Model families and responses} for the response each family
+needs.}
 
 \item{criterion}{Model-selection criterion: \code{"pvalue"}, \code{"aic"}, or
 \code{"bic"}. If \code{NULL} (default), \code{"aic"} is used for GEE models
-(\code{\link[=gee_family]{gee_family()}}) and \code{"pvalue"} for all other families. Supply
-\code{criterion = "pvalue"} explicitly to use robust Wald p-value selection for
-GEE models. With \code{"pvalue"}, \code{select} controls predictor
-inclusion and \code{alpha} controls FP functional form and spike-at-zero component
-comparisons. With \code{"aic"} or \code{"bic"}, the model with the lowest score is
-selected. For GEE models, \code{"aic"} and \code{"bic"} use quasi likelihood
-based scores; see \strong{Model selection criteria} for their definitions.}
+(\code{\link[=gee_family]{gee_family()}}) and \code{"pvalue"} for all other families. With \code{"pvalue"},
+\code{select} controls whether a predictor is kept and \code{alpha} controls the
+choice of its form. With \code{"aic"} or \code{"bic"}, the model with the lowest
+score is selected. See \strong{Generalized estimating equations} for the GEE
+scores.}
 
-\item{select}{Significance level for predictor inclusion when
-\code{criterion = "pvalue"}; default \code{0.05}. In \code{mfp2.default()}, a single
-value applies to all predictors. A named vector sets the selection level
-for the specified predictors; all others use the default of \code{0.05}. In
-\code{mfp2.formula()}, the top-level value applies only to terms outside
-\code{fp()} or \code{fp2()}; those terms each default to \code{0.05} unless set
-explicitly, for example \code{fp(x, select = 1)}. Under p-value selection,
-\code{select = 1} forces inclusion. For spike-at-zero terms, \code{select}
-controls initial inclusion; \code{alpha} controls subsequent component
-removal. \code{select} does not affect AIC or BIC selection; use \code{keep}
-to retain a term under those criteria.}
+\item{select}{Significance level for keeping a predictor when
+\code{criterion = "pvalue"}. Default \code{0.05}. In \code{mfp2.default()}, a single
+value applies to all predictors, and a named vector sets values for the
+named predictors. In a formula, this value applies to terms written
+without \code{fp()}, \code{fp2()}, \code{rcs()} or \code{bs()}. Those terms have their own
+\code{select} (default \code{0.05}). \code{select = 1} keeps the predictor in the model.
+\code{select} has no effect with AIC or BIC; use \code{keep} instead. For
+spike-at-zero terms, see \strong{Zero, catzero, and spike-at-zero modelling}.}
 
-\item{alpha}{Significance level for choosing between FP forms when
-\code{criterion = "pvalue"}; default \code{0.05}. A simpler form is chosen only
-when its comparison p-value is greater than \code{alpha}, so \code{alpha = 1}
-prevents this simplification. For spike-at-zero terms, \code{alpha} also
-controls tests that remove either component. In \code{mfp2.default()},
-a single value applies to all predictors. A named vector sets values
-for specified predictors; all others use \code{0.05}. In
-\code{mfp2.formula()}, the top-level value applies only to terms outside
-\code{fp()} or \code{fp2()}. Set \code{alpha} within \code{fp()} or \code{fp2()} to change it
-for those terms. \code{alpha} does not affect AIC or BIC selection.}
+\item{alpha}{Significance level for choosing between FP or spline forms
+when \code{criterion = "pvalue"}. Default \code{0.05}. A simpler form is chosen
+only when its comparison p-value is greater than \code{alpha}, so \code{alpha = 1}
+prevents simplification. In \code{mfp2.default()}, a single value applies to
+all predictors, and a named vector sets values for the named predictors.
+In a formula, this value applies to terms written without \code{fp()},
+\code{fp2()}, \code{rcs()} or \code{bs()}. Those terms have their own \code{alpha} (default
+\code{0.05}). \code{alpha} has no effect with AIC or BIC. For spike-at-zero terms,
+see \strong{Zero, catzero, and spike-at-zero modelling}.}
 
 \item{keep}{Character vector naming predictors to retain in the final
 model under any selection criterion. For a formula interface, use a
-predictor name  from the formula, such as \code{keep = "age"}. For a matrix
+predictor name from the formula, such as \code{keep = "age"}. For a matrix
 interface, use a column name from \code{x} or a name in \code{term_groups}. Keeping a
 predictor does not prevent selection of a simpler functional form.}
 
-\item{xorder}{Order in which predictors are examined during backfitting:
+\item{xorder}{Order in which predictors are examined during selection:
 \code{"ascending"} (default), \code{"descending"}, or \code{"original"}.
 To rank predictors, each is tested as a whole by removing it from
-the full starting model. \code{"ascending"} visits the smallest
+the full starting model. For GEE models, a robust Wald test in the full
+model is used instead. \code{"ascending"} visits the smallest
 p-value first, \code{"descending"} the largest, and \code{"original"} follows
 the input term order.}
 
 \item{powers}{Optional named list of candidate FP powers for individual
 predictors, for example \code{list(age = c(0, 1, 2))}. Predictors not named
-use \code{c(-2, -1, -0.5, 0, 0.5, 1, 2, 3)}, where \code{0} denotes a
-logarithm. Each list element must contain at least one finite numeric
-power; duplicate powers are removed. Use the predictor's column name
-as the list name. To allow only a linear effect, set \code{df = 1}. Powers
-supplied inside \code{fp()} or \code{fp2()} take precedence over this list.}
+use the default powers (see \strong{Fractional-polynomial model selection}).
+Each list element must contain at least one finite numeric power, and
+duplicate powers are removed. Use the predictor's column name as the list
+name. To allow only a linear effect, set \code{df = 1}. Powers supplied inside
+\code{fp()} or \code{fp2()} take precedence over this list. Powers cannot be given
+for spline terms. For predictors in \code{fixed_powers_vars}, the vector is
+the exact FP power tuple to fit, not a candidate set, and duplicates are
+kept.
+If a searched set of powers does not include 1, power 1 is added with a
+message so that the linear function is nested in the FP search. This
+applies under p-value, AIC and BIC selection. For example, \code{powers = 4}
+is searched as \{1, 4\}, so the FP2 candidates are (1, 1), (1, 4) and
+(4, 4). Fixed powers (\code{fixed_powers = TRUE} or \code{fixed_powers_vars}) are
+used exactly as supplied.}
 
-\item{ties}{Method for handling tied event times in Cox and Fine--Gray models.
-Supported values are \code{"efron"} (default) and \code{"breslow"}. \code{"exact"} is not
-supported. The argument has no effect for other families. See
-\code{\link[survival:coxph]{survival::coxph()}} for details.}
+\item{ties}{Method for tied event times in Cox and Fine--Gray models:
+\code{"efron"} (default) or \code{"breslow"}. Ignored for other families. See
+\strong{Survival models}.}
 
 \item{strata}{Optional stratification for Cox, parametric survival, and
 Fine--Gray models. In \code{mfp2.default()}, supply one stratum label per
 observation as a vector or factor. To stratify by several variables,
 supply a matrix or data frame with one variable per column. In
 \code{mfp2.formula()}, put \code{strata(...)} in the formula. The separate
-\code{strata} argument is deprecated for formula fits; if both are supplied,
-the formula term takes precedence.}
+\code{strata} argument is deprecated for formula fits. If both are supplied,
+the formula term takes precedence. See \strong{Survival models}.}
 
 \item{nocenter}{Numeric values that exempt a Cox or Fine--Gray predictor
 column from centering when every value in that column is among them.
@@ -230,16 +250,17 @@ The default, \code{c(-1, 0, 1)}, leaves indicator columns uncentered, as in
 centered. Ignored for other model families.}
 
 \item{acd_vars}{Character vector naming continuous columns of \code{x} to
-consider for approximate cumulative distribution (ACD) modelling.
-ACD functions are compared with simpler alternatives and need not be
-selected. Applies only to \code{mfp2.default()}; in formulas, use
-\code{fp(x, acd = TRUE)} or \code{fp2(x, acd = TRUE)}. See \strong{ACD modelling}.}
+consider for approximate cumulative distribution (ACD) modelling. Applies
+only to \code{mfp2.default()}. In formulas, use \code{fp(x, acd = TRUE)} or
+\code{fp2(x, acd = TRUE)}. Spline columns cannot use ACD. See \strong{ACD
+modelling}.}
 
-\item{ftest}{Logical. If \code{TRUE}, use F-tests for selection in ordinary
-Gaussian regression models when \code{criterion = "pvalue"}. These tests cover
-variable selection, functional-form selection, and spike-at-zero testing,
-and may improve small-sample behaviour. Default \code{FALSE}. Not applicable
-to GEE or other model families.}
+\item{ftest}{Logical; default \code{FALSE}. With \code{criterion = "pvalue"}, \code{TRUE}
+uses F-tests for selection in Gaussian models with identity link and
+estimated dispersion. For any other model, a warning is given and selection
+uses likelihood-ratio (chi-square) tests, or, for GEE models, the
+difference of robust Wald statistics. With \code{criterion = "aic"} or \code{"bic"},
+\code{ftest} has no effect. The initial covariate ordering is not affected.}
 
 \item{control}{Optional named list of model-fitting settings. If \code{NULL},
 the package uses its default settings for the selected model family.
@@ -247,44 +268,69 @@ The available settings depend on the model family: see
 \code{\link[stats:glm.control]{stats::glm.control()}} for ordinary GLMs, \code{\link[survival:coxph.control]{survival::coxph.control()}} for
 Cox and Fine--Gray models, \code{\link[survival:survreg.control]{survival::survreg.control()}} for parametric
 survival models, and \code{\link[geepack:geese.control]{geepack::geese.control()}} for GEE models.
-Multinomial models accept \code{maxit}, \code{reltol}, \code{abstol}, \code{trace}, and
-\code{MaxNWts}; ordinal models accept \code{maxit}, \code{eps}, \code{tol}, and \code{trace}.}
+Multinomial models accept \code{maxit} (default 1000), \code{reltol}, \code{abstol},
+\code{trace}, and \code{MaxNWts}; ordinal models accept \code{maxit}, \code{eps}, \code{tol}, and \code{trace}.}
 
-\item{zero_vars}{Names of nonnegative continuous predictors with exact zeros.
-Only positive values are transformed; zeros remain zero before centering.
-If a predictor is also in \code{acd_vars}, ACD is fitted using only its positive
-values. The shift is fixed at zero. Applies to \code{mfp2.default()} only; in
-formulas, use \code{fp(x, zero = TRUE)}. Negative values are rejected. See zero
-and spike-at-zero modelling section.}
+\item{zero_vars}{Names of nonnegative continuous predictors whose
+transformation is applied to positive values only, with zeros kept at
+zero. Applies only to \code{mfp2.default()}. In formulas, use
+\code{fp(x, zero = TRUE)}. Spline columns cannot use \code{zero_vars}. See
+\strong{Zero, catzero, and spike-at-zero modelling}.}
 
 \item{catzero_vars}{Names of nonnegative continuous predictors with exact
-zeros. Positive values are transformed, and a separate indicator for zero
-values is added to the model. This also enables \code{zero_vars} behavior for
-each predictor. Applies to \code{mfp2.default()} only; in formulas, use
-\code{fp(x, catzero = TRUE)}. Negative values are rejected. See the zero
-and spike-at-zero modelling section.}
+zeros. As for \code{zero_vars}, and a separate indicator for zero values is
+added to the model. Applies only to \code{mfp2.default()}. In formulas, use
+\code{fp(x, catzero = TRUE)}, \code{rcs(x, catzero = TRUE)} or
+\code{bs(x, catzero = TRUE)}. Spline columns may be named here. See
+\strong{Zero, catzero, and spike-at-zero modelling}.}
 
 \item{spike_vars}{Names of nonnegative continuous predictors to assess with
-spike-at-zero selection. The model may retain the transformed positive
-values, an indicator for zeros, or both. Selection uses two-stage tests
-when \code{criterion = "pvalue"} and compares candidate models when using AIC
-or BIC. Each group must meet \code{min_saz_prop}; binary predictors are
-ineligible. Ineligible requests are ignored. Applies to \code{mfp2.default()}
-only; in formulas, use \code{fp(x, spike = TRUE)}.}
+spike-at-zero selection. The model may keep the positive component, the
+zero indicator, both, or neither. Applies only to
+\code{mfp2.default()}. In formulas, use \code{fp(x, spike = TRUE)},
+\code{rcs(x, spike = TRUE)} or \code{bs(x, spike = TRUE)}. Spline columns may be
+named here. If a predictor is not eligible, \code{mfp2()} gives a warning and
+models it without spike-at-zero, keeping any \code{zero_vars} or
+\code{catzero_vars} setting. See \strong{Zero, catzero, and spike-at-zero
+modelling}.}
 
 \item{min_saz_prop}{Minimum proportion of observations required in each
 group (\code{x = 0} and \code{x > 0}) for spike-at-zero selection. Must be strictly
-between 0 and 0.5; default \code{0.10}. Predictors that do not meet this threshold
-are not assessed. In large samples, a lower threshold may still leave
-enough observations in each group.}
+between 0 and 0.5. Default \code{0.10}. Predictors that do not meet this
+threshold are modelled without spike-at-zero, with a warning. In large
+samples, a lower threshold may still leave enough observations in each
+group.}
 
-\item{force_max_fp_vars}{Names of predictors whose most complex permitted
+\item{force_max_fp_vars}{Names of predictors whose most complex allowed
 form should be kept in the model, regardless of the selection criterion.
-The maximum is set by \code{df}; when \code{df = 1}, it is a linear form. For an
-eligible predictor in \code{spike_vars}, both the zero indicator and the most
-complex permitted function of positive values are kept. Default \code{NULL}.
-Applies to \code{mfp2.default()} only; in formulas, use
-\code{fp(x, force_max_fp = TRUE)}.}
+The maximum is set by \code{df}, after any lowering for predictors with few
+distinct values. When it is \code{1}, the form is linear. For an eligible
+spike-at-zero predictor, the zero indicator is kept as well. Default
+\code{NULL}. Applies only to \code{mfp2.default()}. In formulas, use
+\code{fp(x, force_max_fp = TRUE)}. For a spline column, the maximum spline
+(and its zero indicator, when present) is kept. In formulas, use
+\code{rcs(x, force_max = TRUE)} or \code{bs(x, force_max = TRUE)}. Under p-value
+selection, \code{select = 1} and \code{alpha = 1} have the same effect.}
+
+\item{fixed_powers_vars}{Names of predictors whose FP powers are fixed by
+the user rather than estimated. Each must have its exact power tuple in
+\code{powers}, e.g. \code{powers = list(x = c(0, 1))} for FP2(0, 1); repeated
+powers such as \code{c(0, 0)} give repeated-power FPs and order does not matter.
+For a tuple of length \code{m}, \code{df} is set to \verb{2m}, but the term counts only
+\code{m} df (plus one for a zero indicator) in tests, AIC/BIC and \code{df_final},
+because no powers are estimated. The distinct-value limit on \code{df} does
+not apply, but a predictor needs more distinct values than it has powers.
+Only inclusion is tested: under p-value selection the function is
+compared with removal at \code{select}; \code{alpha} is used only in spike-at-zero
+stage 2. \code{keep}, \code{select = 1} or \code{force_max_fp_vars} keep the term.
+\code{zero_vars}, \code{catzero_vars} and \code{spike_vars} are allowed; \code{acd_vars},
+spline columns and \code{term_groups} columns are not. Choose the powers
+before seeing the data, otherwise tests and p-values are invalid. A shift
+(see \code{shift}) changes the fixed function. If the fixed function
+duplicates other columns of the model (for example \code{x^2} beside a
+predictor equal to \code{x^2}), \code{mfp2()} stops and names the duplicated
+variable. Default \code{NULL}. In formulas, use
+\code{fp(x, powers = c(0, 1), fixed_powers = TRUE)}.}
 
 \item{term_groups}{For \code{mfp2.default()}, an optional named list of columns
 to select and test together as one term. This is useful for dummy columns
@@ -292,27 +338,36 @@ representing a categorical predictor. For example,
 \code{list(race = c("raceB", "raceC"))} treats both columns as the predictor
 \code{race}. Grouped columns must be linear (\code{df = 1}) and cannot use ACD or
 zero, catzero, or spike-at-zero modelling. Columns not listed are handled
-individually.}
+individually. A column named in \code{splines} cannot also appear in
+\code{term_groups}.}
+
+\item{splines}{For \code{mfp2.default()}, the columns of \code{x} to model with
+splines. Use a named list of \code{\link[=rcs_spec]{rcs_spec()}} or \code{\link[=bs_spec]{bs_spec()}}, for example
+\code{list(age = bs_spec(df = 5), bmi = rcs_spec(df = 3))}, or a named
+character vector such as \code{c(age = "bs", bmi = "rcs")} for the
+default settings. Names must be numeric columns of \code{x}. Naming a spline
+column in \code{df} is an error. See \strong{Spline terms}.}
 
 \item{verbose}{Logical. If \code{TRUE}, print progress messages during model
-fitting. Default \code{TRUE}.}
+fitting, including candidate tables for RCS and B-spline terms. Their DF
+column counts coefficients in the complete fitted model. Default \code{TRUE}.}
 
-\item{fitter}{Backend for GLM candidate fits during the FP search.
-\code{"base"} (default) uses \code{\link[stats:glm.fit]{stats::glm.fit()}}; \code{"fastglm"} uses the
+\item{fitter}{Backend for GLM candidate fits during selection.
+\code{"base"} (default) uses \code{\link[stats:glm.fit]{stats::glm.fit()}}. \code{"fastglm"} uses the
 optional \code{fastglm} package. If \code{fastglm} is unavailable, ordinary GLMs
 use the base backend with a warning. Negative-binomial models
-always use \code{fastglm} and require it to be installed. Survival,
+always use \code{fastglm} and require version 0.1.5 or later. Survival,
 multinomial, ordinal, and GEE models use their own fitters and ignore
 this setting.}
 
 \item{id}{A subject or cluster identifier, with one value per observation.
 Use the same ID for observations from the same subject or cluster. IDs
-cannot be missing. Fine--Gray models require \code{id} for start--stop
-multi-state data; it is optional when there is one row per subject. GEE
-models always require \code{id} and group observations by cluster before
-fitting, preserving their order within each cluster. In formula fits,
-\code{id} is looked up first in \code{data}, then in the formula environment. It
-is not used by other model families.}
+cannot be missing. GEE models always require \code{id}. Fine--Gray models
+require it for start--stop multi-state data, and it is optional when
+there is one row per subject. Other families do not use it. Fitted
+values, residuals, and predictions without \code{newdata} are returned in the
+order of the rows used for fitting (after \code{subset}). In formula fits,
+\code{id} is looked up first in \code{data}, then in the formula environment.}
 
 \item{waves}{Optional index giving the order of repeated observations
 within each \code{id} cluster in GEE models. Supply one positive integer per
@@ -324,7 +379,11 @@ fits, \code{waves} is looked up first in \code{data}, then in the formula enviro
 \code{mfp2.default()}. Use \code{acd_vars} in matrix interface.}
 
 \item{formula}{For \code{mfp2.formula()}, a model formula. Use \code{\link[=fp]{fp()}} or \code{\link[=fp2]{fp2()}}
-to set variable-specific FP, ACD, zero, catzero, or SAZ options.}
+to set variable-specific FP, ACD, zero, catzero, or spike-at-zero
+options, and \code{\link[=rcs]{rcs()}} or \code{\link[=bs]{bs()}} for spline terms. See \strong{Spline terms}.
+Families that estimate an intercept do not support formulas containing
+\code{0} or \code{-1} to omit it; these formulas are rejected. Cox and Fine--Gray
+formulas are exempt because those models have no ordinary intercept.}
 
 \item{data}{For \code{mfp2.formula()}, a data frame containing the variables in
 \code{formula}.}
@@ -354,19 +413,33 @@ Logical value indicating whether the MFP selection algorithm converged.
 }
 
 \item{fp_terms}{
-A data frame with one row per model term. It records the MFP complexity
-setting (\code{df_setting}) separately from the initial and final model degrees
-of freedom (\code{df_initial} and \code{df_final}), together with selection settings,
-selected status, searched-FP identity (\code{searched_fp}),
-fractional-polynomial powers, the ACD, zero, catzero, and spike settings
-actually applied after validation and eligibility checks, and \code{prop_zero}
-for retained spike-at-zero terms.
+A data frame with one row per model term. Its columns include:
+\itemize{
+\item \code{df_setting}: the df used for the term, after any lowering
+for few distinct values.
+\item \code{df_initial} and \code{df_final}: the degrees of freedom of the term
+in the initial and final model.
+\item \code{select}, \code{alpha} and \code{selected}: the selection settings and
+whether the term is in the final model.
+\item \code{acd}, \code{zero}, \code{catzero}, \code{spike} and \code{spike_dec}: the
+settings actually used, after any were turned off with a warning.
+\code{prop_zero} gives the proportion of zeros for spike-at-zero terms.
+\item \code{power1}, \code{power2}, ...: the selected FP powers.
+\item \code{searched_fp}: \code{TRUE} when the final FP form was chosen from
+the FP candidates, so its power counts in the df, even if that
+power is 1. \code{FALSE} for a plain linear term.
+\item \code{fixed_powers}: \code{TRUE} for terms whose FP powers you set. Their
+\code{df_final} counts coefficients only.
+\item \code{spline_df}: for spline terms, the same value as
+\code{spline_selected_df}.
+}
 }
 
 \item{fp_powers}{
 A named list containing the selected fractional-polynomial powers for
-each model term. Terms excluded from the final model contain missing
-powers.
+each model term. Terms removed from the final model contain missing
+powers. For spline terms the entry is the selected number of spline
+coefficients instead (see \code{spline_selected_df}).
 }
 
 \item{transformations}{
@@ -400,6 +473,24 @@ component, \code{2} retains the continuous component only, and \code{3} retains
 the zero indicator only. Non-spike terms use the standard value \code{2}.
 }
 
+\item{spline_specs}{
+For models with spline terms, a named list with one entry per spline
+variable describing the fitted spline: its \code{type} (\code{"rcs"} or
+\code{"bs"}), maximum \code{df}, fixed \code{knots} (and \code{boundary_knots} for
+B-splines), the candidate coefficient counts, and its zero-indicator
+settings. Prediction and plotting reuse these knots. \code{rcs_specs} and
+\code{bs_specs} contain the entries of each type.
+}
+
+\item{spline_selected_df}{
+A named integer vector with the selected number of spline coefficients
+for each spline variable: \code{NA} if the variable was removed, \code{0} if only
+its zero indicator was retained, \code{1} for a linear effect, and larger
+values for a spline. \code{rcs_selected_df} and \code{bs_selected_df}
+contain the entries of each type, and \code{fp_terms$spline_df} reports the
+same values.
+}
+
 \item{call_mfp}{
 The call used to fit the model.
 }
@@ -413,20 +504,29 @@ Only documented components form part of the stable public interface. Other
 components may change between package versions.
 }
 \description{
-\code{mfp2()} selects predictors for a regression model and chooses a linear or
-fractional-polynomial form for each selected continuous predictor. It also
-supports approximate cumulative distribution (ACD) transformations for
-sigmoid-shaped relationships and spike-at-zero modelling for predictors
-with many exact zeros. Models can be specified with a formula and data frame
-or with a numeric predictor matrix and an outcome. Both interfaces use the
-same selection procedure. The formula interface is the preferred choice for
-most users because it handles categorical predictors automatically; the
-matrix interface requires them to be coded as numeric columns. Supported
-regression models include Gaussian, binomial, Poisson, Gamma, inverse
-Gaussian, negative binomial, multinomial, and ordinal models. For
-time-to-event outcomes, it supports Cox, parametric survival, and Fine--Gray
-competing-risks models. It also supports generalized estimating equations
-(GEE) for clustered data.
+\code{mfp2()} jointly selects predictors for a regression model and selects the
+functional form of each retained continuous predictor. For each continuous
+predictor, you can specify fractional polynomials (\code{\link[=fp]{fp()}}), restricted cubic
+splines (\code{\link[=rcs]{rcs()}}), or cubic B-splines (\code{\link[=bs]{bs()}}). The same multivariable
+procedure can exclude the predictor, retain a linear effect, or select a
+nonlinear form and its complexity within the specified family. This extends
+the original multivariable fractional polynomial (MFP) algorithm to support
+spline-based functional form selection. The package also supports approximate
+cumulative distribution (ACD) transformations for sigmoid-shaped relationships
+and spike-at-zero modelling for predictors with many exact zeros.
+Models can be specified with a formula and data frame or with a numeric
+predictor matrix and an outcome. Both interfaces use the same selection
+procedure. The formula interface is preferred for most users because it
+handles categorical predictors automatically. Continuous predictors not
+wrapped in \code{\link[=fp]{fp()}}, \code{\link[=rcs]{rcs()}} or \code{\link[=bs]{bs()}} are still assessed for nonlinearity,
+using the \code{df} argument (default 4). The matrix interface requires
+categorical predictors to be coded as numeric columns; use \code{term_groups}
+to treat related columns as one predictor.
+Supported regression models include Gaussian, binomial, Poisson, Gamma,
+inverse Gaussian, negative binomial, multinomial, and ordinal models.
+For time-to-event outcomes, \code{mfp2()} supports Cox, parametric survival,
+and Fine–Gray competing-risks models. It also supports generalized
+estimating equations (GEE) for clustered data.
 }
 \section{Methods (by class)}{
 \itemize{
@@ -458,12 +558,13 @@ the positive input after any shifting and scaling. The default candidate
 powers are \code{c(-2, -1, -0.5, 0, 0.5, 1, 2, 3)}.
 
 The \code{df} setting limits the maximum FP degree: \code{df = 1} allows only a
-linear effect, \code{df = 2} allows up to FP1, and the default \code{df = 4}
-allows up to FP2. Higher degrees can be allowed. Predictors with only
-two or three distinct values are restricted to \code{df = 1}. With four or
-five distinct values, a default or global \code{df} is capped at \code{2}, but
-an explicitly set predictor-specific value is retained. Selection may
-still omit a predictor or choose a simpler form. Predictors in \code{keep}
+linear effect, and \verb{df = 2m} allows up to FPm, so \code{df = 2} allows up to
+FP1 and the default \code{df = 4} allows up to FP2. The maximum is also
+limited by the number of distinct values: predictors with two or three
+distinct values are restricted to \code{df = 1}, and predictors with four or
+five are capped at \code{df = 2}. This applies whether \code{df} is the default or
+set for that predictor; a warning is given when a value you set is
+lowered. Selection may still omit a predictor or choose a simpler form. Predictors in \code{keep}
 cannot be omitted, but their functional forms may still be selected.
 A selected FP1 with power \code{1} has the same fitted basis as the fixed
 linear form, but retains the FP power-search degrees of freedom. The
@@ -483,15 +584,99 @@ See \code{vignette("mfp-methodology", package = "mfp2")} for methodological
 details.
 }
 
+\section{Spline terms}{
+
+A continuous predictor can be modelled with a restricted cubic spline or
+a cubic B-spline. In the formula interface, use \code{\link[=rcs]{rcs()}} or \code{\link[=bs]{bs()}}, for
+example \code{rcs(x, df = 3)}. In the matrix interface, use \code{splines} with a
+named list of \code{\link[=rcs_spec]{rcs_spec()}} or \code{\link[=bs_spec]{bs_spec()}}, for example
+\code{splines = list(age = bs_spec(df = 5), bmi = rcs_spec(df = 3))}; a named
+character vector such as \code{splines = c(age = "bs", bmi = "rcs")}
+uses the default settings. The default maximum \code{df} is 4 for RCS and 6
+for B-splines; when knots are supplied, \code{df} follows from them. A
+spline's \code{df} is its maximum number of coefficients: an RCS with
+\code{df = 4} has five knots, and a B-spline with \code{df = 6} has three interior
+knots. The global \code{df} argument of \code{mfp2()} does not apply to spline
+terms. With automatic knots, if the predictor has too few distinct values
+for the requested \code{df}, the maximum is lowered with a warning.
+
+Knots are placed once from the fitting observations, using the
+\code{rms::rcs()} rules for RCS and interior quantiles for B-splines, and are
+held fixed for every candidate and for prediction. Simpler candidates use
+nested subsets of these knots, added from the middle outwards one at a
+time (RCS candidates always keep both boundary knots). For \code{rcs(x, df = 4)}
+the candidates are linear and RCS with \code{df = 2}, \code{3}, and \code{4}; for
+\code{bs(x, df = 6)} they are linear and B-splines with \code{df = 4}, \code{5}, and \code{6}.
+Because each candidate is nested in the next, the tests below compare
+nested models: likelihood-ratio tests, F-tests with \code{ftest = TRUE}, or,
+for GEE models, the difference of the overall robust Wald statistics of
+two separately fitted models, with an approximate p-value (see the GEE
+section).
+
+With \code{criterion = "pvalue"}, the maximum spline is first tested against
+removal at level \code{select}; if it is not significant (and the predictor is
+not in \code{keep}), the predictor is removed. Otherwise it is tested against
+the linear form, and then against each smaller spline in increasing order
+of \code{df}, at level \code{alpha}; the first form that does not fit significantly
+worse than the maximum is selected, and the maximum is kept if all are
+significantly worse. With \code{"aic"} or \code{"bic"}, the candidate (including
+exclusion) with the lowest score is selected. To stop a spline predictor
+from being removed, list it in the \code{keep} argument of \code{mfp2()}; \code{rcs()}
+and \code{bs()} have no \code{keep} option. In a formula, \code{select} and \code{alpha} are
+set per term in \code{rcs()} or \code{bs()} (default \code{0.05}) and take precedence
+over the top-level values; in the matrix interface, the top-level
+\code{select} and \code{alpha} apply, and named values can target spline columns.
+
+The selected number of spline coefficients is stored in \code{fp_powers} and
+\code{spline_selected_df}; a value of \code{1} means a linear effect, and \code{0} means
+that only a zero indicator was retained.
+
+Spline terms may use \code{catzero} or \code{spike} handling for a nonnegative
+predictor with exact zeros; automatic knots are then placed using the
+positive values only. With \code{catzero}, the zero indicator is part of every
+retained form. With \code{spike}, p-value selection has two stages: stage 1
+selects the spline df as above with the indicator in every non-null
+model; stage 2 tests dropping the indicator (1 df) and dropping the
+spline (its selected df) at level \code{alpha}, keeps the component(s) whose
+removal is significant, and keeps the one with the lower BIC when neither
+is. With \code{"aic"} or \code{"bic"}, the spline-only, spline-plus-indicator and
+indicator-only forms all compete. A spike spline enters the backfitting
+cycles as linear plus indicator. \code{keep} prevents removal, but stage 2 can
+still retain only the indicator. The spline-only candidate gives the zero
+group the value at which every spline column is zero, so comparisons with
+it depend on the spline type; the model with the indicator treats the
+zeros and the positive values as two subpopulations. See \code{\link[=rcs]{rcs()}} for
+details.
+
+Spline terms are centered by default; set \code{center = FALSE} inside
+\code{rcs()} or \code{bs()} to leave a formula spline uncentered. They cannot use
+powers (including fixed powers), ACD, \code{zero} handling, shifting,
+scaling, \code{force_max_fp}, or \code{term_groups}. Spline calls must appear as
+standalone formula terms. With automatic knots, a predictor with fewer
+than five distinct values (positive values, for \code{catzero} or \code{spike}) is
+modelled as linear, with a warning; explicit knots that cannot be
+estimated give an error. \code{\link[=mfpi]{mfpi()}} does not support spline terms.
+\code{mfp2()} formulas take no interaction terms; use \code{\link[=mfpi]{mfpi()}} for
+interactions. B-splines are extrapolated as cubic polynomials beyond
+their boundary knots, whereas RCS terms are linear there. See \code{\link[=rcs]{rcs()}},
+\code{\link[=bs]{bs()}}, and \code{\link[=bs_spec]{bs_spec()}} for details.
+}
+
 \section{Formula and matrix interfaces}{
 
 For most users, the formula interface is the simpler choice:
 \code{mfp2(formula, data, ...)}. It handles factors automatically. Use \code{\link[=fp]{fp()}}
-or \code{\link[=fp2]{fp2()}} to set options for individual continuous predictors; other
-predictors, including those added with \code{.}, use the applicable top-level
-settings. An \code{fp()} term has its own default \code{select = 0.05}, so set
-\code{select} inside the term if a different value is needed. Formulas may
-also include \code{offset()} and, for survival models, \code{strata()}.
+or \code{\link[=fp2]{fp2()}} for fractional polynomials, or \code{\link[=rcs]{rcs()}} or \code{\link[=bs]{bs()}} for splines,
+to choose the form and set options for individual continuous predictors.
+Other predictors, including those added with \code{.}, use the \code{mfp2()}
+arguments such as \code{df}, \code{select} and \code{alpha}. Terms written with \code{fp()},
+\code{fp2()}, \code{rcs()} or \code{bs()} have their own \code{select} and \code{alpha} (default
+\code{0.05}), so set these inside the term if different values are needed.
+Formulas may also include \code{offset()} and, for survival models,
+\code{strata()}. Terms that create several columns, other than factors,
+\code{\link[=rcs]{rcs()}} and \code{\link[=bs]{bs()}} (for example \code{poly(x, 3)}, \code{splines::bs(x)} or \code{splines::ns(x)}), are not
+supported and give an error; use \code{term_groups} in the matrix interface
+for a fixed block of columns.
 
 The matrix interface, \code{mfp2(x, y, ...)}, takes a numeric predictor
 matrix. Categorical predictors must first be coded as numeric columns.
@@ -510,12 +695,16 @@ numeric outcomes, \code{"binomial"} for binary outcomes, \code{"poisson"} for co
 and \code{"Gamma"} or \code{"inverse.gaussian"} for positive numeric outcomes.
 Use \code{\link[=negbin_family]{negbin_family()}} for negative-binomial count regression with a
 \code{"log"}, \code{"sqrt"}, or \code{"identity"} link; \code{"negbin"} is shorthand for
-\code{negbin_family(link = "log")}. The first five also accept a GLM family
-function or object, so you can choose a link supported by \code{\link[stats:glm]{stats::glm()}}.
-Quasi families are not supported.
+\code{negbin_family(link = "log")}. The first five can also be given as a
+family with a link, for example \code{binomial(link = "probit")}, using any
+link supported by \code{\link[stats:glm]{stats::glm()}}. Quasi families are not supported.
 
-Binomial responses may be values from 0 to 1, a two-level factor, or a
-two-column matrix of success and failure counts. Poisson and negative-
+Binomial responses may be a two-level factor, a numeric vector with values
+between 0 and 1, interpreted as the proportion of successful cases (with the
+total number of cases given by \code{weights}), or a two-column matrix with the
+numbers of successes and failures. For a factor, the first
+level is failure and the second is success, as in \code{\link[stats:glm]{stats::glm()}}; this
+also applies to binomial GEE models. Poisson and negative-
 binomial responses must be nonnegative integer counts. Count matrices
 must contain at least one trial in every row.
 
@@ -527,8 +716,9 @@ Multinomial models also accept a matrix of counts by category. See
 For survival outcomes, use \code{"cox"} with a right-censored \code{\link[survival:Surv]{survival::Surv()}}
 response, \code{\link[=survreg_family]{survreg_family()}} for parametric survival regression, or
 \code{\link[=finegray_family]{finegray_family()}} for competing risks with a multi-state \code{Surv}
-response. The character values \code{"survreg"} and \code{"finegray"} use the
-respective default settings.
+response. \code{"survreg"} is shorthand for a Weibull model, and \code{"finegray"}
+takes the first event type as the event of interest; use the functions
+to choose otherwise.
 
 For clustered observations, use \code{\link[=gee_family]{gee_family()}} with a Gaussian,
 binomial, Poisson, or Gamma response family. The response follows the
@@ -541,21 +731,26 @@ Specify a GEE model with \code{\link[=gee_family]{gee_family()}}. The required \
 identifies clusters; the package groups their observations before fitting.
 The optional \code{waves} argument specifies visit order within clusters.
 \code{\link[=gee_family]{gee_family()}} sets the response family, working correlation,
-standard-error method, and scale settings. The final model is returned
-as a \code{geeglm} object.
+standard-error method, and the settings used for AIC and BIC selection.
+The final model is returned as a \code{geeglm} object.
 
 The default selection criterion for GEE models is \code{criterion = "aic"};
 all other families default to \code{criterion = "pvalue"}.
 
-With \code{criterion = "pvalue"}, selection uses approximate comparisons of
-overall robust Wald statistics, following Stata's \code{mfp: xtgee}
-calculation. During verbose fitting, the selection tables display
+With \code{criterion = "pvalue"}, GEE selection compares two separately fitted
+models using the difference of their overall robust Wald statistics. The
+p-value is approximate. The initial covariate ordering uses a robust Wald
+test of each term's coefficients in the full linear model. With
+\code{criterion = "aic"} or \code{"bic"}, GEE uses QICu or QBIC adjusted for the
+selected FP powers.
+
+The p-value comparisons follow Stata's \code{mfp: xtgee} calculation. During
+verbose fitting, the selection tables display
 \verb{Wald chi-sq} for candidates and \verb{Wald diff.} for comparisons. The robust
 covariance uses the finite-cluster correction \eqn{K/(K-1)}, where
 \eqn{K} is the number of clusters.
 
-With \code{criterion = "aic"} or \code{"bic"}, selection uses quasi-likelihood
-scores:
+The QICu and QBIC scores are
 
 \deqn{-2Q/\phi + 2p \quad\text{or}\quad -2Q/\phi + \log(n)p,}
 
@@ -564,12 +759,12 @@ reference dispersion shared by all comparisons, and \eqn{n} is the number
 of clusters by default (or observations if
 \code{gee_family(qbic_penalty = "observations")}).
 The reference dispersion is estimated once from a full model containing all
-predictors at their maximum allowed FP degrees, unless supplied through
-\code{gee_family(reference_dispersion = ...)}. Reference powers are fixed from
-the permitted sets before the one reference fit. Geepack continues to
-estimate scale for each GEE
-fit; that fitted scale is used for fitting and reporting, not for these
-information-criterion comparisons. \eqn{p} counts
+predictors at their maximum allowed FP degree or spline \code{df}, unless
+supplied through \code{gee_family(reference_dispersion = ...)}. Its FP powers
+are chosen from the allowed sets without fitting candidate models.
+geepack continues to estimate scale for each GEE fit; that fitted scale is
+used for fitting and reporting, not for these information-criterion
+comparisons. \eqn{p} counts
 mean-model coefficients, including the intercept, plus an allowance for
 selecting FP powers. The first is an MFP-adjusted QICu score; the second
 is a package-specific BIC-like score.
@@ -586,8 +781,9 @@ FP functions involving logarithms or non-integer or negative powers need
 positive inputs. By default, \code{mfp2()} adds a shift when needed and chooses
 a power-of-ten scale for ordinary FP predictors to keep values numerically
 manageable during selection. ACD predictors may be shifted but are not
-scaled. Use \code{shift = 0} or \code{scale = 1} to turn off the corresponding
-automatic step for ordinary FP predictors.
+scaled, and spline terms are never shifted or scaled. Use \code{shift = 0} or
+\code{scale = 1} to turn off the corresponding automatic step for ordinary FP
+predictors.
 
 Predictors with exact-zero handling (\code{zero}, \code{catzero}, or \code{spike}) that
 contain exact zeros are not scaled automatically (their automatic scale is
@@ -595,8 +791,11 @@ contain exact zeros are not scaled automatically (their automatic scale is
 transformed, so dividing by a scale factor would add a constant to
 logarithmic terms on the positive values only. That would make the
 selected powers depend on the arbitrary scale factor. Without scaling, FP
-selection compares the same models that are finally fitted. A scale you
-supply explicitly is still used.
+selection compares the same models that are finally fitted. For a
+predictor with exact zeros handled by \code{zero} or \code{spike}, the scale is
+fixed at 1 because a candidate model can omit the zero indicator, and a
+supplied scale other than 1 is ignored with a warning. With \code{catzero}, the
+indicator is always included, so a supplied scale is used.
 
 In \code{mfp2.default()}, a single unnamed value applies to all predictors.
 A named value applies only to the specified column: for example,
@@ -633,10 +832,10 @@ factor, give \code{keep} its name, not the names of its contrast columns:
 mfp2(y ~ age + race, data = dat, keep = "race")
 }
 
-Factors are not FP-transformed, and ACD and zero options do not apply
-to them. Ordered factors use their configured contrasts, which are
-polynomial by default. They are tested as a whole, rather than with a
-single trend test.
+Factors are not FP-transformed or modelled with splines, and ACD and zero
+options do not apply to them. Ordered factors use their configured
+contrasts, which are polynomial by default. They are tested as a whole,
+rather than with a single trend test.
 
 In the matrix interface, create the indicator or contrast columns yourself.
 Use \code{term_groups} to select columns representing one categorical predictor
@@ -663,8 +862,9 @@ ranks to transform predictor values to a scale between 0 and 1.
 In the matrix interface, specify predictors in \code{acd_vars}. In a formula,
 use \code{fp(x, acd = TRUE)}. Model selection considers ACD-based forms,
 ordinary fractional polynomials, a linear effect, and exclusion of the
-predictor. If the predictor has fewer than five distinct values, standard
-MFP is used instead. ACD predictors may be shifted but are not scaled.
+predictor. If the predictor has fewer than five distinct values, it is
+modelled as an ordinary FP term instead, with a warning. ACD predictors
+may be shifted but are not scaled.
 Selection uses the ACD function-selection procedure with
 \code{criterion = "pvalue"}; with \code{"aic"} or \code{"bic"}, candidate models are
 compared using the chosen criterion.
@@ -685,14 +885,17 @@ Three options are available for nonnegative predictors that contain
 exact zeros.
 
 \itemize{
-\item \code{zero} applies the continuous transformation to positive values
-only. Its value at zero is set to zero before centering.
-\item \code{catzero} transforms positive values in the same way as \code{zero}
-and adds a binary variable that equals 1 when the predictor is zero
-and 0 otherwise.
-\item \code{spike} uses the spike-at-zero selection algorithm to decide whether
-the final model includes the positive-value function, the zero indicator,
-both, or neither.
+\item \code{zero} applies the transformation to the positive values only.
+The resulting positive component is zero in the zero group (x = 0),
+before centering.
+\item \code{catzero} uses the same positive component and adds a binary
+indicator for the zero group (the zero indicator), equal to 1 when
+x = 0 and 0 when x > 0.
+\item \code{spike} uses the spike-at-zero selection algorithm to decide
+whether the final model keeps both the zero indicator and the
+positive component ("continuous + binary"), the positive component
+only ("continuous only"), the zero indicator only ("binary only"),
+or neither.
 }
 
 In the matrix interface, use \code{zero_vars}, \code{catzero_vars}, or \code{spike_vars}.
@@ -700,20 +903,32 @@ In a formula, use \code{fp(x, zero = TRUE)}, \code{fp(x, catzero = TRUE)}, or
 \code{fp(x, spike = TRUE)}. \code{catzero} includes \code{zero} handling. An eligible
 \code{spike} request includes both \code{catzero} and \code{zero} handling. If ACD is
 also requested, its transformation uses positive values only.
+For spline terms, use \code{rcs(x, catzero = TRUE)} or \code{bs(x, spike = TRUE)} in
+a formula, or \code{catzero_vars} and \code{spike_vars} in the matrix interface.
+The spline then describes the positive values only: its
+columns are zero at exact-zero rows (before centering), automatic knots
+are placed from the positive fitting values, and default B-spline boundary
+knots span the positive fitting values. \code{zero} alone cannot be used with
+spline terms and gives an error.
+\code{catzero} retains the indicator with each selected spline form. With
+\code{spike}, selection considers the spline plus indicator, the spline alone,
+the indicator alone, and exclusion. When spike is ineligible, only an
+explicitly requested \code{catzero} remains. See \strong{Spline terms}.
 
 Negative values cause an error and are never treated as zeros. These
-options do not apply to binary predictors. \code{zero} and \code{catzero} are
-ignored if the predictor has no exact zeros.
+options do not apply to binary predictors, and \code{zero} and \code{catzero} do
+not apply if the predictor has no exact zeros; in both cases they are
+turned off with a warning.
 
 Spike-at-zero selection requires at least \code{min_saz_prop} of observations
 with zero values and at least that proportion with positive values.
 The default is \code{0.10}. If either group is too small, spike-at-zero
-selection is skipped. Separately requested \code{zero} or \code{catzero} handling
-remains in effect. With \code{criterion = "pvalue"}, spike-at-zero selection uses
-a two-stage procedure controlled by \code{select} and \code{alpha}. With
-\code{criterion = "aic"} or \code{"bic"}, it uses a one-stage procedure that
-compares all candidate models directly. Further details on spike-at-zero
-modelling are given by Kipruto and Sauerbrei (2026).
+selection is skipped with a warning. Separately requested \code{zero} or
+\code{catzero} handling remains in effect. With \code{criterion = "pvalue"},
+spike-at-zero selection uses a two-stage procedure controlled by \code{select}
+and \code{alpha}. With \code{criterion = "aic"} or \code{"bic"}, it uses a one-stage
+procedure that compares all candidate models directly. Further details on
+spike-at-zero modelling are given by Kipruto and Sauerbrei (2026).
 }
 
 \section{Subsetting}{
@@ -722,6 +937,11 @@ When you use \code{subset}, \code{mfp2()} determines automatic shifts and scales
 from the full input data before selecting observations. Model selection
 and fitting then use only the selected observations. The result may
 differ from a fit where the data were subset before calling \code{mfp2()}.
+Zero handling (\code{zero}, \code{catzero} and \code{spike}) is decided on the selected
+observations: if they contain no exact zeros, the option is turned off
+with a warning. Spline knots are also placed using the selected
+observations. The limit on \code{df} for predictors with few distinct values is
+also based on the selected observations.
 
 In the formula interface, you can select rows using a column of \code{data}.
 For example, if \code{dat} has a column called \code{group}, this fits the model
@@ -732,8 +952,9 @@ mfp2(y ~ age, data = dat, subset = group == "A")
 }
 
 In the matrix interface, supply a logical vector or unique row numbers.
-The package applies the subset to \code{x}, \code{y}, \code{weights}, \code{offset}, and
-\code{strata} together. Row numbers retain the order you specify.
+The package applies the subset to \code{x}, \code{y}, \code{weights}, \code{offset},
+\code{strata}, \code{id}, and \code{waves} together. Row numbers retain the order you
+specify.
 
 Use \code{subset} when analyses of different groups should use shifts and
 scales determined from the same full dataset. For cross-validation or
@@ -747,8 +968,9 @@ Cox models require a right-censored \code{\link[survival:Surv]{survival::Surv()}
 \code{Surv(time, event)} with \code{0} for censoring and \code{1} for an event. For
 stratification, use \code{strata()} in a formula or the \code{strata} argument with
 matrix input. The separate \code{strata} argument in the formula interface is
-deprecated. Cox settings such as \code{ties}, \code{nocenter}, and \code{control} follow
-\code{\link[survival:coxph]{survival::coxph()}}.
+deprecated. Cox settings such as \code{nocenter} and \code{control} follow
+\code{\link[survival:coxph]{survival::coxph()}}; \code{ties} may be \code{"efron"} (default) or \code{"breslow"},
+but not \code{"exact"}.
 
 Parametric survival models use \code{\link[=survreg_family]{survreg_family()}} and return a \code{survreg}
 object. Here, \code{strata} allows separate scale parameters, as in
@@ -771,19 +993,34 @@ labels or be a matrix of counts, with one column per class. The first
 class is the reference; use \code{multinomial_family(reference = ...)} to
 choose another.
 
-For each continuous predictor, the selected FP powers are shared across
-classes, but each non-reference class has its own coefficients. Selection
-degrees of freedom account for both the class-specific coefficients and
-the search for shared powers. The final fit inherits from \code{multinom}.
+Each continuous predictor has one functional form for all classes, while
+each non-reference class has its own coefficients for that form:
+\itemize{
+\item For an FP term, the same FP powers are selected for all classes.
+The degrees of freedom used in selection count the coefficients of
+every non-reference class plus the search for the shared powers.
+\item For a spline term, the same spline \code{df} (and knots) is selected for
+all classes. The degrees of freedom used in selection count the spline
+coefficients of every non-reference class.
+}
+The final fit inherits from \code{multinom}.
 }
 
 \section{Ordinal models}{
 
-Use \code{\link[=ordinal_family]{ordinal_family()}} when the outcome has at least three categories
-with a meaningful order. An ordered factor specifies that order.
-Otherwise, numeric values are ordered from smallest to largest, and
-character values and unordered factor levels are ordered alphabetically.
-For example, to set the order of named categories:
+Use \code{family = "ordinal"} or \code{\link[=ordinal_family]{ordinal_family()}} when the outcome has at
+least three categories with a natural order, such as low, medium and high.
+
+The order of the categories is taken from the outcome as follows:
+\itemize{
+\item An ordered factor keeps its own level order.
+\item Numbers are ordered from smallest to largest.
+\item Text values and unordered factors are ordered alphabetically. The
+level order of an unordered factor is not used. A message shows the
+order that was applied.
+}
+
+To set the order yourself, make the outcome an ordered factor:
 
 \preformatted{
 severity <- factor(
@@ -793,15 +1030,14 @@ severity <- factor(
 )
 }
 
-The default \code{link = "logistic"} fits a proportional-odds model. It uses
-the same fitted function for each predictor when comparing higher outcome
-categories with lower ones. The final fit is an \code{orm} object and requires
-the optional \code{rms} package (version 7.0-0 or later). See \code{\link[=ordinal_family]{ordinal_family()}}
-for case weights, other links, and
-how to interpret coefficient signs.
+The default \code{link = "logistic"} fits a proportional-odds model. Each
+predictor has the same effect at every cut-point between lower and higher
+categories. The final fit is an \code{orm} object and needs the \code{rms} package,
+version 7.0-0 or later. See \code{\link[=ordinal_family]{ordinal_family()}} for case weights, other
+links, and how to interpret coefficient signs.
 }
 
-\section{Compatibility with the \code{mfp} package}{
+\section{Compatibility with the \code{mfp}, \code{splines} and \code{rms} packages}{
 
 Both \code{mfp} and \code{mfp2} provide \code{fp()}. In formulas passed to \code{mfp2()}
 or \code{mfpi()}, \code{fp()} always uses the \code{mfp2} version, even when both
@@ -811,6 +1047,10 @@ packages are loaded. \code{fp()} and \code{\link[=fp2]{fp2()}} are equivalent in
 fit1 <- mfp2(y ~ fp(x1) + fp(x2), data = dat)
 fit2 <- mfp2(y ~ fp2(x1) + fp2(x2), data = dat)
 }
+
+In the same way, \code{bs()} and \code{rcs()} in an \code{mfp2()} formula always use the
+\code{mfp2} versions, even when the \code{splines} or \code{rms} package is loaded.
+Writing \code{splines::bs(x)} or \code{rms::rcs(x)} in full gives an error.
 }
 
 \section{Convergence and inference}{
@@ -818,14 +1058,15 @@ fit2 <- mfp2(y ~ fp2(x1) + fp2(x2), data = dat)
 MFP selection usually converges within 2–4 cycles. With \code{verbose = TRUE},
 progress messages report when it converges. Lack of convergence involves
 oscillation between two or more models and is extremely rare. If selection
-does not converge within the allowed number of \code{cycles}, \code{mfp2()}
-returns the model obtained after the final cycle. Consider
-increasing \code{cycles}, changing \code{select} or \code{alpha}, or using
-\code{criterion = "aic"} or \code{"bic"}.
+does not converge within the allowed number of \code{cycles} (default 5),
+\code{mfp2()} gives a warning and returns the model obtained after the final
+cycle. Consider increasing \code{cycles}, changing \code{select} or \code{alpha}, or
+using \code{criterion = "aic"} or \code{"bic"}.
 
 Standard errors, confidence intervals, and p-values from the final model
 do not account for uncertainty from selecting predictors or their
-functional forms, including ACD and spike-at-zero selection.
+functional forms, including ACD, spline complexity, and spike-at-zero
+selection.
 }
 
 \examples{
@@ -850,11 +1091,36 @@ if (requireNamespace("ggplot2", quietly = TRUE)) {
 
 predict(fit_formula, newdata = prostate[1:5, ])
 
+# Mix a restricted cubic spline, a cubic B-spline, and an FP term.
+# select = 1 inside each term keeps the predictor and allows form selection
+fit_splines <- mfp2(
+  lpsa ~ rcs(age, df = 4, select = 1) + bs(cavol, df = 6, select = 1) +
+    fp(weight, select = 1),
+  data = prostate, verbose = FALSE
+)
+summary(fit_splines)
+predict(fit_splines, newdata = prostate[1:5, ])
+if (requireNamespace("ggplot2", quietly = TRUE)) {
+  spline_plots <- plot(fit_splines, terms = c("age", "cavol"),
+                       partial_only = TRUE)
+  print(spline_plots[["age"]])
+  print(spline_plots[["cavol"]])
+}
+
 # Matrix interface
 x <- as.matrix(prostate[, 2:8])
 y <- prostate$lpsa
 fit_matrix <- mfp2(x, y, verbose = FALSE)
 fit_matrix
+
+# Matrix interface with splines: name spline columns in `splines`.
+# Other columns remain FP or linear terms.
+fit_matrix_splines <- mfp2(
+  x, y,
+  splines = list(cavol = rcs_spec(df = 4), age = bs_spec(df = 5)),
+  verbose = FALSE
+)
+fit_matrix_splines$spline_selected_df
 
 # Named partial settings apply only to the named columns. Here age is fixed,
 # while shifts and scales for every other matrix column remain automatic.
@@ -875,7 +1141,7 @@ fit_acd_formula <- mfp2(
   verbose = FALSE
 )
 if (requireNamespace("ggplot2", quietly = TRUE)) {
-  plot(fit_acd_formula, terms = "cavol")[[1]]
+  plot(fit_acd_formula, terms = "cavol")
 }
 
 # Spike-at-zero modelling
@@ -902,7 +1168,7 @@ fit_spike_formula <- mfp2(
   verbose = FALSE
 )
 if (requireNamespace("ggplot2", quietly = TRUE)) {
-  plot(fit_spike_formula, terms = "exposure")[[1]]
+  plot(fit_spike_formula, terms = "exposure")
 }
 
 # Matrix interface
@@ -1026,7 +1292,8 @@ fit_inverse_gaussian <- mfp2(
 # Negative binomial uses the optional fastglm backend. `"negbin"` is
 # shorthand for negbin_family(link = "log"); see ?negbin_family for the
 # square-root and identity links.
-if (requireNamespace("fastglm", quietly = TRUE)) {
+if (requireNamespace("fastglm", quietly = TRUE) &&
+    utils::packageVersion("fastglm") >= "0.1.5") {
   fit_negbin <- mfp2(
     y_negbin ~ x1 + x2, data = family_data,
     family = "negbin",
@@ -1091,7 +1358,7 @@ fit_finegray <- mfp2(
 
 }
 \references{
-Royston, P. and Sauerbrei, W., 2008. \emph{Multivariable Model - Building:
+Royston, P. and Sauerbrei, W., 2008. \emph{Multivariable Model-Building:
 A Pragmatic Approach to Regression Analysis based on Fractional Polynomials
 for Modelling Continuous Variables. John Wiley & Sons.}\cr
 
@@ -1101,10 +1368,14 @@ generalized linear models. Biometrika, 73(1): 13--22.}\cr
 Pan, W., 2001. \emph{Akaike's information criterion in generalized
 estimating equations. Biometrics, 57(1): 120--125.}\cr
 
+Fine, J. P. and Gray, R. J., 1999. \emph{A proportional hazards model for
+the subdistribution of a competing risk. Journal of the American
+Statistical Association, 94(446): 496--509.}\cr
+
 Sauerbrei, W., Meier-Hirmer, C., Benner, A. and Royston, P., 2006.
 \emph{Multivariable regression model building by using fractional
 polynomials: Description of SAS, STATA and R programs.
-Comput Stat Data Anal, 50(12): 3464-85.}\cr
+Computational Statistics & Data Analysis, 50(12): 3464-3485.}\cr
 
 Royston, P. 2014. \emph{A smooth covariate rank transformation for use in
 regression models with a sigmoid dose-response function.
@@ -1116,7 +1387,8 @@ The Stata Journal, 16(1), pp.72-87.}\cr
 
 Sauerbrei, W. and Royston, P., 1999. \emph{Building multivariable prognostic
 and diagnostic models: transformation of the predictors by using fractional
-polynomials. J Roy Stat Soc a Sta, 162:71-94.}\cr
+polynomials. Journal of the Royal Statistical Society: Series A,
+162(1): 71-94.}\cr
 
 Sauerbrei, W., Kipruto, E. and Balmford, J., 2023. \emph{Effects of influential
 points and sample size on the selection and replicability of multivariable
@@ -1124,15 +1396,24 @@ fractional polynomial models. Diagnostic and Prognostic Research, 7(1), p.7.}\cr
 
 Becher, H., Lorenz, E., Royston, P. and Sauerbrei, W., 2012. \emph{Analysing
 covariates with spike at zero: a modified FP procedure and conceptual issues.
-Biometrical journal, 54(5), pp.686-700.}\cr
+Biometrical Journal, 54(5), pp.686-700.}\cr
 
 Lorenz, E., Jenkner, C., Sauerbrei, W. and Becher, H., 2019. \emph{Modeling exposures
 with a spike at zero: simulation study and practical application to survival data.
-Biostatistics & Epidemiology, 3(1), pp.23-37.}
+Biostatistics & Epidemiology, 3(1), pp.23-37.}\cr
+
+Royston, P. and Sauerbrei, W., 2007. \emph{Multivariable modeling with
+cubic regression splines: A principled approach. The Stata Journal, 7(1),
+pp.45-70.}\cr
+
+Harrell, F. E., 2015. \emph{Regression Modeling Strategies: With
+Applications to Linear Models, Logistic and Ordinal Regression, and
+Survival Analysis. 2nd edition. Springer.}
 }
 \seealso{
-\code{\link[=fp]{fp()}}, \code{\link[=fp2]{fp2()}}, \code{\link[=summary.mfp2]{summary.mfp2()}}, \code{\link[=coef.mfp2]{coef.mfp2()}}, \code{\link[=predict.mfp2]{predict.mfp2()}},
-\code{\link[=plot.mfp2]{plot.mfp2()}}, \code{\link[=get_selected_variable_names]{get_selected_variable_names()}}, \code{\link[=transform_vector_fp]{transform_vector_fp()}},
-\code{\link[=gee_family]{gee_family()}}, \code{\link[=multinomial_family]{multinomial_family()}}, \code{\link[=ordinal_family]{ordinal_family()}},
-\code{\link[=survreg_family]{survreg_family()}}, \code{\link[=finegray_family]{finegray_family()}}
+\code{\link[=fp]{fp()}}, \code{\link[=fp2]{fp2()}}, \code{\link[=rcs]{rcs()}}, \code{\link[=bs]{bs()}}, \code{\link[=rcs_spec]{rcs_spec()}}, \code{\link[=bs_spec]{bs_spec()}},
+\code{\link[=summary.mfp2]{summary.mfp2()}}, \code{\link[=coef.mfp2]{coef.mfp2()}}, \code{\link[=predict.mfp2]{predict.mfp2()}}, \code{\link[=plot.mfp2]{plot.mfp2()}},
+\code{\link[=get_selected_variable_names]{get_selected_variable_names()}}, \code{\link[=transform_vector_fp]{transform_vector_fp()}},
+\code{\link[=gee_family]{gee_family()}}, \code{\link[=negbin_family]{negbin_family()}}, \code{\link[=multinomial_family]{multinomial_family()}},
+\code{\link[=ordinal_family]{ordinal_family()}}, \code{\link[=survreg_family]{survreg_family()}}, \code{\link[=finegray_family]{finegray_family()}}
 }

@@ -108,10 +108,15 @@ has_rms <- requireNamespace("rms", quietly = TRUE) &&
 
 # Introduction to the `mfp2` package
 
-`mfp2` is a package that implements the multivariable fractional
-polynomial (MFP) approach to model selection. The MFP approach combines
-variable selection with the selection of suitable functional forms for
-continuous covariates.
+`mfp2` builds multivariable regression models by combining variable
+selection with the selection of functional forms for continuous
+covariates. The effect of a continuous covariate can be modelled by a
+fractional polynomial (FP), a restricted cubic spline or a cubic B-spline,
+and these can be combined in the same model. The package implements the
+multivariable fractional polynomial (MFP) approach and extends it to
+splines. For an overview of MFP models and their extensions, see Sauerbrei,
+Royston and Kipruto (2025). Splines are described in
+`vignette("splines", package = "mfp2")`.
 
 Compared with the original `mfp` package in R, `mfp2` provides a broader
 and more flexible implementation of fractional polynomial modelling. In
@@ -120,8 +125,8 @@ allows fractional polynomial functions of arbitrary degree, denoted FPm,
 where \(m = 1, \ldots, M\). The package also extends model selection
 beyond p-value based procedures by allowing selection using Akaike
 information criterion (AIC) and Bayesian information criterion (BIC).
-Additional functionality includes support for sigmoid relationships
-through the approximate cumulative distribution (ACD) transformation,
+Additional functionality includes restricted cubic and B-spline terms,
+support for sigmoid relationships through the approximate cumulative distribution (ACD) transformation,
 spike-at-zero (SAZ) modelling for semi-continuous covariates, and
 interaction modelling between categorical grouping variables and
 continuous, binary, or categorical covariates through `mfpi()`. These extensions are implemented
@@ -137,7 +142,7 @@ and an outcome variable `y`. In `mfp2`, ACD modelling is available
 through the main `mfp2()` function.
 
 The `mfp2()` function implements spike-at-zero (SAZ) modelling for semi-continuous
-covariates with a point mass at zero. An SAZ covariate has two potential components: a binary indicator distinguishing zero from positive values and an FP or linear function applied to
+covariates with a point mass at zero. An SAZ covariate has two potential components: a binary indicator distinguishing zero from positive values and an FP, spline or linear function applied to
 positive values. With p-value selection, a two-stage procedure is used. Stage 1 
 determines whether to retain the covariate and selects the function for its 
 positive values, with the binary indicator included in each candidate model 
@@ -187,15 +192,21 @@ are available in `mfp2()`.
 
 Ordinary GLM families can be supplied as a name, function, or family object.
 For example, `binomial(link = "probit")` changes the binomial link.
-`"multinomial"` and `"ordinal"` are shorthand alternatives to the
-corresponding family constructors. Quasi-likelihood GLM families are not
-supported.
+`"multinomial"` and `"ordinal"` can be used instead of
+`multinomial_family()` and `ordinal_family()` when the default settings are
+suitable. Use the functions to choose the reference category or the link.
+Quasi-likelihood GLM families are not
+supported. For Gaussian, Gamma and inverse-Gaussian families, the
+dispersion is always estimated from the data. Supplying a fixed dispersion
+is not currently implemented.
 
-Negative-binomial models require `fastglm` package. Ordinal models require the
+Negative-binomial models require the `fastglm` package, version 0.1.5 or
+later. If the data show no overdispersion, the negative-binomial fit is the
+Poisson limit and theta is reported as `Inf`. Ordinal models require the
 optional `rms` package, version 7.0-0 or later. GEE models use `geepack`;
 their cluster identifiers are supplied through `id` and measurement order,
-when needed, through `waves`. Rows belonging to each cluster must be
-contiguous.
+when needed, through `waves`. Rows of the same cluster need not be
+adjacent; `mfp2()` groups them by `id`.
 
 These are the families supported by `mfp2()`. The interaction function
 `mfpi()` supports the ordinary GLM, negative-binomial, multinomial, ordinal,
@@ -207,7 +218,8 @@ models.
 We recommend the **formula interface** for most analyses because it is
 easier to use and handles categorical predictors automatically. Supply a
 formula and a data frame, use `fp()` for continuous predictors whose FP
-settings you want to specify, and include factors directly. The formula
+settings you want to specify, `rcs()` or `bs()` for spline terms, and
+include factors directly. The formula
 interface constructs the numeric model matrix and assesses each
 categorical predictor as a complete term.
 
@@ -219,9 +231,11 @@ available. Categorical predictors must be encoded numerically, with
 Both interfaces use the same MFP fitting machinery. We give one short
 matrix example below and use formulas for the remaining analyses.
 
-The package also includes several example datasets. We will illustrate
-working with `mfp2` using the prostate dataset. Details about the
-dataset are found in the book by Royston and Sauerbrei (2008) and on the
+The package also includes several example datasets. Most examples in this
+guide use the `prostate` data. The `art` data illustrate categorical
+variables, and the `gbsg` data illustrate survival models. Some examples use
+simulated data. Details about the three datasets are found in the book by
+Royston and Sauerbrei (2008) and on the
 [MFP website](https://mfp.imbi.uni-freiburg.de/).
 
 The current authors of `mfp2` are Edwin Kipruto, Michael Kammer, Patrick
@@ -234,15 +248,13 @@ Stata programs MFP and MFPA.
 
 # Estimation algorithm
 
-The estimation algorithm used in `mfp2` processes covariates
-sequentially using a backfitting approach. First, assuming linear
-effects for all covariates, the algorithm calculates the p-value for
-each covariate using likelihood-ratio tests for likelihood-based models
-(or Gaussian F-tests when requested). GEE models use Wald-based comparisons. The covariates are then
-ordered according to these p-values. By default, they are arranged in
-decreasing order of statistical significance (i.e. ascending order of
-p-values), so that covariates with stronger evidence of association are
-considered before those with weaker evidence. This ordering may help
+The algorithm uses backfitting to update one covariate at a time. The
+initial visiting order comes from a test of each term in the full linear
+model. For likelihood-based models, this is a likelihood-ratio test
+comparing the full model with the model that omits the term. For GEE
+models, it is a robust Wald test of the term's coefficients in the full
+model, so no reduced models are fitted. The `ftest` option affects only
+the later selection tests. This ordering may help
 reduce difficulties in model fitting arising from collinearity or, more
 generally, from concurvity among covariates (StataCorp, 2023).
 Alternative ordering options are available in the `mfp2` package. The
@@ -254,33 +266,37 @@ although subject-matter knowledge may sometimes justify a different
 ordering.
 
 For a nonlinear FP candidate, the program estimates a shift when positivity
-is required and scales the shifted covariate before the first cycle. Shifts are
-forced to zero for linear, binary, `zero`, `catzero`, and retained `spike`
-terms. After selection, the final basis is expressed as a function of the
-shifted-but-unscaled predictor, such as $\phi(x + s)$; the coefficient must be
-interpreted with that basis and is not generally a coefficient of the raw
-untransformed $x$. Further details on shifting
+is required and scales the shifted covariate before the first cycle. No shift
+is applied to linear or binary terms, to `zero` or `catzero` terms, or to
+`spike` terms that are eligible for spike-at-zero modelling. Spline terms are
+neither shifted nor scaled. After an FP has been selected, the scaling is
+removed and the function is expressed on the original scale of the covariate,
+as $\phi(x)$, or as $\phi(x + s)$ if a shift $s$ was needed. For example, if the log function is selected, the model
+contains the term $\beta \log(x)$, or $\beta \log(x + s)$ if $x$ was
+shifted. Further details on shifting
 and scaling are provided in the section on [shifting and scaling of
 covariates](#shifting-scaling).
 
-During the initial cycle, the algorithm determines the best-fitting FP
-function for the first covariate in the ordered list, adjusting for all
-other covariates and initially assuming linear effects for continuous
-covariates. The selected powers for this covariate are retained, and the
-same procedure is then applied sequentially to the remaining covariates.
-The first cycle ends after all covariates have been processed. At this
-stage, some covariates may have been eliminated, while the selected
-continuous covariates may have been assigned linear or FP functions up to
-the maximum degree allowed by their specified degrees of freedom.
+During the initial cycle, the algorithm starts with the first covariate in
+the ordered list and selects its functional form. This is an FP or a spline,
+as specified by the user. The model adjusts for all other covariates, and
+continuous covariates are initially assumed to have linear effects. The selected FP powers or spline degrees
+of freedom for this covariate are retained, and the same procedure is then
+applied sequentially to the remaining covariates. The first cycle ends after
+all covariates have been processed. At this stage, some covariates may have
+been eliminated, while the selected continuous covariates may have been
+assigned linear, FP or spline functions up to the maximum complexity allowed
+by their specified degrees of freedom.
 
 The model obtained at the end of the first cycle provides the starting
 point for the next cycle. Subsequent cycles proceed in the same way as
-the first cycle, except that the selected powers from the previous cycle
-are retained for all covariates other than the one currently being
-evaluated.
+the first cycle, except that the FP powers and spline degrees of freedom
+selected in the previous cycle are retained for all covariates other than
+the one currently being evaluated. The regression coefficients are
+re-estimated in each model.
 
-Updating of covariate inclusion and FP functions continues over
-successive cycles until the set of selected covariates and their
+Updating of covariate inclusion, FP powers and spline degrees of freedom
+continues over successive cycles until the set of selected covariates and their
 corresponding functional forms remain unchanged from one cycle to the
 next. At this point, the MFP algorithm is considered to have converged.
 In practice, convergence usually occurs within two to four cycles.
@@ -355,12 +371,16 @@ settings supplied to `mfp2()`. With the default `df = 4`, eligible
 continuous predictors can have linear, FP1, or FP2 functions.
 See [Setting degrees of freedom](#df_vars).
 
+To model a continuous predictor with a spline instead, use `rcs()` or `bs()`,
+for example `rcs(age, df = 4)`. Unlike FPs, splines must be requested
+explicitly. See [Restricted cubic and B-spline terms](#spline-terms).
+
 Binary and categorical predictors do not require FP transformations.
 Binary variables are automatically assigned `df = 1`. A factor should
 be included directly rather than wrapped in `fp()`; wrapping a factor
 produces an error. See [Handling categorical variables](#handling-categorical).
 
-## A short matrix-interface example
+## A short matrix-interface example {#matrix-interface-example}
 
 For an existing numeric design matrix, supply `x` and `y` directly and
 omit the intercept column. With one predictor, use `drop = FALSE` to
@@ -382,9 +402,51 @@ categorical predictor as a whole. For the matrix interface, create the
 dummy variables yourself. Use `term_groups` to identify which columns
 belong to the same categorical predictor so they are selected together.
 
+The following example uses the `art` data with continuous, binary, ordinal
+and nominal predictors:
+
+```{r matrix-term-groups}
+data("art")
+x_art <- with(art, cbind(
+  x1, x5, x6,                   # continuous
+  x2,                           # binary
+  x4_2 = as.numeric(x4 >= 2),   # ordinal: category 2 or 3
+  x4_3 = as.numeric(x4 >= 3),   # ordinal: category 3
+  x9_2 = as.numeric(x9 == 2),   # nominal: category 2
+  x9_3 = as.numeric(x9 == 3)    # nominal: category 3
+))
+
+fit_groups <- mfp2(
+  x_art, art$y,
+  term_groups = list(x4 = c("x4_2", "x4_3"), x9 = c("x9_2", "x9_3")),
+  verbose = FALSE
+)
+fit_groups$fp_terms[, c("df_initial", "df_final", "selected")]
+```
+
+The dummy variables for the ordinal predictor `x4` compare category 2 with
+1, and 3 with 2. Those for the nominal predictor `x9` compare categories 2
+and 3 with category 1. Each categorical predictor has one row in the output
+and is selected or excluded as a whole. Only the continuous predictors `x1`,
+`x5` and `x6` are considered for FP functions. See
+[Handling categorical variables](#handling-categorical) for more details.
+
 To specify settings for individual predictors, use named vectors whose
-names match the columns of `x`. For example, `df = c(age = 2)` sets the
-maximum complexity for `age` to FP1.
+names match the columns of `x`. For example:
+
+```{r matrix-named-settings, eval=FALSE}
+mfp2(
+  x, y,
+  df = c(age = 2, weight = 1, cavol = 4),
+  select = c(age = 1, svi = 0.10),
+  verbose = FALSE
+)
+```
+
+Here `df` allows up to FP1 for `age`, only a linear function for `weight`,
+and up to FP2 for `cavol`. The `select` values keep `age` in the model and
+use a significance level of 0.10 for `svi`. Predictors that are not named use
+the default settings.
 
 # Shifting and scaling of covariates {#shifting-scaling}
 
@@ -406,7 +468,11 @@ are not scaled automatically. Their zeros stay at zero while only the positive
 values are transformed, so dividing by a scale factor would shift logarithmic
 terms for the positive values only and could change which powers are selected.
 Keeping these variables unscaled means that power selection compares the same
-models that are finally fitted. A scale supplied explicitly is still used.
+models that are finally fitted. For a predictor with exact zeros handled
+by `zero` or `spike`, the scale is fixed at 1 because a candidate model can
+omit the zero indicator, and a supplied scale other than 1 is ignored with
+a warning. With `catzero`, the indicator is always included, so a supplied
+scale is used.
 
 Shifting and scaling are performed automatically. Users do not need to
 calculate these values before fitting the model.
@@ -469,30 +535,36 @@ the domain requirements of logarithmic, negative, and fractional powers.
 
 ## Centering and prediction on the original predictor scale
 
-Shifting and scaling are preprocessing operations used while candidate FP or ACD
-functions are estimated. Centering is applied later, after the functional form
-has been selected. With `center = TRUE`, each selected transformed continuous
-term is centered on its mean in the fitted sample. For a zero-handled FP or ACD
-term, the uncentered basis is first set to zero at exact-zero observations. Its
-mean is then computed over the complete fitted sample and subtracted from every
-row, including the exact-zero rows. Centering therefore changes the intercept
-parameterisation but not fitted values. Binary terms are centered by subtracting
-their lower observed value.
+Shifting and scaling are preprocessing operations applied before the
+estimation of FP or ACD functions. Once a function has been selected, the
+scaling is removed, whereas any shift is retained in the final function.
+Spline terms are neither shifted nor scaled.
 
-The fitted object records the shift, scale, and centering values. Consequently,
-new observations passed to `predict.mfp2()` should be supplied on the original
-predictor scale. The fitted preprocessing operations are reapplied internally;
-users should not manually shift, scale, transform, or center `newdata`.
+Centering is performed after the functional form has been selected. With
+`center = TRUE`, each transformed column, including those of linear and
+spline terms, is centered on its mean in the fitted sample. For terms
+specified with `zero`, `catzero` or `spike`, the transformed value is set to
+zero for observations with a covariate value of zero. The mean is then
+calculated over all observations, including those with a value of zero.
+Binary variables are centered by subtracting the lower observed value.
+Centering affects the intercept but leaves the fitted values unchanged.
+
+The shifts, the centering values and the knots of spline terms are stored in
+the fitted object and applied automatically by `predict()`. New observations
+should therefore be supplied on the original scale of the covariates, and
+`newdata` should not be shifted, scaled, transformed or centered beforehand.
 
 ## Subsetting and analysis populations {#subsetting-analysis-populations}
 
-The `subset` argument has a deliberately different role from subsetting the data
-before calling `mfp2()`. When shift or scale values are estimated automatically,
-`mfp2()` estimates them from the full input data first. It then applies `subset`
-and performs model selection and final fitting on the retained observations.
-This permits several subgroup models to use the same covariate transformations.
-For example, models for women and men may be fitted separately while using shift
-and scale values estimated from the same combined data set.
+The `subset` argument restricts model selection and fitting to selected
+observations. This differs from subsetting the data before calling `mfp2()`:
+automatic shift and scale values are estimated from the full data, before the
+subset is applied. Several subgroup models can therefore use the same
+covariate transformations, for example when separate models are fitted for
+women and men. All other data-dependent settings are determined from the
+selected observations. These include the knots of spline terms, the handling
+of zeros, and the maximum degrees of freedom of predictors with few distinct
+values.
 
 In the formula interface, a subset expression is evaluated once using ordinary
 formula lookup: names are resolved first from columns of `data` and then from the
@@ -503,7 +575,7 @@ keep_rows <- seq_len(nrow(prostate)) %% 2L == 0L
 
 mfp2(lpsa ~ fp(age) + fp(cavol), data = prostate, subset = age >= 60)
 mfp2(lpsa ~ fp(age) + fp(cavol), data = prostate, subset = keep_rows)
-mfp2(lpsa ~ fp(age) + fp(cavol), data = prostate, subset = c(10, 3, 8, 15, 20))
+mfp2(lpsa ~ fp(age) + fp(cavol), data = prostate, subset = 1:60)
 ```
 
 Numeric row positions must be unique. Their supplied order is retained
@@ -514,30 +586,36 @@ such as `subset = x[, "age"] >= 60`.
 
 Observation-level `weights`, external `offset` values, and matrix-interface
 `strata` must remain aligned with the original rows, even when a subset is used.
-The argument should not be used to delete missing observations or to define
-cross-validation folds. Prepare those analysis data explicitly before fitting.
+The argument should not be used to exclude observations with missing values,
+because missing values are not allowed even in rows outside the subset. It
+should also not be used to define cross-validation folds, because the shift
+and scale values would then be estimated from the full data, including the
+observations left out. In both cases, prepare the data before fitting.
 
 ### Factors and grouped terms after subsetting
 
-Subsetting may remove all observations from some factor levels. In formula
-fits, `mfp2()` drops these unused levels. With default contrasts, it then
-creates the numeric columns needed to represent the remaining levels.
-At least two levels must remain.
+Subsetting may remove all observations of some factor levels. In the formula
+interface, `mfp2()` drops the unused levels and constructs the contrast
+columns from the remaining levels, provided that the factor uses the default
+contrasts. At least two levels must remain. If the reference level is
+removed, the first remaining level becomes the reference category.
 
-If you have assigned custom contrasts to a factor, these specify how its
-levels are represented by numeric columns. They are kept when all levels
-remain after subsetting. If any levels are removed, `mfp2()` stops.
-You must then update the contrasts to match the remaining levels.
+Custom contrasts assigned to a factor are retained if all of its levels
+remain after subsetting. If any level is removed, `mfp2()` stops with an
+error, because the contrasts no longer match the levels. In this case, select
+the observations and remove the unused levels with `droplevels()` before
+fitting, and then assign contrasts for the remaining levels.
 
-The matrix interface uses the numeric columns you supply. It cannot
-recreate factor levels or their coding. If subsetting makes columns
-within a `term_groups` group redundant, `mfp2()` stops because the
-group can no longer be fitted as supplied.
+In the matrix interface, `mfp2()` uses the numeric columns as supplied and
+cannot reconstruct factor levels or their coding. If subsetting makes columns
+within a `term_groups` group redundant, `mfp2()` stops with an error. The
+matrix should then be constructed from the selected observations.
 
 # Setting degrees of freedom for each variable {#df_vars}
 
-The `df` argument controls the maximum fractional polynomial (FP)
-complexity allowed for a continuous predictor.
+The `df` argument controls the maximum complexity of the fractional
+polynomial (FP) function allowed for a continuous predictor. Values greater
+than 1 must be even.
 
 | `df` | Most complex function allowed |
 |------|-------------------------------|
@@ -556,23 +634,77 @@ selection degrees of freedom: one for selecting its power and one for
 estimating its coefficient. An FP2 function therefore uses four selection
 degrees of freedom.
 
-In multinomial models, the selected powers are shared across response
-categories, but each non-reference category has its own coefficients.
-Model comparisons account for both these coefficients and the search for
-shared powers. The `df` settings in the table still control the maximum
-FP complexity.
+In multinomial models, the FP powers are shared across the response
+categories, whereas each non-reference category has its own regression
+coefficients. Consider an outcome with three categories, A, B and C, with A
+as the reference. If an FP1 function with power $p$ is selected for $x$, the
+model contains
 
-You can set a different limit for each predictor using
-`fp(x, df = value)` in the formula interface or a named vector such as
-`df = c(x = value)` in the matrix interface.
+- $\beta_B x^p$ for category B versus A, and
+- $\beta_C x^p$ for category C versus A.
 
-Predictors with few distinct values are subject to the following rules:
+The power $p$ is the same in both, but $\beta_B$ and $\beta_C$ differ. This
+function therefore uses three degrees of freedom: one for the estimated power
+and two for the coefficients. Model comparisons use the following values for
+this example:
+
+| Function | Setting | Number of estimated powers | Number of coefficients | Degrees of freedom |
+|----------|----------|---------------------|---------------------|---------------------|
+| Linear | `df = 1` | 0 | 2 | 2 |
+| FP1 | `df = 2` | 1 | 2 | 3 |
+| FP2 | `df = 4` | 2 | 4 | 6 |
+
+The `df` setting still controls only the maximum FP complexity: `df = 4`
+allows up to FP2, irrespective of the number of response categories. See
+[Multinomial regression](#multinomial-regression) for a fitted model.
+
+**The `df` argument of `mfp2()` is used only for FP terms and never for spline
+terms.** The degrees of freedom of a spline are specified within `rcs()` or
+`bs()` and denote the maximum number of spline coefficients. See
+[Restricted cubic and B-spline terms](#spline-terms).
+
+In the formula interface, the `df` argument of `mfp2()` applies to continuous
+predictors written without `fp()`. The maximum FP complexity for an
+individual predictor is specified using `fp(x, df = value)`; `fp(x)` without
+`df` uses the default of `4`. In the matrix interface, a single value applies
+to all predictors, and a named vector such as `df = c(x = value)` sets the
+maximum FP complexity for individual predictors.
+
+The following call shows where each `df` is specified:
+
+```{r df-argument-example}
+fit_df <- mfp2(
+  lpsa ~ rcs(age, df = 3) + cavol + fp(weight),
+  data = prostate,
+  df = 2,              # the df argument of mfp2()
+  verbose = FALSE
+)
+fit_df$fp_terms[, "df_initial", drop = FALSE]
+```
+
+The argument `df = 2` of `mfp2()` sets the maximum FP complexity for `cavol`.
+It has no effect on the spline term for `age`, which uses `df = 3` as
+specified in `rcs()`. The term `fp(weight)` uses its own default of `4`.
+
+FP terms for predictors with few distinct values are subject to the following
+rules:
 
 - With 2–3 distinct values, `df` is set to `1`, even if a higher
   predictor-specific value is supplied.
-- With 4–5 distinct values, a default or global `df` setting is capped
-  at `2`; a predictor-specific setting overrides this cap.
+- With 4–5 distinct values, `df` is capped at `2`, even if a higher
+  predictor-specific value is supplied.
 - With 6 or more distinct values, the requested `df` is retained.
+
+A warning is issued if a value specified by the user is lowered. When
+`subset` is used, the distinct values are counted in the selected
+observations.
+
+These rules do not apply to spline terms. With automatic knot placement, a
+spline requires at least five distinct values, or five distinct positive
+values if a zero indicator is used (`catzero` or `spike`); otherwise, a linear
+function is used. With five or more, the degrees of freedom are lowered if
+there are too few distinct values for the requested number of knots. A warning
+is issued in both cases.
 
 These restrictions reduce the complexity allowed for predictors with
 limited variation. The following example allows up to FP1 for `age`, up to FP2 
@@ -597,18 +729,144 @@ df = c(age = 2, cp = 1)
 Unspecified ordinary predictor columns start with the default of `4`,
 subject to the restrictions above.
 
-Continuous predictors do not need to be wrapped in `fp()` to be
-considered for FP modelling. For example, the following call uses the
-default maximum complexity, adjusted for the number of distinct values:
+# Restricted cubic and B-spline terms {#spline-terms}
 
-```{r default-predictor-df, eval=FALSE}
-mfp2(
-  lpsa ~ age + svi + pgg45 + cavol + weight + bph + cp,
-  data = prostate,
-  family = gaussian()
+FP and spline terms can be combined in the same model, and different
+covariates can use different types of splines. This section gives a brief
+introduction; for details, see `vignette("splines", package = "mfp2")`.
+
+For each covariate, the user specifies whether an FP or a spline is
+considered; `mfp2()` does not compare the two. The term `rcs(x)` specifies a
+restricted cubic spline, which is linear beyond the boundary knots, and
+`bs(x)` specifies a cubic B-spline. The `df` argument within these terms sets
+the maximum number of spline coefficients, excluding the intercept, with
+defaults of 4 for `rcs()` and 6 for `bs()`. For example, the following
+formula combines an FP and both types of splines:
+
+```r
+y ~ fp(x1) + rcs(x2, df = 4) + bs(x3, df = 6)
+```
+
+For each spline term, the algorithm selects between omission, a linear
+effect and splines of increasing complexity up to the maximum `df`.
+
+By default, the knots are determined once from the data. Alternatively, they
+can be supplied by the user with the `knots` argument; the `df` then follow
+from the number of knots. In both cases, the knots are held fixed during
+model selection.
+
+- For `rcs()`, `knots` contains all knots. The first and last are the
+  boundary knots, beyond which the function is linear. For example,
+  `rcs(x, knots = c(25, 40, 60, 75))` has boundary knots at 25 and 75 and
+  interior knots at 40 and 60.
+- For `bs()`, `knots` contains only the interior knots. The boundary knots
+  define the range of the spline and are specified separately with
+  `boundary_knots`. For example,
+  `bs(x, knots = c(45, 55, 65), boundary_knots = c(20, 80))` has boundary
+  knots at 20 and 80. By default, they are the smallest and largest observed
+  values of the covariate.
+
+## Fitting splines alongside fractional polynomials
+
+The following example uses simulated data in which the effect of `age` is
+sinusoidal, $\sin((\text{age} - 20)/10)$, and the effect of `size` is
+logarithmic, $\log(\text{size})$. The effect of `age` is modelled by a
+restricted cubic spline in the first model and by a B-spline in the second,
+and an FP is used for `size` in both. Setting `select = 1` within each term
+retains both covariates in the model. The functional form is still selected,
+so a spline may be simplified to a linear effect.
+
+```{r spline-example-data}
+set.seed(624)
+spline_data <- data.frame(
+  age = seq(20, 80, length.out = 240),
+  size = runif(240, 1, 5)
+)
+spline_data$y <- with(spline_data,
+  2 + sin((age - 20) / 10) + log(size) + rnorm(240, sd = 0.25))
+
+fit_rcs <- mfp2(y ~ rcs(age, df = 4, select = 1) + fp(size, select = 1),
+                data = spline_data, verbose = FALSE)
+fit_bs <- mfp2(y ~ bs(age, df = 6, select = 1) + fp(size, select = 1),
+               data = spline_data, verbose = FALSE)
+summary(fit_rcs)
+summary(fit_bs)
+```
+
+For `age`, the most complex spline is selected in both models, with 4 df for
+the restricted cubic spline and 6 df for the B-spline. For `size`, the
+logarithmic function, FP(0), is selected, which agrees with the function used
+to simulate the data.
+
+The following plot compares the fitted effects of `age` from the two models,
+adjusted for `size`, with pointwise 95% confidence intervals. The values are
+obtained with `predict(type = "terms")`. The effect from a single model can
+be plotted directly, for example with `plot(fit_rcs, terms = "age")`.
+
+```{r spline-comparison-plot, fig.cap="Effect of age estimated by a restricted cubic spline (RCS) and a cubic B-spline, adjusted for size."}
+effect_rcs <- predict(fit_rcs, type = "terms", terms = "age")$age
+effect_bs <- predict(fit_bs, type = "terms", terms = "age")$age
+age_effects <- rbind(
+  data.frame(effect_rcs, spline = "RCS"),
+  data.frame(effect_bs, spline = "B-spline")
+)
+
+ggplot(age_effects, aes(variable, value)) +
+  geom_ribbon(aes(ymin = lower, ymax = upper, fill = spline), alpha = 0.4) +
+  geom_line(linewidth = 0.8) +
+  facet_wrap(~ spline) +
+  scale_fill_manual(values = c("RCS" = "#0072B2", "B-spline" = "#D55E00")) +
+  labs(x = "age", y = "Contribution to mean response") +
+  theme_bw() +
+  theme(legend.position = "none")
+```
+
+The two fitted functions are similar and reproduce the sinusoidal shape of
+the simulated effect. The confidence interval of the B-spline is wider near
+the boundaries, where the restricted cubic spline is constrained to be
+linear.
+
+For prediction, new observations are supplied on the original scale, and the
+knots of the fitted model are used. Predictions beyond the boundary knots
+should be interpreted with caution, particularly for B-splines, which
+continue as cubic polynomials.
+
+```{r spline-prediction}
+new_patients <- data.frame(age = c(30, 50, 70), size = 3)
+data.frame(new_patients,
+           rcs = as.numeric(predict(fit_rcs, newdata = new_patients)),
+           bs = as.numeric(predict(fit_bs, newdata = new_patients)))
+```
+
+Covariates with a spike at zero can also be modelled with splines, using
+`catzero = TRUE` or `spike = TRUE` within `rcs()` or `bs()`.
+
+In the matrix interface, spline terms are specified with the `splines`
+argument, using `rcs_spec()` for restricted cubic splines and `bs_spec()` for
+B-splines. Columns not named in `splines`, here `size`, are modelled by FPs:
+
+```{r matrix-spline-example}
+spline_x <- as.matrix(spline_data[c("age", "size")])
+
+fit_matrix_rcs <- mfp2(
+  spline_x, spline_data$y,
+  splines = list(age = rcs_spec(df = 4)),
+  select = 1,
+  verbose = FALSE
+)
+
+fit_matrix_bs <- mfp2(
+  spline_x, spline_data$y,
+  splines = list(age = bs_spec(df = 6)),
+  select = 1,
+  verbose = FALSE
 )
 ```
-# Tuning parameters for MFP
+
+These models are the same as `fit_rcs` and `fit_bs` above. Further details on
+user-supplied knots and other options are given in the splines vignette.
+
+# Tuning parameters for variable and function selection
 
 MFP selects predictors and their functional forms through iterative
 backfitting. Each predictor is evaluated in turn while adjusting for
@@ -620,32 +878,45 @@ The available criteria are described below.
 
 ## Nominal significance levels {#nominal-significance-levels}
 
-With `criterion = "pvalue"`, two arguments control selection.
-Both default to `0.05`:
+The arguments `select` and `alpha` are used only with
+`criterion = "pvalue"`. Both default to `0.05`:
 
-- `select` controls whether a predictor is retained. Setting
-  `select = 1` forces inclusion while still allowing function selection.
-- `alpha` controls comparisons between functional forms. Setting
-  `alpha = 1` selects the most complex FP function permitted for a
-  retained predictor; it does not prevent variable removal.
+- `select` is the significance level for including a predictor. Setting
+  `select = 1` retains the predictor, while its functional form is still
+  selected.
+- `alpha` is the significance level for comparisons between functional forms.
+  Setting `alpha = 1` selects the most complex FP or spline function
+  permitted for a retained predictor; it does not prevent the predictor from
+  being removed.
 
-For GEE models, p-value selection uses Wald-based comparisons.
+For each continuous predictor, the most complex function permitted is first
+compared with omission at the level `select`. If the predictor is retained,
+this function is then compared with a linear function and with successively
+more complex functions at the level `alpha`, until a simpler function is
+found that does not fit significantly worse. The levels are called nominal
+because they refer to the individual tests and not to the selection procedure
+as a whole. For details, see `vignette("mfp-methodology", package = "mfp2")`.
 
-In the formula interface, predictors outside `fp()` use the global
-`select` and `alpha` settings. Predictors inside `fp()` use its settings,
-which default to `0.05`. Set these directly inside `fp()` to change
-them for an individual predictor.
+Likelihood-ratio tests are used by default, and robust Wald tests are used
+for GEE models.
 
-The following example retains `age` and `svi` while allowing selection
-of the other predictors. The functional form of `age` is still selected.
+In the formula interface, the `select` and `alpha` arguments of `mfp2()`
+apply to predictors written without `fp()`, `rcs()` or `bs()`. Terms written
+with these functions use their own settings, which default to `0.05`, for
+example `fp(x, select = 1)` or `rcs(x, alpha = 0.10)`.
+
+The following example retains `age` and `svi`, while the other predictors may
+be removed. The functional form of `age` is still selected. As `svi` is
+binary, it is included directly and retained with `keep`.
 
 ```{r retained-predictors, eval=FALSE}
 mfp2(
-  lpsa ~ fp(age, select = 1) + fp(svi, df = 1, select = 1) +
-    fp(pgg45) + fp(cavol) + fp(weight) + fp(bph) + fp(cp),
+  lpsa ~ fp(age, select = 1) + svi + fp(pgg45) + fp(cavol) +
+    fp(weight) + fp(bph) + fp(cp),
   data = prostate,
   family = gaussian(),
-  criterion = "pvalue"
+  criterion = "pvalue",
+  keep = "svi"
 )
 ```
 
@@ -658,82 +929,120 @@ the defaults. Unnamed vectors with more than one value are not accepted.
 
 With `criterion = "aic"` or `criterion = "bic"`, selection balances
 model fit against complexity. The permitted model with the lowest
-criterion value is selected. The significance levels specified through
-`select` and `alpha` do not apply.
+criterion value is selected. No significance levels are involved, so `select`
+and `alpha` are ignored. To retain a predictor, use `keep`.
 
 For likelihood-based models, the criteria are
 
 $$
 \begin{aligned}
 AIC &= -2 \log(L) + 2k, \\
-BIC &= -2 \log(L) + \log(n)\,k,
+BIC &= -2 \log(L) + \log(n)\,k.
 \end{aligned}
 $$
 
-where $\log(L)$ is the maximised log-likelihood, or partial
-log-likelihood for Cox models. The parameter count $k$ includes fitted
-coefficients, other estimated model parameters such as dispersion or
-scale, and an allowance for selecting FP powers. The sample size $n$
-is usually the number of observations; Cox models use the number of
-observed events, and Fine–Gray models use the number of events of the
-selected type.
+Here, $\log(L)$ is the maximised log-likelihood, or the partial
+log-likelihood for Cox and Fine–Gray models. The number of parameters $k$
+comprises the fitted coefficients, including those of spline terms, other
+estimated parameters such as a dispersion or scale parameter, and one
+parameter for each estimated FP power. The knots of a spline are not counted,
+because they are fixed before the selection. The sample size $n$ used in BIC
+depends on the model:
+
+| Model | Sample size $n$ |
+|-------|-----------------|
+| Cox | Number of observed events |
+| Fine–Gray | Number of events of the selected type |
+| Multinomial | Total number of individuals (the sum of the counts, multiplied by any weights) |
+| Grouped or weighted binomial | Number of rows |
+| Other likelihood-based models | Number of observations |
+
+The penalty of BIC is larger than that of AIC if $n \geq 8$, so BIC generally
+selects simpler models.
 
 For example, in a model with one coefficient per FP term, a predictor
-contributes four selection degrees of freedom for FP2, two for FP1,
-one for a linear effect, and zero if omitted. Parameters common to the candidate 
+contributes four degrees of freedom for FP2, two for FP1, one for a linear
+effect, and zero if omitted. A spline contributes its number of coefficients,
+for example three for `rcs(x, df = 3)`. Parameters common to the candidate
 models (adjustment variables) contribute equally to their penalties and
 therefore do not affect their ranking.
 
-For GEE models, `"aic"` uses an MFP-adjusted QICu score, and `"bic"`
-uses the package's QBIC score instead of the criteria above.
+GEE models have no likelihood. For these models, `criterion = "aic"` uses the
+QICu and `criterion = "bic"` uses a corresponding score with a BIC-type
+penalty (QBIC). Both are based on the quasi-likelihood and include the same
+allowance for estimated FP powers. By default, QBIC uses the number of
+clusters as the sample size; see `?gee_family`.
 
 ## Retaining predictors and forcing functional forms
 
-Use `keep` to retain predictors under any selection criterion while
-allowing their functional forms to be selected. This example uses AIC
-and retains `age` and `svi`:
+The argument `keep` retains predictors in the model under any selection
+criterion, while their functional forms are still selected. It applies to all
+types of predictors; a factor is specified by its name and is retained as a
+whole. In the following example with BIC, `age` would be removed without
+`keep`:
 
-```{r aic-selection, eval=FALSE}
-mfp2(
+```{r keep-example}
+fit_keep <- mfp2(
   lpsa ~ fp(age) + svi + fp(pgg45) + fp(cavol) +
     fp(weight) + fp(bph) + fp(cp),
   data = prostate,
-  family = gaussian(),
-  criterion = "aic",
-  keep = c("age", "svi")
+  criterion = "bic",
+  keep = "age",
+  verbose = FALSE
+)
+fit_keep$fp_terms[, c("selected", "df_final")]
+```
+
+A predictor can also be retained at its maximum permitted complexity, which
+prevents both its removal and the simplification of its functional form under
+all selection criteria. This is specified with `force_max_fp = TRUE` within
+`fp()` and with `force_max = TRUE` within `rcs()` or `bs()`:
+
+```{r force-max-example, eval=FALSE}
+mfp2(
+  lpsa ~ fp(age, force_max_fp = TRUE) + svi +
+    rcs(cavol, df = 4, force_max = TRUE) + fp(weight),
+  data = prostate,
+  verbose = FALSE
 )
 ```
 
-To retain a predictor at its maximum permitted complexity, use
-`fp(variable, force_max_fp = TRUE)` in the formula interface or name
-it in `force_max_fp_vars` in the matrix interface. For example, if
-FP2 is the maximum permitted form, this setting selects the best FP2
-function and prevents omission or simplification. It applies under
-all selection criteria.
+Here, the best FP2 function is used for `age`, and a spline with 4 df for
+`cavol`. The powers of the FP2 function are still estimated. In the matrix
+interface, both types of terms are named in `force_max_fp_vars`.
 
-For an eligible spike-at-zero predictor, forcing retains both the
-binary zero indicator and the maximum permitted FP function for
-positive values.
+For predictors with a spike at zero, forcing retains both the zero indicator
+and the most complex FP or spline function permitted for the positive values.
 
 # Model comparison tests
 
-With `criterion = "pvalue"`, the function selection procedure (FSP)
-uses a sequence of model comparisons to select each predictor's
-functional form. When FP2 is the maximum permitted complexity, it
-compares the best FP2 model with:
+With `criterion = "pvalue"`, the function selection procedure (FSP) selects
+the functional form of each predictor by a sequence of model comparisons. The
+most complex function permitted is compared with simpler candidates, starting
+with the null model, which omits the predictor. The following table shows the
+comparisons for the best FP2 function, that is, the one with the lowest
+deviance, and for a restricted cubic spline with 4 df:
 
-1. The null model, to decide whether to retain the predictor.
-2. The linear model, to decide whether a curved effect is needed.
-3. The best FP1 model, to decide whether FP2 is needed.
+| Step | Level | Best FP2 compared with | Difference in df | `rcs(x, df = 4)` compared with | Difference in df |
+|------|-------|-------------------|------------------|--------------------------------|------------------|
+| 1 | `select` | Null | 4 | Null | 4 |
+| 2 | `alpha` | Linear | 3 | Linear | 3 |
+| 3 | `alpha` | Best FP1 | 2 | Spline with 2 df | 2 |
+| 4 | `alpha` | – | – | Spline with 3 df | 1 |
 
-The procedure stops when a comparison supports omission or a simpler
-form. The other predictors remain in their current forms throughout
-these comparisons.
+The procedure stops at the first comparison that is not significant, and the
+simpler model is selected. If all comparisons are significant, the most
+complex function is selected. The functional forms of the other predictors
+are held fixed throughout these comparisons. B-splines are treated in the
+same way; see `vignette("splines", package = "mfp2")`.
 
-For likelihood-based models, comparisons use differences in deviance,
-defined here as $-2\log(L)$, with p-values calculated using a chi-square
-distribution by default. For Gaussian models, set `ftest = TRUE` to
-use F-tests instead:
+For likelihood-based models, candidate models are compared using
+likelihood-ratio tests by default. These are based on the difference in
+deviance, defined here as $-2\log(L)$, and p-values are obtained from a
+chi-square distribution. For GEE models, robust Wald tests are used. For
+Gaussian models with identity link and estimated dispersion, F-tests can be
+used by setting `ftest = TRUE`. For other models, this setting gives a
+warning and has no effect.
 
 ```{r gaussian-ftest, eval=FALSE}
 mfp2(
@@ -746,39 +1055,39 @@ mfp2(
 )
 ```
 
-Stata uses F-tests for Gaussian model comparisons, so use
-`ftest = TRUE` when comparing these results with Stata. Other settings must also 
+Stata uses F-tests for Gaussian models, so `ftest = TRUE` should be set when
+results are compared with Stata. Other settings must also 
 match for the results to be comparable. For Cox models, this includes the 
 handling of tied event times: Stata defaults to the Breslow method, whereas 
 `mfp2()` defaults to Efron. Set `ties = "breslow"` in `mfp2()` to match Stata's
-default, or specify `efron` in Stata to use Efron in both.. Further details are
+default, or specify `efron` in Stata to use Efron in both. Further details are
 available in the [Stata FP manual](https://www.stata.com/manuals/rfp.pdf).
-
-GEE models use Wald-based comparisons under `criterion = "pvalue"`.
-The `ftest` argument applies only to Gaussian likelihood-based models.
 
 # Choosing FP powers using subject-matter knowledge
 
-By default, `mfp2()` considers the candidate powers proposed by
-Royston and Altman (1994):
+By default, `mfp2()` considers the following set of candidate powers (Royston
+and Altman, 1994):
 
 $$
 S = \{-2, -1, -0.5, 0, 0.5, 1, 2, 3\}.
 $$
 
-A power of zero represents a logarithm. You can restrict or extend
-this set using the `powers` argument when subject-matter knowledge
-supports other choices.
-
-For example, if the selected FP2 powers are at the boundary of the
-default set, such as $(-2, -2)$ or $(3, 3)$, scientific considerations
-may justify exploring powers beyond that boundary, such as $-3$ or $4$.
+A power of zero denotes the natural logarithm. This set is regarded as
+suitable for general use, but it may be modified with the `powers` argument if
+subject-matter knowledge supports other choices. For example, the power $1/3$
+may be added if $x$ has the dimensions of a volume (Royston and Sauerbrei,
+2008, p. 79). A finer grid, with powers from $-2$ to $3$ in steps of $0.1$,
+has been used to model the age-dependent force of infection (Shkedy et al.,
+2006). The `powers` argument applies only to FP terms.
 
 ## Specifying candidate powers
 
-The top-level `powers` argument takes a named list, with one numeric
-vector for each predictor whose candidate powers you want to change.
-Predictors omitted from the list use the default set.
+The `powers` argument of `mfp2()` takes a named list with one numeric vector
+for each predictor whose candidate powers are to be modified. The specified
+vector replaces the default set and must therefore contain all powers to be
+considered. For example, `c(-2, -1, -0.5, 0, 1/3, 0.5, 1, 2, 3)` extends the
+default set by the power $1/3$. The default set is used for predictors not
+included in the list.
 
 ```{r candidate-powers, eval=FALSE}
 custom_powers <- list(age = c(0.5, 1), cavol = c(0, 1))
@@ -797,8 +1106,7 @@ with power `0.5` or `1`, and three FP2 combinations:
 $(0.5, 0.5)$, $(0.5, 1)$, and $(1, 1)$. A linear effect and omission
 remain possible unless other settings prevent them.
 
-Alternatively, supply a numeric vector inside each `fp()` or `fp2()`
-term:
+Alternatively, the candidate powers may be specified within `fp()`:
 
 ```{r candidate-powers-in-formula, eval=FALSE}
 mfp2(
@@ -809,128 +1117,152 @@ mfp2(
 )
 ```
 
-Powers supplied inside a formula term take precedence over top-level
-settings for the same predictor. If both are supplied, `mfp2()` issues
-a warning.
+If candidate powers are specified in both places for the same predictor, those
+given in `fp()` are used and a warning is issued.
 
 ## Candidate powers and selected powers
 
-The `powers` argument defines the values searched, rather than the
-final combination of powers. Duplicate candidate values are removed:
-for example, `c(1, 0, 1)` is treated as `c(0, 1)`.
+The `powers` argument defines the set of powers considered in the search and
+not the powers of the final function. Duplicate values are removed; for
+example, `c(1, 0, 1)` is treated as `c(0, 1)`.
+
+If a searched set of powers does not include 1, power 1 is added with a
+message so that the linear function is nested in the FP search. This
+applies under p-value, AIC and BIC selection. For example, `powers = 4`
+is searched as {1, 4}, so the FP2 candidates are (1, 1), (1, 4) and
+(4, 4). Fixed powers (`fixed_powers = TRUE` or `fixed_powers_vars`) are
+used exactly as supplied.
 
 Repeated powers are generated automatically when fitting FP2 or
 higher-degree functions. For example, `powers = 4` inside `fp()` allows
 the FP2 combination $(4, 4)$ when `df = 4`; writing
 `powers = c(4, 4)` does not force that combination to be selected.
+To fit an exact combination, fix the powers as described below.
+
+## Fixing the FP function {#fixed-powers}
+
+When the functional form is known in advance, for example from earlier
+studies, the exact FP powers can be given instead of searched. Set
+`fixed_powers = TRUE` in `fp()`; `powers` is then the power tuple to
+fit, not a candidate set:
+
+```{r fixed-powers, eval=FALSE}
+mfp2(
+  lpsa ~ fp(age) + svi + fp(pgg45) +
+    fp(cavol, powers = c(0, 0), fixed_powers = TRUE) +
+    fp(weight) + fp(bph) + fp(cp),
+  data = prostate,
+  family = gaussian()
+)
+```
+
+Here, `cavol` is modelled by an FP2 function with powers $(0, 0)$, that is,
+$\beta_1 \log(\text{cavol}) + \beta_2 \log(\text{cavol})^2$. In contrast to
+candidate powers, repeated powers are retained. In the matrix interface, the
+variable is named in `fixed_powers_vars` and its powers are given in
+`powers`, for example
+`fixed_powers_vars = "cavol", powers = list(cavol = c(0, 0))`.
+
+No functional form is selected for a term with fixed powers; only its
+inclusion in the model is assessed. With `criterion = "pvalue"`, the model
+with the fixed function is compared with the null model, which omits the
+predictor, at the level `select`; `alpha` is not used. With AIC or BIC, the
+model with the lower criterion value is selected.
+
+As the powers are not estimated, only the coefficients are counted. An FPm
+term with fixed powers therefore has $m$ degrees of freedom instead of $2m$,
+with one additional degree of freedom if a zero indicator is included. For
+example, the FP2 function for `cavol` above has 2 degrees of freedom instead
+of 4. The same count is used in the tests, the information criteria and the
+output (`df_final`).
+
+A term with fixed powers can be retained in the model with `keep`. Fixed
+powers can be combined with `zero`, `catzero` and `spike`, but not with
+`acd`. They do not apply to splines or categorical predictors. In the printed
+output, terms with fixed powers are labelled accordingly, for example
+`FP(0, 0) fixed`.
+
+The degrees of freedom of a term with fixed powers do not account for any
+selection of the powers. Fixed powers are therefore intended for functions
+that were specified in advance, for example on the basis of earlier studies.
+
+If $x$ has non-positive values, a shift is estimated automatically, and the
+fitted function is that of the shifted covariate, for example $\log(x + s)$
+instead of $\log(x)$. If a particular shift is required, it can be specified
+with the `shift` argument, for example
+`fp(x, powers = 0, fixed_powers = TRUE, shift = 1)` for $\log(x + 1)$.
 
 # Explanation of output from the model-selection algorithm
 
-Using the prostate example, we briefly illustrate how the MFP model-selection
-algorithm works. The algorithm uses a backfitting procedure. It starts from a
-full multivariable model that includes all candidate variables, with continuous
-variables initially treated as linear. The algorithm then visits the variables
-one at a time. At each visit, the variable currently under consideration is
-assessed while adjusting for the current forms of the other variables in the
-model.
+This section explains the output of the algorithm for the prostate data. The
+algorithm and the comparisons are described in
+[Estimation algorithm](#estimation-algorithm) and
+[Model comparison tests](#model-comparison-tests).
 
-For continuous variables, the function selection procedure (FSP) is used to
-assess both whether the variable should remain in the model and, if retained,
-which functional form should be used. The first comparison in the FSP evaluates
-the best-fitting FP2 function against the null model, that is, a model excluding
-the variable under consideration. If this comparison is not significant at the
-specified `select` level, the variable is removed at that visit. If the variable
-is retained, subsequent comparisons determine whether a linear, FP1, or FP2
-function is selected.
+By default, the variables are visited in the order of their p-values in the
+full linear model, starting with the smallest. Convergence typically requires
+two to four cycles (Royston and Sauerbrei, 2008, p. 118). Variables removed
+in one cycle are reconsidered in the next, because the p-value of a variable
+may change when other variables are removed or transformed.
 
-For non-continuous variables, such as binary variables or dummy variables created
-from categorical covariates, no FP function selection is performed. These
-variables are treated as linear terms with `df = 1`. For a categorical
-predictor, all of its columns are assessed together as one term. At each visit,
-the model including the complete term is compared with the model excluding it. If the
-test is significant at the specified `select` level, the variable is retained;
-otherwise, it is removed at that visit. Thus, for non-continuous variables, the
-procedure only assesses variable inclusion, whereas for continuous variables it
-assesses both variable inclusion and functional form.
+The example uses the default settings, except that F-tests are used
+(`ftest = TRUE`).
 
-At the end of the first cycle, some variables may have been removed, and some
-continuous variables may have been assigned linear, FP1, or FP2 functions. These
-selected variables and functions then form the starting model for the next
-cycle.
-
-The selected variables and functions from the first cycle form the starting
-model for the second cycle. In this cycle, all candidate variables are visited
-again, including variables that may have been removed in the previous cycle.
-This is an important feature of the backfitting algorithm: the evidence for a
-variable, and the best functional form for a continuous variable, may change
-after other variables have been removed or transformed. The results from the
-second cycle then form the starting model for the third cycle. The process
-continues until the selected variables and their functional forms remain
-unchanged from one cycle to the next. In most applications, convergence occurs
-within three or four cycles.
-
-The order in which variables are visited is important. Misspecifying the
-functional form of a variable with a strong effect may have a greater impact on
-the model than misspecifying a variable with a weak effect. Therefore, by
-default, variables are ordered according to their p-values from the initial full
-linear model, so that variables with stronger evidence of association are
-considered first.
-
-To explain the output of the MFP algorithm, we use the formula interface of
-`mfp2()` to fit an MFP model with the default settings. All continuous variables
-are assigned `df = 4`, so that FP2 is the most complex permitted function. The
-criterion is set to `"pvalue"`, and the nominal significance levels for variable
-selection and function selection are both set to 0.05. For this Gaussian model,
-we set `ftest = TRUE`, so that p-values are calculated using the F-test.
-
-```{r algorithm-output, out.lines=103}
+```{r algorithm-output, message=TRUE, out.lines=103}
 fit <- mfp2(
   lpsa ~ fp(age) + svi + fp(pgg45) + fp(cavol) +
     fp(weight) + fp(bph) + fp(cp),
   data = prostate,
   family = gaussian(),
   criterion = "pvalue",
-  select = 0.05,
-  alpha = 0.05,
   ftest = TRUE
 )
 ```
 
-The **R** output first displays the degrees of freedom used for each variable,
-shown as the initial degrees of freedom. The program correctly identifies `svi`
-as a binary variable and assigns it `df = 1`. The output also shows the visiting
-order of the variables. In this example, `cavol` has the smallest p-value in the
-initial full linear model and is therefore evaluated first, whereas `age` has
-the largest p-value and is evaluated last.
+For each variable, the output lists the candidate models. `Powers` gives the
+best-fitting powers, and `DF` the number of parameters of the complete model,
+including the adjustment variables, the intercept and the dispersion.
+`Deviance` is $-2\log(L)$. `Versus` names the model with which a candidate is
+compared, and the last two columns give the difference in deviance and the
+p-value. For spline terms, see
+[Output for spline terms](#output-for-spline-terms).
+
+## Output for FP terms
+
+The output first displays the visiting order of the variables and their
+initial degrees of freedom. The program correctly identifies `svi` as a
+binary variable and assigns it `df = 1`. In this example, `cavol` has the
+smallest p-value in the initial full linear model and is therefore evaluated
+first, whereas `age` has the largest p-value and is evaluated last.
 
 The first cycle begins with `cavol`. The algorithm compares the best-fitting FP2
 function for `cavol`, with powers $(-0.5, 1)$, against a null model that
 excludes `cavol`. This comparison is made while adjusting for the other six
 variables (`svi` to `age`), which are still represented by linear functions at
-this stage. The test is highly significant $(p = 0.0000)$, indicating that
-`cavol` should remain in the model. The best FP2 function is then compared with
-a linear function, and this test is also significant $(p = 0.0011)$, suggesting
-evidence of nonlinearity. Finally, the best FP2 function is compared with the
+this stage. The first comparison is significant at the level `select = 0.05`
+$(p < 0.001)$, so `cavol` is retained at this step. The best FP2 function is
+then compared with a linear function, and this test is significant at the
+level `alpha = 0.05` $(p = 0.001)$, which indicates nonlinearity. Finally, the best FP2 function is compared with the
 best FP1 function, with power 0. This comparison is not significant
-$(p = 0.2226)$. Therefore, at this stage of the backfitting procedure,
+$(p = 0.223)$. Therefore, at this stage of the backfitting procedure,
 `cavol` is represented by an FP1 function with power 0, that is, by
 $\log(\texttt{cavol})$.
 
 The next variable visited is `svi`, which is binary. For this variable, only the
 comparison between the linear model and the null model is relevant. Both models
-are adjusted for the current function of `cavol`, namely $\log(\texttt{cavol})$),
+are adjusted for the current function of `cavol`, namely $\log(\texttt{cavol})$,
 and for the remaining variables (`pgg45`, `cp`, `weight`, `bph`, and `age`),
 which are still represented by linear functions. The test is significant
-$(p = 0.0042)$, so `svi` remains in the model.
+$(p = 0.004)$, so `svi` remains in the model.
 
 The continuous variable `pgg45` is then evaluated in the same adjustment model.
 The first test, comparing the best FP2 function with the null model, is not
-significant $(p = 0.3091)$. Therefore, `pgg45` is eliminated from the model
+significant $(p = 0.309)$. Therefore, `pgg45` is eliminated from the model
 for the remainder of the first cycle.
 
 Next, `weight` is evaluated in a model adjusted for $\log(\texttt{cavol})$,
 `svi`, and the variables `cp`, `bph`, and `age`, which have not yet been visited
-in this cycle. The first test is not significant $(p = 0.0521)$, so `weight`
+in this cycle. The first test is not significant $(p = 0.052)$, so `weight`
 is also eliminated for the remainder of the first cycle. In the subsequent
 steps, `bph`, `cp`, and `age` are also eliminated.
 
@@ -947,17 +1279,22 @@ because the adjustment model has changed.
 
 The variable `svi` is then evaluated in a model that includes
 $\log(\texttt{cavol})$, and the comparison with the null model confirms that
-`svi` should remain in the model. The variable `pgg45` is also reconsidered, but
-its test of inclusion remains nonsignificant, so it is again eliminated.
+`svi` should remain in the model.
 
-The variable `weight` is then reconsidered in a model adjusted for
-$\log(\texttt{cavol})$ and `svi`. In contrast to the first cycle, the test for
-inclusion is now significant $(p = 0.0052)$, indicating that `weight` should be
+The variable `pgg45` is also reconsidered, now in a model adjusted only for
+$\log(\texttt{cavol})$ and `svi`, because the other variables were eliminated
+in the first cycle. Its test of inclusion remains nonsignificant
+$(p = 0.497)$, so it is again eliminated.
+
+The variable `weight` is then reconsidered with the same adjustment model,
+$\log(\texttt{cavol})$ and `svi`. In the first cycle, it was also adjusted for
+`bph`, `cp` and `age`. In contrast to the first cycle, the test for inclusion
+is now significant $(p = 0.005)$, indicating that `weight` should be
 reintroduced into the model. The subsequent test for nonlinearity is not
 significant, so `weight` is selected as a linear term. This change illustrates
-the backfitting nature of the algorithm: once `bph`, `cp`, and `age` have been
-removed, the evidence for including `weight` changes, partly because of
-correlation among these variables.
+the backfitting nature of the algorithm: once `bph`, `cp` and `age` have been
+removed, the p-value of `weight` decreases, which may be related to its
+correlation with `bph` and `age`.
 
 In the remaining steps of the second cycle, `bph`, `cp`, and `age` are evaluated
 again in models adjusted for $\log(\texttt{cavol})$, `svi`, and linear
@@ -972,6 +1309,38 @@ all seven variables are visited again, but there are no further changes in the
 selected variables or their functional forms. The algorithm therefore converges,
 and the final MFP model contains the three variables selected at the end of the
 second cycle.
+
+## Output for spline terms
+
+For spline terms, the candidates are splines with different degrees of
+freedom. The following model is the same as above, except that a restricted
+cubic spline (RCS) is used for `cavol` instead of an FP:
+
+```{r spline-algorithm-output, message=TRUE}
+fit_spline <- mfp2(
+  lpsa ~ fp(age) + svi + fp(pgg45) + rcs(cavol, df = 4) +
+    fp(weight) + fp(bph) + fp(cp),
+  data = prostate,
+  family = gaussian(),
+  criterion = "pvalue",
+  ftest = TRUE
+)
+```
+
+For `cavol`, the RCS with 4 df is compared first with the null model, then
+with a linear function, and then with the RCS with 2 and 3 df. In the first
+cycle, the comparisons with the null model $(p < 0.001)$, the linear function
+$(p = 0.002)$ and the RCS with 2 df $(p = 0.011)$ are significant, whereas the
+comparison with the RCS with 3 df is not $(p = 0.512)$. The RCS with 3 df is
+therefore selected.
+
+The remaining steps are the same as for the FP model. In the first cycle, only
+`cavol` and `svi` are selected, and `weight` is included as a linear term in
+the second cycle. The algorithm converges after three cycles, and the final
+model contains the same three variables, with an RCS with 3 df for `cavol`
+instead of $\log(\texttt{cavol})$. With `bs(cavol, df = 6)` instead of
+`rcs(cavol, df = 4)`, the same three variables are selected, with a B-spline
+with 4 df for `cavol`.
 
 # Methods defined for `mfp2`
 
@@ -997,7 +1366,10 @@ This object has classes `mfp2`, `glm`, and `lm`. Other model families
 retain their corresponding fitted-model classes, such as `coxph`,
 `multinom`, `orm`, `geeglm`, and `survreg`. Compatible methods from
 these classes remain available, but prediction types and other options
-depend on the fitted family.
+depend on the fitted family. The methods `anova()`, `add1()` and `drop1()`
+are not available, because they would treat the selected FP powers as fixed in
+advance. The function `update()` can be used to repeat the whole selection
+procedure with different settings.
 
 ## Inspecting the selected model
 
@@ -1020,7 +1392,7 @@ The function-selection tables show:
   selection degrees of freedom. A final value of zero indicates
   exclusion.
 - `Function`: the selected representation, such as `linear`, `FP(0)`,
-  or `out`.
+  `RCS(df=3)` or `out`.
 - `power1`, `power2`, and further power columns where applicable:
   the selected FP powers. Excluded predictors have `NA` powers.
 
@@ -1036,7 +1408,15 @@ and flags for ACD and zero handling. For a shorter report, use:
 print(fit, detailed_settings = FALSE)
 ```
 
-The underlying information can be extracted directly:
+Parts of this information can be extracted for further use:
+
+- `get_selected_variable_names(fit)` returns the names of the selected
+  variables.
+- `fit$fp_terms` contains the settings and the result of the selection for
+  each variable, including the final degrees of freedom and the selected
+  powers.
+- `fit$transformations` contains the shift, the scale and the centering
+  setting for each variable.
 
 ```{r extract-selection-details, eval=TRUE}
 get_selected_variable_names(fit)
@@ -1058,11 +1438,17 @@ statistics, p-values, and confidence intervals. For nonlinear terms,
 it reports a joint test of the predictor's fitted terms rather than
 presenting each coefficient as a separate effect.
 
-For likelihood-based models, the nonlinear-term test compares the
-final model with a model that omits the predictor, using
-selection-adjusted degrees of freedom. GEE models use a block Wald
-test. These summary tests describe the final model; they are not
-the sequence of tests used during function selection.
+For likelihood-based models, the test for a nonlinear term compares the final
+model with a model that omits the predictor. The degrees of freedom include
+the estimated FP powers of this predictor. For GEE models, a joint Wald test
+is used.
+
+These tests are conditional on the selected model. They do not account for
+the selection of the variables or of the functional forms, and the functions
+of the other predictors are held fixed. The same applies to the p-values and
+confidence intervals of the linear terms. The p-values should therefore be
+interpreted with caution. They are not those of the tests performed during
+function selection, which are displayed with `verbose = TRUE`.
 
 Use the following options to display nonlinear formulas and their
 individual coefficients, or to obtain the underlying model-specific
@@ -1073,7 +1459,7 @@ summary(fit, formulas = TRUE, basis = TRUE)
 summary(fit, raw = TRUE)
 ```
 
-## Extracting and interpreting coefficients
+## Extracting coefficients
 
 Use `coef()` to extract the fitted coefficients, `vcov()` for their
 covariance matrix, and `confint()` for coefficient confidence intervals:
@@ -1084,24 +1470,16 @@ vcov(fit)
 confint(fit)
 ```
 
-For this Gaussian model, `confint()` returns Wald confidence intervals.
+The function `confint()` returns Wald confidence intervals. They are based on
+the t distribution for Gaussian, Gamma and inverse Gaussian models and on the
+normal distribution for all other models.
 
-Each coefficient applies to the expression shown in the `Basis`
-column. If a value appears in the `Center` column, subtract it from
-that expression first.
-
-For example, the `cavol` row shows `log(cavol)` as the basis, a centre
-of `1.350`, and a coefficient of `0.540`. Its contribution to the
-prediction is therefore
-
-$$
-0.540 \times \{\log(\mathrm{cavol}) - 1.350\}.
-$$
-
-The intercept and the contributions from the other predictors are
-then added to obtain the complete prediction.
-
-Using the rounded values in the output above, the fitted mean is
+The names of the coefficients consist of the name of the predictor and the
+number of the term, for example `cavol.1`. The corresponding transformations
+are shown by `print(fit)` in the column `Basis`, and the centering values in
+the column `Center`. For `cavol`, the basis is `log(cavol)`, the center is
+`1.350` and the coefficient is `0.540`. With rounded values, the fitted model
+is
 
 $$
 \begin{aligned}
@@ -1113,23 +1491,16 @@ $$
 \end{aligned}
 $$
 
-The preprocessing scale factors are removed before the final fit,
-but fitted shifts remain part of the transformations. Thus, a shifted
-FP term uses a function of $x+s$. Centring constants refer to the
-transformed terms, not necessarily to the original predictor values.
-
-For functions with several terms, internal coefficient names may
-include suffixes such as `.1` and `.2`. Use the labelled output from
-`print()` or `summary(fit, basis = TRUE)` to identify their meaning.
-
-Standard errors and confidence intervals are conditional on the
-selected model; they do not include uncertainty from variable or
-function selection.
+If a predictor was shifted, the shift is part of the basis, for example
+$\log(x + s)$. Standard errors and confidence intervals are conditional on the
+selected model.
 
 ## Making predictions
 
-Supply predictor values on their original scale. The prediction
-method applies the fitted transformations and centring automatically.
+New observations are supplied on the original scale of the predictors; all
+transformations are applied automatically. The data must contain all
+variables in the selected model, without missing values. For example, the
+following code predicts the mean of `lpsa` for five patients:
 
 ```{r gaussian-prediction, eval=TRUE}
 new_observations <- prostate[1:5, , drop = FALSE]
@@ -1145,16 +1516,19 @@ pred$fit
 pred$se.fit
 ```
 
-Here, `fit` contains predicted mean `lpsa` values, and `se.fit`
-contains their standard errors. These are standard errors for the
-estimated means, not prediction intervals for individual outcomes.
+Here, `fit` contains the predicted means and `se.fit` their standard errors.
+They describe the uncertainty of the estimated means and are not prediction
+intervals for individual outcomes.
 
-For this Gaussian identity-link model, `"response"` and `"link"`
-give the same predictions. For other families, the distinction
-matters: for example, a binomial model with a logit link returns
-probabilities with `"response"` and log-odds with `"link"`.
+For this model, `"response"` and `"link"` give the same predictions. For
+other families, they differ: for example, for a binomial model with a logit
+link, `"response"` gives probabilities and `"link"` gives log-odds, which is
+the default. For other prediction types, see `?predict.mfp2`.
 
-You can extract the fitted contribution of an individual predictor:
+### Predictions for individual predictors
+
+The contribution of an individual predictor is obtained with
+`type = "terms"`:
 
 ```{r predict-selected-term, eval=TRUE}
 predict(
@@ -1175,136 +1549,157 @@ five observations supplied in `new_observations`. Its columns are:
 - `variable_pre`: the value after applying the fitted shift, before
   the FP transformation. Here it equals `variable` because the shift
   for `cavol` is zero.
-- `value`: the fitted contribution of the transformed and centred
+- `value`: the fitted contribution of the transformed and centered
   predictor.
 - `se`: the standard error of that contribution.
 - `lower` and `upper`: the limits of its 95% confidence interval.
 
+For spline terms, `variable_pre` is equal to `variable`, because splines are
+not shifted.
+
 For example, when `cavol = 0.56`, its contribution to predicted
 `lpsa` is approximately `-1.043`, with a 95% confidence interval from
-`-1.324` to `-0.761`. This is one part of the prediction: the intercept
+`-1.328` to `-0.757`. This is one part of the prediction: the intercept
 and contributions from the other predictors are excluded.
 
-Setting `terms_seq = "data"` evaluates the supplied observations
-rather than an equally spaced grid. Confidence intervals are
-conditional on the selected model and do not include uncertainty
-from variable or function selection.
+With `terms_seq = "data"`, the function is evaluated at the supplied
+observations. By default, it is evaluated at 100 equally spaced values. With
+`type = "contrasts"`, differences from a reference value are returned
+instead.
 
-Prediction reuses the shifts estimated during fitting. It stops if
-a supplied value is incompatible with a selected transformation,
-such as a non-positive value after shifting when a logarithm is
-required.
+### Values outside the observed range and offsets
 
-For complete-model predictions, formula offsets are reconstructed
-from variables in `newdata`. If an offset was supplied separately
-through the `offset` argument, supply new values through `newoffset`.
-Offsets are excluded from term predictions.
+The shifts estimated during fitting are used for new observations. If a
+selected FP function is not defined for a value, for example the logarithm of
+zero, `predict()` stops with an error. For B-splines, a warning is
+given if values lie outside the boundary knots, because the function is
+extrapolated as a cubic polynomial. Restricted cubic splines are extrapolated
+linearly without a warning.
 
-See `?predict.mfp2` for family-specific prediction types and options.
+If the model contains an offset, for example `log(time)` in a model for
+rates, its values are also required for new observations. For an offset in the
+formula, such as `offset(log(time))`, the variable `time` must be included in
+`newdata`. For an offset supplied with the `offset` argument, the new values
+are supplied with `newoffset`. With `type = "terms"`, the offset is not
+included.
 
-# Graphical presentation of FP functions
+# Graphical presentation of fitted functions
 
-Plots are usually more informative than individual coefficients for
-understanding a fitted FP function, particularly when the relationship
-is nonlinear (Royston and Sauerbrei, 2008).
-
-Use `plot()` to display fitted functions from an `mfp2` model. It returns
-a named list of `ggplot2` objects, one for each requested predictor.
-The `terms` argument selects predictors by their original names;
-the default, `terms = NULL`, includes all retained predictors.
+For nonlinear functions, a plot is more informative than the regression
+coefficients (Royston and Sauerbrei, 2008, p. 121). The function `plot()`
+displays the fitted FP and spline functions of an `mfp2` model. The
+predictors are specified with `terms`; by default, all selected predictors
+are plotted. The result is a `ggplot2` object for one predictor and a named
+list of such objects for several predictors.
 
 The older `fracplot()` interface is deprecated.
 
 ## Fitted functions and residuals
 
-By default, `plot()` displays the fitted contribution with pointwise
-95% confidence intervals and component-plus-residual points. Each
-point combines the predictor's fitted contribution with a residual
-from the complete model. This helps assess the relationship while
-accounting for the other predictors.
-
-For example, plot the selected function for `cavol`:
+By default, `plot()` displays the fitted function of a predictor with
+pointwise 95% confidence intervals and component-plus-residual points. Each
+point is the sum of the fitted contribution of the predictor and the residual
+of the complete model. The points help to assess the fit of the function
+after adjustment for the other predictors. The following plot shows the
+function selected for `cavol`:
 
 ```{r plot-cavol, eval=TRUE, fig.cap="Prostate data. Fitted function for cavol with pointwise 95% confidence intervals and component-plus-residual points.", fig.width=7, fig.height=5, out.width="100%", fig.align="center"}
 plots <- plot(fit, terms = "cavol")
-plots[["cavol"]]
+plots
 ```
 
-The vertical scale depends on the model. For Gaussian identity-link
-models, it is the response scale used for fitting: here, `lpsa`.
-For logistic models, it is log-odds; for Cox models, it is log relative
-hazard. Term plots include the intercept where applicable, but Cox
-models have no intercept.
+The function is shown on the scale of the linear predictor. Its meaning
+depends on the model:
 
-GLM plots add deviance residuals, whereas Cox plots add martingale
-residuals. For an unweighted Gaussian identity-link model with only
-one predictor, the component-plus-residual points reproduce the
-observed response values. For non-Gaussian models, these points
-provide a diagnostic display rather than an exact adjustment of
-the observed response.
+| Model | Vertical axis | Residuals |
+|:------|:--------------|:----------|
+| Gaussian (identity link) | Mean response | Deviance |
+| Logistic | Log-odds | Deviance |
+| Poisson, negative binomial (log link) | Log mean count | Deviance |
+| Multinomial | Log-odds relative to the reference category, one panel per category | Deviance |
+| Ordinal | Linear predictor on the scale of the link function | Deviance |
+| Cox | Log relative hazard | Martingale |
+| Fine–Gray | Log relative subdistribution hazard | Martingale |
+| Parametric survival | Linear predictor of `survreg()`, for example the mean log time for the log-normal model | Deviance |
+| GEE | Scale of the link function | Deviance |
 
-To hide the residual points and show only the fitted function and
-confidence interval, set `partial_only = TRUE`:
+The intercept is included for all models except Cox and Fine–Gray models,
+which have no intercept, and ordinal models, which have several. For
+non-Gaussian models, the points serve as a diagnostic display and do not
+correspond to observed response values.
+
+The points are omitted with `partial_only = TRUE`:
 
 ```{r plot-cavol-function-only, eval=TRUE}
 curves <- plot(fit, terms = "cavol", partial_only = TRUE)
-curves[["cavol"]]
+curves
 ```
 
-The confidence intervals describe uncertainty in the fitted function,
-not the spread of individual outcomes. They treat the selected model
-as fixed and do not account for uncertainty from variable or function
-selection.
+The confidence intervals describe the uncertainty of the fitted function, not
+the variation of individual outcomes, and are conditional on the selected
+model.
+
+## Spline functions
+
+Spline functions are plotted in the same way. With `show_knots = TRUE`, the
+knots of the selected spline are marked by vertical lines:
+
+```{r plot-spline-knots, fig.cap="Prostate data. Fitted restricted cubic spline for cavol with pointwise 95% confidence intervals. The vertical lines mark the knots."}
+fit_rcs_cavol <- mfp2(
+  lpsa ~ rcs(cavol, df = 4) + svi + fp(weight),
+  data = prostate,
+  verbose = FALSE
+)
+plot(fit_rcs_cavol, terms = "cavol", show_knots = TRUE)
+```
 
 ## Contrasts relative to a reference value
 
-Set `type = "contrasts"` to display the difference between the fitted
-contribution at each predictor value and its contribution at a
-reference value. Supply the reference on the original predictor scale
-through `ref`.
+With `type = "contrasts"`, the plot shows the difference between the fitted
+function and its value at a reference value, which is specified on the
+original scale with `ref`. In the following example, the reference value is
+`cavol = 5`:
 
-For example, compare each value of `cavol` with `cavol = 30`:
-
-```{r plot-cavol-contrasts, eval=TRUE, fig.cap="Prostate data. Differences in fitted mean lpsa relative to cavol = 30, with pointwise 95% confidence intervals.", fig.width=7, fig.height=5, out.width="100%", fig.align="center"}
+```{r plot-cavol-contrasts, eval=TRUE, fig.cap="Prostate data. Differences in fitted mean lpsa relative to cavol = 5, with pointwise 95% confidence intervals.", fig.width=7, fig.height=5, out.width="100%", fig.align="center"}
 contrasts <- plot(
   fit,
   terms = "cavol",
   type = "contrasts",
-  ref = list(cavol = 30)
+  ref = list(cavol = 5)
 )
 
-contrasts[["cavol"]]
+contrasts
 ```
 
-The contrast is zero at the reference value. A positive value indicates
-a higher fitted mean `lpsa` than at `cavol = 30`, holding the other
-predictors fixed. The intercept and centring constants cancel from
-this comparison. Contrast plots do not include residual points.
+The contrast is zero at the reference value. In this example, a positive
+value indicates a higher mean of `lpsa` than at `cavol = 5` when the other
+predictors are held constant. For other models, the contrasts are differences
+on the scale of the linear predictor, for example log odds ratios for
+logistic models, log hazard ratios for Cox models and log subdistribution
+hazard ratios for Fine–Gray models.
 
-If a reference is omitted, the defaults are:
+The values are obtained with `predict(type = "contrasts")` and can be
+exponentiated to obtain ratios. Contrasts are available for FP and spline
+functions as well as for factors. Component-plus-residual points are not
+shown in contrast plots.
 
-- The smaller observed value for a numeric binary predictor.
-- The mean in the fitting data for other numeric predictors.
-- The first fitted level for a factor.
+If `ref` is not specified, the following reference values are used:
+
+- the smaller value for binary predictors,
+- the mean in the data used for fitting for other numeric predictors,
+- the first level for factors.
 
 ## Choosing where to evaluate the function
 
-The `terms_seq` argument controls the predictor values used to draw
-the fitted curve:
+The argument `terms_seq` determines the values of the predictor at which the
+function is evaluated: the observed values (`"data"`, the default for term
+plots) or equally spaced values over the observed range (`"equidistant"`, the
+default for contrasts). The points are always shown at the observed values.
 
-- `"data"` uses the observed values from the fitting data.
-- `"equidistant"` uses equally spaced values over the observed range.
-
-The default is `"data"` for term plots and `"equidistant"` for
-contrast plots. Residual points always remain at the observed
-predictor values.
-
-Both options represent the same fitted function. However, when
-observations are widely separated, connecting fitted values only at
-the observed points can conceal curvature between them. An equally
-spaced sequence shows the shape more clearly.
-
-The following example compares the two options using the `art` data:
+The fitted function is the same in both cases, but the plotted line connects
+the evaluated values. With `"data"`, gaps between the observed values are
+therefore bridged by straight lines, as the following example with the `art`
+data shows:
 
 ```{r plot-evaluation-values, eval=has_patchwork, fig.cap="Art data. The same fitted function evaluated at equally spaced values (left) and observed values (right). Residual points remain at the observed values in both panels.", fig.width=8, fig.height=5, out.width="100%", fig.align="center"}
 data("art")
@@ -1320,65 +1715,48 @@ observed <- plot(fit2, terms = "x5", terms_seq = "data")
 equidistant <- plot(fit2, terms = "x5", terms_seq = "equidistant")
 
 patchwork::wrap_plots(
-  equidistant[["x5"]] + ggplot2::ggtitle("Equally spaced values"),
-  observed[["x5"]] + ggplot2::ggtitle("Observed values"),
+  equidistant + ggplot2::ggtitle("Equally spaced values"),
+  observed + ggplot2::ggtitle("Observed values"),
   ncol = 2
 )
 ```
 
+There are no observations of `x5` between 62 and 234. In this range, the
+right panel shows a straight line, whereas the left panel shows the fitted
+FP2 function. For predictors with such gaps, `terms_seq = "equidistant"` is
+preferable.
+
 # Handling categorical variables {#handling-categorical}
 
-The formula interface accepts unordered and ordered factors directly.
-R expands each factor into contrast columns using `model.matrix()`.
-`mfp2()` treats these columns as one predictor: they are selected,
-tested, or removed together. Naming the factor in `keep` retains the
-whole predictor.
+Categorical variables are included in the formula as factors, without `fp()`.
+Numeric category codes must be converted to factors before fitting; variables
+stored as text are converted automatically. R represents a factor with $k$
+categories by $k-1$ columns, which `mfp2()` treats as one predictor: they are
+tested, selected or removed together.
 
-Convert numeric category codes to factors before fitting, and include
-factors directly in the formula rather than wrapping them in `fp()`.
+## Unordered and ordered factors
 
-## Unordered factors
+For unordered factors, each column compares one category with the reference
+category by default. For ordered factors, R uses polynomial contrasts by
+default. In both cases, `mfp2()` assesses the overall effect of the factor
+with $k-1$ degrees of freedom, and the order of the categories does not
+restrict the effect. Other contrasts can be specified; see `?contrasts`.
 
-Under R's default contrast settings, an unordered factor with $k$
-levels is represented by $k-1$ treatment-contrast columns. Each column
-compares one category with the reference category.
+If a linear trend over ordered categories is assumed, the categories can be
+replaced by numeric scores. In the `art` data, `x4` is coded as 1, 2 and 3.
+If it is included as a numeric variable instead of a factor, these codes are
+used as equally spaced scores:
 
-`mfp2()` assesses the complete factor effect rather than selecting
-individual category indicators. Other contrast settings can be used;
-see `?contrasts`, `?contr.treatment`, and `?model.matrix`.
-
-## Ordered factors
-
-Ordered factors are also assessed as one predictor. By default, R uses
-polynomial contrasts (`contr.poly`), producing $k-1$ columns for a
-factor with $k$ levels.
-
-These columns allow the complete ordered-factor effect to be fitted.
-Ordering the levels does not restrict the effect to a single linear
-trend or impose a monotonic relationship.
-
-If subject-matter knowledge supports a particular trend, assign
-numeric scores and restrict the score to a linear effect. For example,
-the following uses equally spaced scores for three severity categories:
-
-```{r ordinal-score-example, eval=FALSE}
-dat$severity_score <- NA_real_
-dat$severity_score[dat$severity == "mild"] <- 0
-dat$severity_score[dat$severity == "moderate"] <- 1
-dat$severity_score[dat$severity == "severe"] <- 2
-
-fit <- mfp2(
-  y ~ fp(severity_score, df = 1) + fp(age),
-  data = dat
-)
+```{r ordinal-score-example}
+data("art")
+fit_score <- mfp2(y ~ x4 + fp(x5), data = art, verbose = FALSE)
+fit_score$fp_terms[, c("df_initial", "df_final", "selected")]
 ```
 
-Setting `df = 1` fits a linear effect of the score. Each one-step
-increase in severity is therefore assumed to have the same effect
-on the model's linear predictor.
+As `x4` has only three distinct values, it is modelled as linear with 1 degree
+of freedom, compared with 2 degrees of freedom as a factor.
 
-
-## Formula-interface example
+## Example
 
 The following example includes `x4` as an ordered factor and `x9` as
 an unordered factor. Both are retained through `keep`.
@@ -1402,104 +1780,18 @@ fit_formula <- mfp2(
 fit_formula
 ```
 
-Factor contrast columns enter without FP transformations. Shifting,
-scaling, ACD, and zero-handling options do not apply to these blocks.
+Shifting, scaling, ACD and zero-handling options do not apply to factors. For
+prediction, the original factors are supplied in `newdata`. If `newdata`
+contains a category that was not present in the data used for fitting,
+`predict()` stops with an error.
 
-For prediction, supply the original factor variables in `newdata`.
-The fitted levels and contrasts are reused; new category levels are
-not accepted.
+## Matrix interface
 
-## Categorical predictors in the matrix interface
-
-The matrix interface requires numeric columns. If several columns
-represent one categorical predictor, group them with `term_groups`
-so they are assessed together.
-
-For example, suppose `x` contains `stageII` and `stageIII`, representing
-a three-level factor with stage I as the reference:
-
-```{r categorical-matrix-example, eval=FALSE}
-fit_matrix <- mfp2(
-  x,
-  y,
-  family = gaussian(),
-  term_groups = list(stage = c("stageII", "stageIII")),
-  keep = "stage"
-)
-```
-
-Use the group name, here `"stage"`, in `keep`. Grouped columns are
-restricted to linear terms (`df = 1`).
-
-The formula interface creates and groups factor contrasts automatically
-and is therefore simpler for most users. See
-[Subsetting and analysis populations](#subsetting-analysis-populations)
-for the rules applied when subsetting factors and grouped matrix terms.
-
-# Logistic regression
-
-To fit logistic regression with `mfp2()`, use `family = binomial()`,
-which uses the logit link by default. The equivalent shorthand is
-`family = "binomial"`.
-
-We illustrate this using the `pima` dataset, available from the
-[MFP website](https://mfp.imbi.uni-freiburg.de/book/). It contains
-768 women, including 268 with diabetes, and eight candidate predictors.
-The outcome `y` is coded `1` for diabetes and `0` otherwise. The
-predictor named `diabetes` is the diabetes pedigree function.
-
-Missing values in the packaged dataset have already been imputed.
-Further details are given in `?pima` and Royston and Sauerbrei
-(2008, Section 9.7).
-
-A binomial response can be supplied as a binary 0/1 vector, a two-level
-factor, or grouped counts using `cbind(successes, failures)`. For a
-factor response, the first level represents failure and the second
-represents success.
-
-```{r logistic-fit, eval=TRUE}
-data("pima")
-head(pima)
-
-fit <- mfp2(
-  y ~ fp(pregnant) + fp(glucose) + fp(diastolic) + fp(triceps) +
-    fp(insulin) + fp(bmi) + fp(diabetes) + fp(age),
-  data = pima,
-  family = binomial(),
-  verbose = FALSE
-)
-
-fit
-```
-
-The example selects four predictors:
-
-- `glucose` and the diabetes pedigree function (`diabetes`), each
-  with power `1`.
-- `bmi`, with power `-2`.
-- `age`, with FP2 powers `0` and `3`.
-
-These effects describe changes in the log-odds of diabetes. For
-nonlinear functions, the shape is more informative than the individual
-coefficients.
-
-The following plots show the selected functions with pointwise
-95% confidence intervals and component-plus-residual points.
-The vertical axis is on the log-odds scale, not the probability scale.
-
-```{r logistic-functions, eval=has_patchwork, fig.cap="Pima data. Selected predictor contributions on the log-odds scale, with pointwise 95% confidence intervals and component-plus-residual points.", fig.width=7, fig.height=6, out.width="100%", fig.align="center"}
-plots <- plot(fit)
-patchwork::wrap_plots(plots, ncol = 2)
-```
-
-The following code displays the predicted probability of diabetes for
-each of the first five observations in `pima`:
-
-```{r logistic-probabilities, eval=TRUE}
-new_observations <- pima[1:5, , drop = FALSE]
-
-predict(fit, newdata = new_observations, type = "response")
-```
+In the matrix interface, the columns are created by the user and grouped with
+`term_groups`; see the [example above](#matrix-interface-example). To retain a
+categorical predictor, `keep` contains the name of the group, for example
+`keep = "x9"`. The rules for subsetting factors and grouped columns are given
+in [Subsetting and analysis populations](#subsetting-analysis-populations).
 
 # Survival data
 
@@ -1508,17 +1800,18 @@ approach described by Sauerbrei and Royston (1999). The data contain
 686 patients with node-positive breast cancer, including 299 who
 experienced an event.
 
-The response records time to death or cancer recurrence (`rectime`,
-in days), with `censrec = 1` indicating an event and `censrec = 0`
-indicating censoring. Use `Surv(rectime, censrec)` to construct the
-survival response.
+The response is the time to death or cancer recurrence (`rectime`, in days),
+with `censrec = 1` for an event and `censrec = 0` for censoring. It is
+specified as `Surv(rectime, censrec)`. The dataset is loaded with
+`package = "mfp2"`, because the `survival` package contains a dataset with
+the same name but different variable names.
 
 ## Fitting a Cox model
 
 The initial model contains five continuous predictors (`age`, `size`,
 `nodes`, `pgr`, and `er`), menopausal status (`meno`), tumour grade
-(`grade`), and hormonal therapy (`hormon`). We retain `hormon` using
-`keep`. The other predictors undergo selection at the default nominal
+(`grade`), and hormonal therapy (`hormon`). Hormonal therapy is retained with
+`keep`, and the other predictors are selected at the default nominal
 significance levels of `0.05`.
 
 Grade is included as a factor with two cumulative indicators:
@@ -1530,12 +1823,12 @@ The factor is assessed jointly. The original published analysis
 allowed the two indicators to be selected separately, so its selected
 model may differ from this example.
 
-We specify `ties = "breslow"` to match the tie-handling method in the
-published Stata example. The default in `mfp2()` is `"efron"`.
+Ties are handled with `ties = "breslow"`, as in the published Stata example.
+The default in `mfp2()` is `"efron"`.
 
 ```{r cox-fit, eval=TRUE, warning=FALSE}
 library(survival)
-data("gbsg")
+data("gbsg", package = "mfp2")
 
 # Specify the grade order and cumulative contrasts.
 grade_levels <- sort(unique(as.character(gbsg$grade)))
@@ -1554,33 +1847,33 @@ fit1 <- mfp2(
   family = "cox",
   ties = "breslow",
   keep = "hormon",
-  control = coxph.control(iter.max = 50),
   verbose = FALSE
 )
 
 fit1
 ```
 
+FP2 functions with powers $(-2, -1)$ for `nodes` and $(-2, -0.5)$ for `age`,
+and an FP1 function with power $0.5$ for `pgr` are selected. Menopausal
+status, tumour size, grade and `er` are not selected, and `hormon` is
+retained by `keep`.
+
 ## Using a monotonic function for positive lymph nodes
 
-In the published analysis, the selected function for the number of
-positive lymph nodes (`nodes`) had FP powers $(-2, -1)$ and was not
-monotonic. Sauerbrei and Royston (1999) considered a monotonic
-relationship more appropriate and proposed the preliminary
-transformation
+The function selected for `nodes` is not monotonic, which is medically
+implausible (Royston and Sauerbrei, 2008, p. 130). Sauerbrei and Royston
+(1999) therefore proposed the preliminary transformation
 
 $$
-\mathrm{enodes} = \exp(-0.12 \times \mathrm{nodes}).
+\mathrm{enodes} = \exp(-0.12 \times \mathrm{nodes}),
 $$
 
-They estimated the constant $-0.12$ using univariate nonlinear Cox
-regression, then considered FP1 functions of `enodes` with positive
-powers.
-
-The following model applies this strategy. Setting `df = 2` allows
-at most FP1, while `powers` restricts the candidate powers. The
-single-term form is monotonic; the fitted coefficient determines
-whether the hazard increases or decreases with `nodes`.
+where the constant was estimated in a univariable nonlinear Cox model. Any FP1
+function of `enodes` is monotonic in `nodes`, and with a positive power it
+also has an asymptote for large numbers of nodes (Royston and Sauerbrei, 2008,
+p. 108). As in the published analysis, `df = 2` therefore permits at most an
+FP1 function, and `powers` contains only the positive powers of the default
+set:
 
 ```{r cox-monotonic-fit, eval=TRUE}
 gbsg$enodes <- exp(-0.12 * gbsg$nodes)
@@ -1594,27 +1887,26 @@ fit2 <- mfp2(
   family = "cox",
   ties = "breslow",
   keep = "hormon",
-  control = coxph.control(iter.max = 50),
   verbose = FALSE
 )
 
 fit2
 ```
 
-See Figure 1 in Sauerbrei and Royston (1999) for the published fitted
-functions, and the
-[Stata MFP example](https://www.stata.com/manuals13/rmfp.pdf)
-for the corresponding model specifications.
+A linear function of `enodes` is selected. For `pgr`, the logarithm is now
+selected, and for `age` the powers $(-2, -1)$.
+
+The published fitted functions are shown in Figure 1 of Sauerbrei and Royston
+(1999), and the corresponding model specifications in the
+[Stata MFP example](https://www.stata.com/manuals13/rmfp.pdf).
 
 ## Stratified Cox model
 
-A stratified Cox model allows a separate baseline hazard for each
-stratum. The other predictors share the same selected functions and
-coefficients across strata. This can be useful when the proportional
-hazards assumption is unsuitable for the stratification variable.
-
-To stratify by hormonal therapy, replace its regression term with
-`strata(hormon)`:
+A stratified Cox model allows a separate baseline hazard for each stratum,
+whereas the selected functions and coefficients of the other predictors are
+the same in all strata. This can be useful if the proportional hazards
+assumption is not appropriate for the stratification variable. In the
+following model, `hormon` is used for stratification with `strata(hormon)`:
 
 ```{r stratified-cox-fit, eval=TRUE}
 fit3 <- mfp2(
@@ -1625,28 +1917,26 @@ fit3 <- mfp2(
   data = gbsg,
   family = "cox",
   ties = "breslow",
-  control = coxph.control(iter.max = 50),
   verbose = FALSE
 )
 
 fit3
 ```
 
-This model estimates separate baseline hazards for the hormonal-therapy
-groups, without estimating a coefficient for `hormon`. The remaining
-predictors are subject to MFP selection.
+The same functions are selected as in the previous model. No coefficient is
+estimated for `hormon`.
 
-Use `strata()` inside the formula for formula-interface models. In
-the matrix interface, supply stratum membership through the `strata`
-argument. The separate `strata` argument is deprecated for formula
-fits.
+In the formula interface, strata are specified with `strata()` in the formula;
+the separate `strata` argument is deprecated for formulas. In the matrix
+interface, they are specified with the `strata` argument.
 
 # Examples for additional outcome families
 
 The following examples use simulated data and the formula interface
 to illustrate fitting, prediction, and plotting. The `keep` argument
 retains the specified predictors while allowing selection of their
-functional forms.
+functional forms. Spline terms can be specified in the same way in all three
+families; see "Restricted cubic and B-spline terms".
 
 ## Multinomial regression
 
@@ -1695,6 +1985,8 @@ fit_multinom <- mfp2(
 )
 ```
 
+The selected function of `x` is logarithmic (power 0).
+
 Use `type = "response"` to obtain predicted category probabilities.
 The result has one row per observation and one column per category;
 the probabilities in each row sum to one.
@@ -1715,7 +2007,7 @@ points.
 
 ```{r multinomial-plot}
 multinom_plots <- plot(fit_multinom, terms = "x", partial_only = TRUE)
-print(multinom_plots[[1]])
+print(multinom_plots)
 ```
 
 ## Ordinal regression
@@ -1726,7 +2018,7 @@ to define the category order explicitly. This example requires the
 only when that dependency is available.
 
 The simulation generates three ordered categories using an FP2 effect
-of `x`, with powers $(-1, 1)$, and an effect of `group`.
+of `x`, with powers $(1, 2)$, and an effect of `group`.
 
 ```{r ordinal-data, eval=has_rms}
 set.seed(1102)
@@ -1765,6 +2057,9 @@ fit_ordinal <- mfp2(
 )
 ```
 
+The selected function of `x` is FP2 with powers $(1, 2)$, as in the
+simulation.
+
 Use `type = "response"` to obtain category probabilities. The result
 has one row per observation and columns for `low`, `medium`, and
 `high`. Each row sums to one.
@@ -1787,7 +2082,7 @@ the cumulative log-odds scale. Residual points are hidden by
 
 ```{r ordinal-plot, eval=has_rms}
 ordinal_plots <- plot(fit_ordinal, terms = "x", partial_only = TRUE)
-print(ordinal_plots[[1]])
+print(ordinal_plots)
 ```
 
 ## Generalized estimating equations
@@ -1840,9 +2135,16 @@ fit_gee <- mfp2(
 )
 ```
 
-For GEE, `"aic"` is the default criterion and uses an MFP-adjusted
-QICu score. The alternatives are `"bic"`, which uses QBIC, and
-`"pvalue"`, which uses Wald-based comparisons.
+The selected function of `x` is linear, although the data were simulated with
+a logarithmic effect. The true functional form is not always recovered,
+particularly in small datasets.
+
+The default criterion is `"aic"` for GEE and `"pvalue"` for all other
+families. GEE models are not based on a full likelihood. Therefore, `"aic"`
+and `"bic"` use the quasi-likelihood scores QICu and QBIC, adjusted for the
+selected FP powers. With `criterion = "pvalue"`, two models are compared by
+the difference between their overall robust Wald statistics, and the resulting
+p-value is approximate. Details are given in `?mfp2`.
 
 The following code returns predicted population-average means and
 their standard errors for the first five observations. Only the
@@ -1867,30 +2169,21 @@ hides the residual points.
 
 ```{r gee-plot}
 gee_plots <- plot(fit_gee, terms = "x", partial_only = TRUE)
-print(gee_plots[[1]])
+print(gee_plots)
 ```
 
 # References
 
 Kipruto, E., Royston, P. and Sauerbrei, W. (2026). Multivariable Fractional
-Polynomial Interaction Models in R. *Journal of Statistical Software*.
+Polynomial Interaction Models in R. Submitted.
 
 Kipruto, E. and Sauerbrei, W. (2026). Modelling Spike-at-Zero Covariates
-with Fractional Polynomials in R. *Journal of Statistical Software*.
-
-Sauerbrei, W., Royston, P. and Kipruto, E. (2025). Multivariable
-fractional polynomial models and extensions. In *International
-Encyclopedia of Statistical Science* (pp. 1609-1616). Berlin,
-Heidelberg: Springer Berlin Heidelberg.
-
-Huebner, M., le Cessie, S., Schmidt, C.O. and Vach, W. (2018). A
-contemporary conceptual framework for initial data analysis.
-*Observational Studies*, 4, 171-192.
+with Fractional Polynomials in R. Submitted.
 
 Royston, P. and Altman, D.G. (1994). Regression using fractional
 polynomials of continuous covariates: parsimonious parametric modelling.
 *Journal of the Royal Statistical Society Series C: Applied Statistics*,
-43(3), 429-467.
+43(3), 429-453. doi:10.2307/2986270.
 
 Royston, P. (2014). A smooth covariate rank transformation for use in
 regression models with a sigmoid dose-response function. *Stata
@@ -1898,7 +2191,7 @@ Journal*, 14(2), 329-341.
 
 Royston, P. and Sauerbrei, W. (2004). A new approach to modelling
 interactions between treatment and continuous covariates in clinical
-trials by using fractional polynomial submodels. *Statistics in
+trials by using fractional polynomials. *Statistics in
 Medicine*, 23(16), 2509-2525.
 
 Royston, P. and Sauerbrei, W. (2008). *Multivariable Model-Building: A
@@ -1914,14 +2207,14 @@ and diagnostic models: transformation of the predictors by using
 fractional polynomials. *Journal of the Royal Statistical Society Series
 A: Statistics in Society*, 162(1), 71-94.
 
-Sauerbrei, W., Meier-Hirmer, C., Benner, A. and Royston, P. (2006).
-Multivariable regression model building by using fractional polynomials:
-description of SAS, STATA and R programs. *Computational Statistics and
-Data Analysis*, 50, 3464-3485.
+Sauerbrei, W., Royston, P. and Kipruto, E. (2025). Multivariable
+fractional polynomial models and extensions. In *International
+Encyclopedia of Statistical Science* (pp. 1609-1616). Berlin,
+Heidelberg: Springer Berlin Heidelberg.
 
-Sauerbrei, W. and Royston, P. (2007). A new strategy for meta-analysis
-of continuous covariates in observational studies. *Statistics in
-Medicine*, 26(7), 1424-1442.
+Shkedy, Z., Aerts, M., Molenberghs, G., Beutels, P. and Van Damme, P. (2006).
+Modelling age-dependent force of infection from prevalence data using
+fractional polynomials. *Statistics in Medicine*, 25(9), 1577-1591.
 
 Stamey, T.A., Kabalin, J.N., McNeal, J.E., Johnstone, I.M., Freiha, F.,
 Redwine, E.A. and Yang, N. (1989). Prostate specific antigen in the
@@ -1930,10 +2223,6 @@ prostatectomy treated patients. *Journal of Urology*, 141(5), 1076-1083.
 
 StataCorp (2023). *Stata 18 Base Reference Manual*. College Station, TX:
 Stata Press.
-
-Therneau, T.M., Grambsch, P.M. and Pankratz, V.S. (2000). Penalized
-survival models and frailty. *Journal of Computational and Graphical
-Statistics*, 12(1), 156-175.
 
 ```{r cleanup, include=FALSE}
 options(width = oldwidth)

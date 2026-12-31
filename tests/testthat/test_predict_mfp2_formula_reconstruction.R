@@ -130,9 +130,8 @@ test_that("predict.mfp2() reconstructs only a selected factor block", {
 })
 
 
-# Regression: selected factor interactions retain the fit-time contrast coding
-# while unrelated eliminated formula terms are not required.
-test_that("predict.mfp2() preserves active interaction design with minimal newdata", {
+# mfp2() formulas take no interaction terms; interactions belong in mfpi().
+test_that("mfp2() rejects a factor interaction in the formula", {
   set.seed(11021)
   n <- 210
   dat <- data.frame(
@@ -143,25 +142,11 @@ test_that("predict.mfp2() preserves active interaction design with minimal newda
   group_slope <- c(A = 0.2, B = 0.8, C = -0.5)[as.character(dat$group)]
   dat$y <- group_slope * dat$x + rnorm(n, sd = 0.1)
 
-  fit <- mfp2(
-    y ~ x + group + x:group + z,
-    data = dat,
-    keep = "x:group",
-    select = 0,
-    verbose = FALSE
+  expect_error(
+    mfp2(y ~ x + group + x:group + z, data = dat, keep = "x:group",
+         select = 0, verbose = FALSE),
+    "formulas take no interaction terms"
   )
-
-  expect_true(fit$fp_terms["x:group", "selected"])
-  expect_false(fit$fp_terms["z", "selected"])
-
-  nd_minimal <- dat[1:15, c("x", "group"), drop = FALSE]
-  pred_minimal <- predict(fit, newdata = nd_minimal)
-  pred_complete <- predict(
-    fit,
-    newdata = dat[1:15, c("x", "group", "z"), drop = FALSE]
-  )
-
-  expect_equal(pred_minimal, pred_complete, tolerance = 1e-12)
 })
 
 

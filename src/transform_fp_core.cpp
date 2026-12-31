@@ -1290,9 +1290,39 @@ static NumericVector mfp2_apply_acd_stored_cpp(const NumericVector& x,
     }
 
     const double zhat = beta0 + beta1 * x_power(i, 0);
-    out[i] = R::pnorm5(zhat, 0.0, 1.0, 1, 0);
+    // log A(x): stays finite where pnorm(zhat) underflows to 0.
+    out[i] = R::pnorm5(zhat, 0.0, 1.0, 1, 1);
   }
 
+  return out;
+}
+
+
+// FP transform of A(x) from log A(x), with the structural-zero mask taken
+// from the original x. A(x)^p = exp(p * log A(x)); p = 0 gives log A(x).
+// Stops on genuine overflow of A(x)^p (negative p far in the lower tail).
+static NumericMatrix mfp2_transform_log_acd_one_masked_cpp(
+    const NumericVector& log_acd,
+    const NumericVector& original_x,
+    const double power,
+    const bool zero) {
+  const int n = log_acd.size();
+  if (NumericVector::is_na(power)) {
+    return mfp2_empty_matrix_cpp(n);
+  }
+  NumericMatrix out(n, 1);
+  for (int i = 0; i < n; ++i) {
+    if (zero && original_x[i] == 0.0) {
+      continue;
+    }
+    const double l = log_acd[i];
+    const double v = (power == 0.0) ? l : std::exp(power * l);
+    if (std::isfinite(l) && !std::isfinite(v)) {
+      stop("! ACD transformation overflow: A(x)^%g is too large to represent "
+           "(log A(x) = %.1f).", power, l);
+    }
+    out(i, 0) = v;
+  }
   return out;
 }
 
@@ -1359,14 +1389,11 @@ static NumericMatrix mfp2_transform_acd_adjustment_apply_cpp(
 
   // Second component: FP transform of acd(x), using original x == 0 as the
   // structural-zero mask. Do not infer the mask from numeric ACD values.
-  NumericMatrix x_acd = mfp2_transform_fp_one_masked_cpp(
+  NumericMatrix x_acd = mfp2_transform_log_acd_one_masked_cpp(
     x_acd_raw,
     x,
     power[1],
-         0.0,
-         1.0,
-         zero,
-         false
+    zero
   );
 
   return mfp2_cbind_two_cpp(x_fp, x_acd);

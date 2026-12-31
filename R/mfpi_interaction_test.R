@@ -19,8 +19,10 @@
 #' @param df_int Numeric scalar. Degrees of freedom associated with the
 #'   interaction test.
 #' @param pvalue Numeric scalar. P-value for the interaction test.
-#' @param df_total Numeric scalar. Total degrees of freedom used by the selected
-#'   interaction model.
+#' @param df_total Numeric scalar. `df_total` is the df of the focal predictor and grouping terms, including
+#'   their selected FP powers. The displayed AIC and BIC use these df only.
+#'   Their differences between the main-effects and interaction models are
+#'   what is used for selection.
 #' @param AIC_main Numeric scalar. Akaike information criterion of the
 #'   main-effects model.
 #' @param AIC_interaction Numeric scalar. Akaike information criterion of the
@@ -548,7 +550,7 @@ validate_mfpi_fitted_rank <- function(fit,
 #'     `deviance_diff` (\eqn{T}),
 #'     `df_int` (\eqn{df_{\text{int}}}),
 #'     `pvalue`,
-#'     `df_total` (total df of the interaction model),
+#'     `df_total` (df of the focal predictor and grouping terms),
 #'     `AIC_main`, `AIC_interaction`,
 #'     `AIC_main_minus_int` (\eqn{\mathrm{AIC}_{\text{main}} - \mathrm{AIC}_{\text{int}}}),
 #'     `BIC_main`, `BIC_interaction`,

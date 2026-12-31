@@ -14,8 +14,27 @@ mfp2_print_design_info <- function(object) {
     rownames(object$fp_terms),
     info$variable
   ))
-  info[order(match(info$variable, variable_order), seq_len(nrow(info))),
-       , drop = FALSE]
+  info <- info[order(match(info$variable, variable_order), seq_len(nrow(info))),
+               , drop = FALSE]
+
+  # Full spline definitions repeat the knot vector on every coefficient row
+  # and can split print.data.frame into separate column blocks. The optional
+  # summary basis table retains those definitions; print labels the linear
+  # column and the successive nonlinear columns of the same spline instead.
+  for (term in names(spline_specs_from_fit(object))) {
+    selected_df <- spline_selected_df_from_fit(object)[[term]]
+    if (!is.null(selected_df) && !is.na(selected_df) && selected_df <= 1L) next
+    spec <- spline_specs_from_fit(object)[[term]]
+    label <- if (identical(spec$type, "bs")) "BS" else "RCS"
+    rows <- which(info$variable == term)
+    info$basis[rows[info$basis[rows] == term]] <- paste(label, "linear")
+    nonlinear <- rows[grepl("^(RCS|BS)_[[:digit:]]+\\(", info$basis[rows])]
+    info$basis[nonlinear] <- sub(
+      "^(RCS|BS)_([[:digit:]]+)\\(.*$", "\\1 nonlinear \\2",
+      info$basis[nonlinear]
+    )
+  }
+  info
 }
 
 
@@ -341,6 +360,16 @@ mfp2_print_prepare <- function(x, digits) {
   } else {
     rep(FALSE, nrow(fp_terms))
   }
+  if (length(spline_specs_from_fit(x)) > 0L) {
+    for (term in intersect(names(spline_specs_from_fit(x)), variable_names)) {
+      i <- match(term, variable_names)
+      spec <- spline_specs_from_fit(x)[[term]]
+      spike_flag[[i]] <- isTRUE(spec$spike)
+      catzero_flag[[i]] <- isTRUE(spec$indicator) && selected_status[[i]] &&
+        tail(x$formula_term_to_columns[[term]], 1L) %in%
+          x$term_to_columns[[term]]
+    }
+  }
 
   searched_fp_flag <- if ("searched_fp" %in% names(fp_terms)) {
     as.logical(fp_terms[["searched_fp"]])
@@ -591,6 +620,17 @@ mfp2_print_selection <- function(x, digits, ctx) {
     is_plain_linear <- !acd_flag & !searched_fp_flag &
       vapply(powers_by_row, function(p) length(p) == 1L && isTRUE(p == 1), logical(1L))
     is_binary_only <- vapply(powers_by_row, length, integer(1L)) == 0L & catzero_flag
+    spline_df_selected <- spline_selected_df_from_fit(x)
+    if (length(spline_df_selected) > 0L) {
+      # Spline terms carry no FP powers, so classify them by the selected
+      # number of spline columns alone: 0 (indicator only) or 1 (linear) is
+      # linear; more columns is nonlinear, with or without a zero indicator.
+      spline_rows <- variable_names %in% names(spline_df_selected)
+      spline_df_by_row <- spline_df_selected[variable_names[spline_rows]]
+      is_plain_linear[spline_rows] <- !is.na(spline_df_by_row) &
+        spline_df_by_row %in% c(0L, 1L)
+      is_binary_only[spline_rows] <- FALSE
+    }
 
     linear_status <- selected_status & (is_plain_linear | is_binary_only)
     nonlinear_status <- selected_status & !linear_status
@@ -645,6 +685,17 @@ mfp2_print_selection <- function(x, digits, ctx) {
       MoreArgs = list(acd_prefix = FALSE),
       SIMPLIFY = TRUE
     )
+
+    if (length(spline_selected_df_from_fit(x)) > 0L) {
+      for (term in intersect(names(spline_selected_df_from_fit(x)), variable_names)) {
+        state <- spline_selected_df_from_fit(x)[[term]]
+        function_label_plain[variable_names == term] <-
+          spline_form_label(state, catzero_flag[[match(term, variable_names)]],
+                            spline_specs_from_fit(x)[[term]])
+      }
+    }
+
+    function_label_plain <- mark_fixed_power_labels(function_label_plain, variable_names, x)
 
     # Partition: every variable belongs to exactly one of the three tables.
     # Spike-eligible variables go to SAZ regardless of ACD status (SAZ is the
@@ -716,6 +767,18 @@ mfp2_print_selection <- function(x, digits, ctx) {
           binary_only_label = "binary"
         ),
         SIMPLIFY = TRUE
+      )
+      if (length(spline_specs_from_fit(x)) > 0L) {
+        for (term in intersect(names(spline_specs_from_fit(x)), variable_names[in_saz])) {
+          function_label_saz[variable_names[in_saz] == term] <- spline_form_label(
+            spline_selected_df_from_fit(x)[[term]],
+            catzero_flag[[match(term, variable_names)]],
+            spline_specs_from_fit(x)[[term]]
+          )
+        }
+      }
+      function_label_saz <- mark_fixed_power_labels(
+        function_label_saz, variable_names[in_saz], x
       )
 
       # Build the SAZ table from columns that are always relevant. The ACD
@@ -796,6 +859,7 @@ mfp2_print_detailed_settings <- function(detailed_settings, notes, digits, ctx) 
       detailed_table[["saz_decision"]] <- saz_decision_text
       if ("power1" %in% names(fp_terms)) detailed_table[["power1"]] <- fp_terms[["power1"]]
       if ("power2" %in% names(fp_terms)) detailed_table[["power2"]] <- fp_terms[["power2"]]
+      if ("spline_df" %in% names(fp_terms)) detailed_table[["spline_df"]] <- fp_terms[["spline_df"]]
 
       detailed_table <- sort_selected_first(detailed_table, selected_status)
       detailed_table <- format_model_print_table(detailed_table, digits)
@@ -1184,58 +1248,7 @@ mfp2_print_fit <- function(x, digits, notes, ctx) {
   })
 }
 
-#' Print a Fitted MFP Model
-#'
-#' Displays the choices made by [mfp2()] and the resulting fitted model.
-#' Use `print(fit)` for the full report, or set `detailed_settings = FALSE`
-#' for a shorter view.
-#'
-#' @details
-#' The report shows the original call and model details, selected and excluded
-#' variables, preprocessing, selected functions, final coefficients with
-#' standard errors, and model-fit statistics.
-#' Preprocessing shifts and scales display without unnecessary trailing
-#' zeros, independently of the `digits` print setting.
-#'
-#' Function choices are grouped by type: standard MFP, approximate cumulative
-#' distribution (ACD), and spike-at-zero (SAZ). Selected variables appear
-#' before excluded variables in each table. In the SAZ table, `prop_zero`
-#' is the proportion of fitting observations with a structural zero;
-#' `binary` denotes an indicator for `x = 0`. For SAZ variables, the
-#' continuous component is transformed only when `x > 0`.
-#'
-#' The optional Detailed Settings table shows each variable's initial and
-#' final degrees of freedom, selection settings, and transformation flags.
-#' The coefficients table labels each fitted basis term and its standard
-#' error. If the fit was centered, it also displays the centering constant
-#' and explains how to read the estimate.
-#'
-#' Model-fit measures depend on the family. GLMs report deviances, Cox models
-#' report minus twice the partial log likelihood, and other families display
-#' their applicable statistics. Multinomial fits show one coefficient block
-#' per non-reference outcome. Ordinal fits may include threshold intercepts.
-#'
-#' @param x A fitted `mfp2` object.
-#' @param detailed_settings Show the Detailed Settings table. Default `TRUE`;
-#'   set to `FALSE` for a shorter report.
-#' @param notes Show explanatory notes beneath the settings and model-fit
-#'   sections. Default `TRUE`.
-#' @param intercepts Show ordinal threshold intercepts. By default (`NULL`),
-#'   they are shown when there are fewer than 10 thresholds; use `TRUE` or
-#'   `FALSE` to override this. Has no effect for other model families.
-#' @param ... Additional print arguments. Use `digits` to choose the number
-#'   of decimal places for displayed values (default 3); FP powers and
-#'   degrees of freedom retain their own formatting.
-#'
-#' @return Invisibly returns `x`, allowing the fitted object to be reused.
-#'
-#' @examples
-#' data("prostate")
-#' fit <- mfp2(lpsa ~ fp(age) + svi, data = prostate,
-#'             select = 1, alpha = 1, verbose = FALSE)
-#' print(fit, detailed_settings = FALSE)
-#'
-#' @seealso [mfp2()], [summary.mfp2()]
+#' @rdname mfp2-methods
 #' @export
 print.mfp2 <- function(x, detailed_settings = TRUE, notes = TRUE,
                        intercepts = NULL, ...) {

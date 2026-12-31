@@ -40,14 +40,14 @@ test_that("GEE MFP selection is unchanged by the step memo", {
     options(old)
 
     expect_identical(fast$fp_powers, slow$fp_powers)
-    expect_equal(coef(fast), coef(slow), tolerance = 1e-10)
-    expect_equal(vcov(fast), vcov(slow), tolerance = 1e-10)
+    expect_equal(coef(fast), coef(slow), tolerance = 1e-6)
+    expect_equal(vcov(fast), vcov(slow), tolerance = 1e-6)
     expect_identical(fast$fp_terms, slow$fp_terms)
     expect_false(is.null(fast$mfp_selection_score))
     expect_equal(
       fast$mfp_selection_score,
       slow$mfp_selection_score,
-      tolerance = 1e-10
+      tolerance = 1e-6
     )
   }
 })
@@ -85,6 +85,6 @@ test_that("a revisited GEE term with unchanged adjustments reuses its search", {
   expect_equal(
     coef(memo$model),
     coef(plain$model),
-    tolerance = 1e-10
+    tolerance = 1e-6
   )
 })

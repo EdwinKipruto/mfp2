@@ -1,12 +1,12 @@
 #' Function to calculate p-values for likelihood-ratio test
 #'
-#' @param logl a numeric vector of length 2 with log-likelihoods. Typically
-#' ordered in increasing order (i.e. null model first, then full model) and
-#' used to test the ratio `logl[1] / logl[2]`.
+#' @param logl a numeric vector of length 2. Supply the reduced and full log
+#' likelihoods, in that order. The statistic is
+#' `2 * (logl_full - logl_reduced)`.
 #' @param dfs a numeric vector with degrees of freedom.
 #'
 #' @details
-#' Uses Wilk's theorem that -2log(LR) (LR = likelihood ratio) asymptotically
+#' Uses Wilks's theorem that -2log(LR) (LR = likelihood ratio) asymptotically
 #' approaches a Chi-square distribution under the null hypothesis that both
 #' likelihoods are equal.
 #'
@@ -19,8 +19,10 @@
 #' likelihood ratio test.
 #'
 #' @return
-#' A list with two entries for the likelihood ratio test for the ratio
-#' `logl[1] / logl[2]`.
+#' A list with the likelihood-ratio statistic 2(l_full - l_reduced), computed
+#' as `2 * (logl[2] - logl[1])`, and its p-value from a chi-square
+#' distribution on the given df. For adaptive FP comparisons, the df are the
+#' nominal selection df.
 #'
 #' * `statistic`: test statistic.
 #' * `pvalue`: p-value
@@ -93,9 +95,8 @@ calculate_deviance_test <- function(deviances, dfs) {
 #'
 #' Alternative to likelihood ratio tests in normal / Gaussian error models.
 #'
-#' @param deviances a numeric vector of length 2 with deviances. Typically
-#' ordered in increasing order (i.e. null model first, then full model) and
-#' used to test the difference `deviances[1] - deviances[2]`.
+#' @param deviances a numeric vector of length 2. Supply the reduced and full
+#' Gaussian deviances, in that order.
 #' @param dfs_resid a numeric vector with residual degrees of freedom.
 #' @param n_obs a numeric value with the number of observations.
 #' @param d1 a numeric value giving `d1` in the formula below directly as
@@ -106,8 +107,9 @@ calculate_deviance_test <- function(deviances, dfs) {
 #'
 #' @details
 #' Uses formula on page 23 from here: https://www.stata.com/manuals/rfp.pdf:
-#' \deqn{F = \frac{d_2}{d_1} (exp(\frac{D_2 - D_1}{n}) - 1),}
-#' where \eqn{D} refers to deviances of two models 1 and 2.
+#' \deqn{F = \frac{d_2}{d_1} (exp(\frac{D_1 - D_2}{n}) - 1),}
+#' where \eqn{D_1} and \eqn{D_2} are the deviances of the reduced model 1
+#' and the full model 2.
 #' \eqn{d1} is the number of additional parameters used in in model 2 as
 #' compared to model 1, i.e. `dfs_resid[1] - dfs_resid[2]`.
 #' \eqn{d2} is the number of residual degrees of freedom minus the number of
@@ -118,9 +120,10 @@ calculate_deviance_test <- function(deviances, dfs) {
 #' Note that this computation is completely equivalent to the computation
 #' of a F-test using sum of squared errors as in e.g. Kutner at al. (2004),
 #' p 263. The formula there is given as
-#' \deqn{F = \frac{SSE(R) - SSE(F)}{df_R - df_F} / \frac{SSE(F)}{df_F},}
-#' where the \eqn{df} terms refer to residual degrees of freedom, and \eqn{R}
-#' and \eqn{F} to the reduced (model 1) and full model (model 2), respectively.
+#' \deqn{F = \frac{RSS_r - RSS_f}{d_1} / \frac{RSS_f}{d_2},}
+#' where \eqn{r} and \eqn{f} refer to the reduced (model 1) and full
+#' (model 2) models. In FP selection, \eqn{d_1} and \eqn{d_2} include the
+#' allowance for searched powers.
 #'
 #' @return
 #' A list with three entries giving the test statistic and p-value for the F-test
@@ -176,7 +179,7 @@ calculate_f_test <- function(deviances,
     )
   }
 
-  statistic <- (d2 / d1) * (exp(dev_diff / n_obs) - 1)
+  statistic <- (d2 / d1) * expm1(dev_diff / n_obs)
 
   pvalue <- 1
   if (dev_diff != 0) {

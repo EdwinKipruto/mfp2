@@ -516,7 +516,9 @@ fit_mfp <- function(x,
   prop_zero    <- prop_zero[variables_ordered]
   catzero_mat_list <- catzero_mat_list[variables_ordered]
 
+  spline_specs <- attr(term_to_columns, "spline_specs", exact = TRUE)
   term_to_columns <- term_to_columns[variables_ordered]
+  attr(term_to_columns, "spline_specs") <- spline_specs
   raw_columns_ordered <- unlist(term_to_columns, use.names = FALSE)
   if (!identical(colnames(x), raw_columns_ordered)) {
     x <- x[, raw_columns_ordered, drop = FALSE]
@@ -563,6 +565,13 @@ fit_mfp <- function(x,
       ) * n_logits
     }
 
+    # Fixed-power terms estimate no powers: show their coefficient count.
+    for (v in intersect(names(powers), variables_ordered)) {
+      if (isTRUE(attr(powers[[v]], "mfp2_fixed", exact = TRUE))) {
+        df_initial_display[[v]] <- length(powers[[v]]) * n_logits
+      }
+    }
+
     if (any(spike)) {
       df_initial_display[spike] <- df_initial_display[spike] + n_logits
     }
@@ -589,12 +598,25 @@ fit_mfp <- function(x,
     )
   }
 
-  # Spike decision initialisation. continuous_only means standard FP handling
-  # unless the SAZ procedure later retains a structural-zero component.
+  # Spike decision initialisation. A spike term starts in the form used by the
+  # full linear reference model that set the visiting order (Step 6) and by
+  # stage 1 of the spike procedure: its continuous part plus I(x == 0)
+  # (cont_binary). Until the term is first visited, the other terms are thus
+  # adjusted for the zero group. Other terms use continuous_only, which means
+  # standard handling without a spike decision.
   spike_decision <- stats::setNames(
     rep(saz_decision_codes[["continuous_only"]], length(variables_ordered)),
     variables_ordered
   )
+  spike_decision[vapply(spike, isTRUE, logical(1L))] <-
+    saz_decision_codes[["cont_binary"]]
+  if (length(spline_specs) > 0L) {
+    for (term in names(spline_specs)) {
+      if (isTRUE(spline_specs[[term]]$spike)) {
+        spike_decision[[term]] <- saz_decision_codes[["cont_binary"]]
+      }
+    }
+  }
   searched_fp_current <- stats::setNames(
     rep(FALSE, length(variables_ordered)),
     variables_ordered
@@ -703,9 +725,18 @@ fit_mfp <- function(x,
   # find_best_fp_step() reuses the previous selector result in that case.
   # Restricted to GEE: some other fitters (e.g. nnet for multinomial models)
   # consume random numbers, so skipping a refit could change later results.
-  step_memo <- if (mfp2_family_is_gee(family_string) &&
-                   isTRUE(getOption("mfp2.gee_step_memo", TRUE))) {
-    new.env(parent = emptyenv())
+  # Spline steps use the same memo for every family except multinomial,
+  # whose random starting weights make skipped refits change later results.
+  fp_memo <- mfp2_family_is_gee(family_string) &&
+    isTRUE(getOption("mfp2.gee_step_memo", TRUE))
+  spline_memo <- length(spline_specs) > 0L &&
+    !identical(family_string, "multinomial") &&
+    isTRUE(getOption("mfp2.spline_step_memo", TRUE))
+  step_memo <- if (fp_memo || spline_memo) {
+    memo <- new.env(parent = emptyenv())
+    memo$.fp_enabled <- fp_memo
+    memo$.spline_enabled <- spline_memo
+    memo
   } else {
     NULL
   }
@@ -813,7 +844,7 @@ fit_mfp <- function(x,
     if (converged) {
       if (verbose) {
         message(sprintf(
-          "Fractional polynomial fitting algorithm converged after %d cycle(s).",
+          "MFP algorithm converged after %d cycle(s).",
           j
         ))
       }
@@ -859,11 +890,33 @@ fit_mfp <- function(x,
       # are needed for apply_acd() during prediction. Keeping $acd wastes
       # memory and can cause confusion.
       acd_parameter_final[[v]]$acd <- NULL
+      acd_parameter_final[[v]]$log_acd <- NULL
       acd_parameter_final[[v]]$shift <- 0
       acd_parameter_final[[v]]$scale <- 1
     }
   }
 
+  # Retain only the selected prefix of each nested spline basis. Keep the
+  # selected spline count separate from the named FP df settings: those
+  # settings are still needed when assembling the final fit's metadata.
+  spline_full_columns <- term_to_columns[names(spline_specs)]
+  if (length(spline_specs) > 0L) {
+    for (term in names(spline_specs)) {
+      state <- powers_current[[term]]
+      if (!all(is.na(state))) {
+        spec <- spline_specs[[term]]
+        spline_df <- as.integer(state[[1L]])
+        cols <- if (spline_df == 0L) character(0L) else
+          term_to_columns[[term]][seq_len(spline_df)]
+        if (isTRUE(spec$indicator) &&
+            (spline_df == 0L || !isTRUE(spec$spike) ||
+             spike_decision[[term]] == saz_decision_codes[["cont_binary"]])) {
+          cols <- c(cols, term_to_columns[[term]][[spec$df + 1L]])
+        }
+        term_to_columns[[term]] <- cols
+      }
+    }
+  }
   if (has_mapped_terms) {
     expanded_final <- expand_term_metadata_to_columns(
       term_to_columns = term_to_columns,
@@ -906,7 +959,7 @@ fit_mfp <- function(x,
     spike              = spike_final,
     reset_zero         = FALSE,
     spike_decision     = spike_decision_final,
-    center_method      = center_method
+    center_method      = center_method[names(power_list_final)]
   )
 
   # Update catzero for final metadata.
@@ -1076,6 +1129,11 @@ fit_mfp <- function(x,
     transformations = data.frame(
       shift = shift, scale = scale, center = center
     ),
+    spline_specs       = spline_specs,
+    spline_selected_df = vapply(names(spline_specs), function(term) {
+      state <- powers_current[[term]]
+      if (all(is.na(state))) NA_integer_ else as.integer(state[[1L]])
+    }, integer(1L)),
     fp_powers       = powers_current,
     acd             = acdx,
     zero            = zero,
@@ -1101,6 +1159,57 @@ fit_mfp <- function(x,
 
   fit <- modelfit$fit
   fit[names(metadata)] <- metadata
+  fit$rcs_specs <- Filter(function(spec) identical(spec$type, "rcs"), spline_specs)
+  fit$bs_specs <- Filter(function(spec) identical(spec$type, "bs"), spline_specs)
+  fit$rcs_selected_df <- fit$spline_selected_df[names(fit$rcs_specs)]
+  fit$bs_selected_df <- fit$spline_selected_df[names(fit$bs_specs)]
+  if (length(spline_specs) > 0L) {
+    fit$fp_terms$spline_df <- rep(NA_integer_, nrow(fit$fp_terms))
+    for (term in names(spline_specs)) {
+      fit$fp_terms[term, "df_setting"] <- spline_specs[[term]]$df
+      fit$fp_terms[term, "df_initial"] <-
+        (spline_specs[[term]]$df + as.integer(spline_specs[[term]]$indicator)) * fit$n_logits
+      fit$fp_terms[term, "spline_df"] <- fit$spline_selected_df[[term]]
+      # Public zero-indicator metadata describes the selected design, while
+      # the spline spec retains the eligible candidate components. Record spike
+      # eligibility separately, as for FP terms, even if a component was dropped.
+      spec <- spline_specs[[term]]
+      indicator_selected <- isTRUE(fit$fp_terms[term, "selected"]) &&
+        isTRUE(spec$indicator) &&
+        spline_full_columns[[term]][[spec$df + 1L]] %in% term_to_columns[[term]]
+      fit$fp_terms[term, "catzero"] <- indicator_selected
+      fit$catzero[[term]] <- indicator_selected
+      fit$fp_terms[term, "spike"] <- isTRUE(spec$spike)
+      fit$spike[[term]] <- isTRUE(spec$spike)
+      if ("prop_zero" %in% names(fit$fp_terms)) {
+        fit$fp_terms[term, "prop_zero"] <- if (isTRUE(spline_specs[[term]]$spike) &&
+                                               !is.null(spline_specs[[term]]$prop_zero)) {
+          spline_specs[[term]]$prop_zero
+        } else NA_real_
+      }
+      power_cols <- grep("^power[0-9]+$", names(fit$fp_terms), value = TRUE)
+      fit$fp_terms[term, power_cols] <- NA_real_
+    }
+  }
+
+  # Fixed-power terms estimate no powers: report the coefficient df only.
+  fixed_terms <- names(Filter(function(p) isTRUE(attr(p, "mfp2_fixed", exact = TRUE)), powers))
+  fit$fp_terms$fixed_powers <- rownames(fit$fp_terms) %in% fixed_terms
+  for (term in intersect(fixed_terms, rownames(fit$fp_terms))) {
+    m <- length(powers[[term]])
+    indicator <- isTRUE(fit$fp_terms[term, "catzero"]) || isTRUE(fit$fp_terms[term, "spike"])
+    fit$fp_terms[term, "df_initial"] <- (m + as.integer(indicator)) * fit$n_logits
+    # A retained fixed term counts its fitted coefficients: one per kept
+    # power plus a retained zero indicator, per logit. (Subtracting the power
+    # df from calculate_df() double-counted a fixed power of 1, which has no
+    # search df there.) Binary-only and dropped terms keep calculate_df().
+    if (isTRUE(fit$fp_terms[term, "selected"]) && !is.na(fit$fp_terms[term, "power1"])) {
+      power_cols <- grep("^power[0-9]+$", names(fit$fp_terms), value = TRUE)
+      m_kept <- sum(!is.na(unlist(fit$fp_terms[term, power_cols])))
+      indicator_kept <- isTRUE(fit$fp_terms[term, "catzero"])
+      fit$fp_terms[term, "df_final"] <- (m_kept + as.integer(indicator_kept)) * fit$n_logits
+    }
+  }
 
   # Store the complete conceptual-term lookup for every fit. Identity mappings
   # are required by prediction just as explicit categorical mappings are, and
@@ -1271,7 +1380,8 @@ find_best_fp_cycle <- function(x,
     # Explicitly mapped terms have one conceptual linear/null state even when
     # a binary factor contributes only one non-identity dummy column.
     power_best <- fit_best_fp_step$power_best
-    if (term_uses_column_mapping(xi, term_to_columns[[xi]])) {
+    if (term_uses_column_mapping(xi, term_to_columns[[xi]]) &&
+        !xi %in% names(attr(term_to_columns, "spline_specs", exact = TRUE))) {
       power_best <- if (all(is.na(power_best))) NA_real_ else 1
       fit_best_fp_step$searched_fp <- FALSE
     }
@@ -1373,7 +1483,9 @@ normalize_powers_for_convergence <- function(powers, spike_decision) {
       )) {
         NA_real_
       } else {
-        unname(power)
+        # Spline steps store an integer df while FP powers are doubles;
+        # compare values, not storage types.
+        as.numeric(unname(power))
       }
     },
     powers,

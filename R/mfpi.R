@@ -16,6 +16,18 @@
 #' A separate interaction model is returned for each tested variable;
 #' selected interactions are not combined into a single model.
 #'
+#' Spline terms ([rcs()] and [bs()]) are not supported in
+#' `mfpi()`, either as adjustment terms or as interaction variables; a
+#' formula containing them stops with an error. Use [fp()] terms, or fit
+#' spline models with [mfp2()].
+#'
+#' Adjustment variables can use user-specified fixed FP powers
+#' (`fp(x, powers = c(0, 1), fixed_powers = TRUE)` or `fixed_powers_vars`).
+#' Such a term is only tested for inclusion in the adjustment model and,
+#' if selected, is held at that function in the interaction models. The
+#' group variable and the interaction variables cannot use fixed powers,
+#' because their functions are estimated in the interaction search.
+#'
 #' @param x A numeric predictor matrix or data frame for the default method,
 #' without an intercept column. Include the grouping variable, all variables
 #' to test for interaction, and any adjustment variables. Data frames also
@@ -37,7 +49,8 @@
 #' and preprocessing settings. These settings override the corresponding
 #' global defaults but do not determine the interaction form, which is set
 #' by `interaction_forms`. Include offsets using `offset(...)` and survival
-#' strata using `strata(...)`. See *Formula interface*.
+#' strata using `strata(...)`. Formulas take no interaction terms; request
+#' interactions with `group_var` through `interaction_vars`. See *Formula interface*.
 #' @param data A data frame containing the variables used in `formula`.
 #' Formula expressions, weights, and subsetting expressions are evaluated
 #' using these data.
@@ -100,8 +113,9 @@
 #' @param weights An optional numeric vector of observation weights greater
 #' than zero, with one value per observation in the original data.
 #' `NULL` gives equal weights. Weights are used in both adjustment-model
-#' selection and interaction fitting. In the formula method, weights can
-#' refer to a column in `data`.
+#' selection and interaction fitting. The rule for binomial models is the same
+#' as in [mfp2()]. In the formula method, weights can refer to a column in
+#' `data`.
 #' @param offset An optional numeric offset for the default method, added
 #' to the linear predictor with its coefficient fixed at one in both
 #' adjustment-model selection and interaction fitting. Supply one value
@@ -117,8 +131,10 @@
 #' specifying values for individual columns of `x`. Unspecified columns
 #' use automatic scaling. In the formula method, supply a single value
 #' or `NULL`; use `fp()` or `fp2()` for variable-specific settings.
-#' Predictors with structural zeros use an automatic scale of 1 unless
-#' a scale is supplied explicitly. Binary predictors, the grouping
+#' Predictors with exact zeros handled by `zero`, `catzero`, or `spike`
+#' use an automatic scale of 1. With `zero` or `spike`, a supplied scale
+#' other than 1 is ignored with a warning; with `catzero` only, a supplied
+#' scale is used. Binary predictors, the grouping
 #' variable, and categorical interaction variables are not scaled.
 #' @param shift Constants added to predictors before scaling and FP
 #' transformation, or `NULL` for automatic shifting. Use `0` to disable
@@ -156,28 +172,34 @@
 #' At least five observations and two groups must remain, with at least
 #' two observations per group, or three if any FP2 interaction is requested.
 #' These minimum counts do not guarantee that the models can be fitted.
-#' @param family The regression family or model. Default: `"gaussian"`.
-#' Supported GLM families are `"gaussian"`, `"binomial"`, `"poisson"`,
-#' `"Gamma"`, and `"inverse.gaussian"`, supplied as a name, function,
-#' or family object. Use [negbin_family()] for negative-binomial
-#' regression with a `"log"`, `"sqrt"`, or `"identity"` link (requires
-#' `fastglm`); `"negbin"` is shorthand for `negbin_family(link = "log")`.
-#' Use `"multinomial"` or [multinomial_family()]
-#' for outcomes with at least three classes, supplied as class labels
-#' or a matrix of class counts.
-#' Use `"ordinal"` or [ordinal_family()] for ordered outcomes with at
-#' least three categories (requires `rms` version 7.0-0 or later).
-#' An ordered factor sets the category order; otherwise numeric categories
-#' are ordered numerically and character or unordered-factor categories
-#' alphabetically.
-#' Use `"cox"` for right-censored survival data or [survreg_family()]
-#' for parametric survival regression. Both require a [survival::Surv()]
-#' response. The response must meet the selected family's requirements.
-#' Quasi-likelihood, GEE, and Fine--Gray models are not supported.
+#' @param family Model family. Default `"gaussian"`. One of:
+#'   \itemize{
+#'     \item A standard GLM family: `"gaussian"`, `"binomial"`, `"poisson"`,
+#'       `"Gamma"` or `"inverse.gaussian"`. Give it as a name (upper or lower
+#'       case), a function such as `poisson`, or a family object such as
+#'       `binomial(link = "probit")`. A name or function uses the family's
+#'       default link. A family object may use any link the family allows;
+#'       see [stats::family()]. Quasi families are not allowed.
+#'       For Gaussian, Gamma and inverse-Gaussian families, the dispersion
+#'       is always estimated from the data. Supplying a fixed dispersion is
+#'       not currently implemented. For Gamma models, the likelihood-ratio
+#'       tests, AIC and BIC are based on the log likelihood returned by
+#'       `glm()`, which uses a deviance-based dispersion estimate. The AIC
+#'       and BIC used for selection also count the searched FP powers, so
+#'       they can differ from `AIC()` on a `glm` fit of the same terms.
+#'     \item `"cox"` for a Cox proportional-hazards model with a
+#'       right-censored [survival::Surv()] response.
+#'     \item A family specification from [negbin_family()],
+#'       [multinomial_family()], [ordinal_family()] or [survreg_family()].
+#'       The names `"negbin"`, `"multinomial"`, `"ordinal"` and `"survreg"`
+#'       are shorthand for these with their default settings.
+#'   }
+#'   GEE and Fine-Gray models are not supported. See [mfp2()] for the
+#'   response each family needs.
 #' @param fitter The GLM fitting method: `"base"` (default) or `"fastglm"`.
 #' The latter requires the optional `fastglm` package. Ordinary GLMs warn
 #' and retry with the base fitter if `fastglm` is unavailable or fitting
-#' fails. Negative-binomial models require `fastglm` and select it
+#' fails. Negative-binomial models require `fastglm` (0.1.5 or later) and select it
 #' automatically. Survival models are unaffected by this argument.
 #' @param criterion The selection criterion for the adjustment model and
 #' interactions: `"pvalue"` (default), `"aic"`, or `"bic"`.
@@ -226,6 +248,16 @@
 #' the maximum FP degree for individual variables through `fp()` or `fp2()`.
 #' This argument does not change the interaction form specified by
 #' `interaction_forms`.
+#' @param fixed_powers_vars An optional character vector naming adjustment
+#' variables whose FP powers are fixed rather than estimated, with the exact
+#' power tuple of each given in `powers` (for example
+#' `powers = list(age = c(0, 1))`). Repeated powers are kept, and `df` is set
+#' to twice the number of powers. Only inclusion is tested, and the term
+#' counts one df per coefficient (plus one for a zero indicator). Not allowed
+#' for the group variable, interaction variables, `acd_vars` or grouped
+#' terms. Choose the powers before seeing the data. The default is `NULL`.
+#' In the formula method, use `fp(x, powers = ..., fixed_powers = TRUE)`.
+#' See [mfp2()] for details.
 #' @param xorder The order in which adjustment terms are assessed:
 #' `"ascending"` (default) orders terms from smallest to largest p-value
 #' for their contribution to the initial full linear model;
@@ -239,7 +271,14 @@
 #' logarithm, and power `1` represents a linear function. These powers
 #' are used for both adjustment and interaction functions. FP2 models
 #' allow repeated powers. In the formula method, powers specified in
-#' `fp()` or `fp2()` override this argument for the same variable.
+#' `fp()` or `fp2()` override this argument for the same variable. For
+#' variables in `fixed_powers_vars`, the vector is the exact power tuple.
+#' If a searched set of powers does not include 1, power 1 is added with a
+#' message so that the linear function is nested in the FP search. This
+#' applies under p-value, AIC and BIC selection. For example, `powers = 4`
+#' is searched as \{1, 4\}, so the FP2 candidates are (1, 1), (1, 4) and
+#' (4, 4). Fixed powers (`fixed_powers = TRUE` or `fixed_powers_vars`) are
+#' used exactly as supplied.
 #' @param ties The method for handling tied event times in Cox models:
 #'   `"efron"` (default) or `"breslow"`. Ignored for other families.
 #' @param strata Optional survival-model strata for the default method.
@@ -292,10 +331,11 @@
 #' required for spike-at-zero modelling. Must be greater than 0 and less
 #' than 0.5. Default: `0.10`, requiring at least 10% in each component.
 #' Variables that do not meet this requirement skip spike-at-zero selection.
-#' @param ftest Whether to use F-tests instead of likelihood-ratio chi-square
-#' tests for Gaussian adjustment-model selection and interaction testing.
-#' Default: `FALSE`. Other families use chi-square tests and issue a warning
-#' if `TRUE` is supplied.
+#' @param ftest Logical; default `FALSE`. With `criterion = "pvalue"`, `TRUE`
+#' uses F-tests for selection in Gaussian models with identity link and
+#' estimated dispersion. For any other model, a warning is given and selection
+#' uses likelihood-ratio (chi-square) tests. With `criterion = "aic"` or `"bic"`,
+#' `ftest` has no effect. The initial covariate ordering is not affected.
 #' @param control Fitting controls used in both adjustment-model selection
 #' and interaction fitting. Use [stats::glm.control()],
 #' [survival::coxph.control()], or [survival::survreg.control()] as appropriate.
@@ -340,6 +380,10 @@
 #' - `all_model_metrics`: results for every tested interaction, including
 #'   p-values, test degrees of freedom, AIC and BIC comparisons between models
 #'   with and without interaction, and selected FP powers.
+#'   `df_total` is the df of the focal predictor and grouping terms, including
+#'   their selected FP powers. The displayed AIC and BIC use these df only.
+#'   Their differences between the main-effects and interaction models are
+#'   what is used for selection.
 #' - `best_model_metrics`: results for interactions that meet the selection
 #'   rule specified by `criterion` and its associated threshold.
 #' - `all_interaction_models`: fitted interaction models for all tested
@@ -436,6 +480,11 @@
 #'
 #' @export
 mfpi <- function(x, ...) {
+  # Support a formula supplied by name, e.g. mfpi(formula = y ~ ..., ...),
+  # as produced by update() and match.call().
+  if (missing(x) && "formula" %in% ...names()) {
+    return(mfpi.formula(...))
+  }
   UseMethod("mfpi", x)
 }
 
@@ -577,6 +626,7 @@ mfpi.default <- function(
     alpha             = 0.05,
     keep              = NULL,
     force_max_fp_vars = NULL,
+    fixed_powers_vars = NULL,
     xorder            = c("ascending", "descending", "original"),
     powers            = NULL,
     ties              = c("efron", "breslow"),
@@ -628,6 +678,7 @@ mfpi.default <- function(
 
   family        <- family_info$family
   family_string <- family_info$family_string
+  mfp2_reject_fixed_dispersion(family, family_string)
   validate_mfpi_family(family_string)
   fitter <- resolve_fitter(fitter, family_string)
 
@@ -793,6 +844,35 @@ mfpi.default <- function(
     )
   }
 
+  # Each requested variable is one planned interaction test. A repeated name
+  # would add a second, identical test and inflate the multiplicity adjustment.
+  duplicated_interaction_vars <- unique(interaction_vars[duplicated(interaction_vars)])
+  if (length(duplicated_interaction_vars) > 0L) {
+    stop(
+      paste0("! `interaction_vars` must not repeat a variable.\n",
+             "i Repeated: ", paste(duplicated_interaction_vars, collapse = ", "), "."),
+      call. = FALSE
+    )
+  }
+
+  # Each entry names one variable to test against `group_var`. A product such
+  # as "z:w" would be tested as an extra variable, which is in effect a
+  # three-way interaction without its lower-order terms.
+  is_product_name <- vapply(interaction_vars, function(name) {
+    expr <- tryCatch(str2lang(name), error = function(e) NULL)
+    (is.call(expr) && is.symbol(expr[[1L]]) &&
+       as.character(expr[[1L]]) %in% c(":", "*", "^")) ||
+      (is.null(expr) && grepl(":", name, fixed = TRUE))
+  }, logical(1L))
+  if (any(is_product_name)) {
+    stop(
+      paste0("! `interaction_vars` takes single variables, not interaction terms.\n",
+             "i Found: ", paste(interaction_vars[is_product_name], collapse = ", "), ".\n",
+             "i Name each variable to test against `group_var` separately."),
+      call. = FALSE
+    )
+  }
+
   valid_interaction_terms <- unique(c(vnames, names(term_to_columns)))
   missing_cont <- setdiff(interaction_vars, valid_interaction_terms)
   if (length(missing_cont) > 0L) {
@@ -930,7 +1010,9 @@ mfpi.default <- function(
     }
     if (identical(family_string, "multinomial")) {
       c_classes <- mfp2_multinomial_n_classes(y)
-      if (!is.matrix(offset) || !ncol(offset) %in% c(c_classes - 1L, c_classes)) {
+      if (!is.matrix(offset) ||
+          (is.null(colnames(offset)) &&
+           !ncol(offset) %in% c(c_classes - 1L, c_classes))) {
         stop("! Multinomial `offset` must have C or C - 1 columns.", call. = FALSE)
       }
     } else if (is.matrix(offset)) {
@@ -1133,14 +1215,7 @@ mfpi.default <- function(
   }
 
   # Warn if ftest is incompatible with family ------------------------------
-  if (ftest && family_string != "gaussian") {
-    warning(
-      paste0("i `ftest = TRUE` is only applicable to Gaussian models; ",
-             "reverting to chi-square test for family = '", family_string, "'."),
-      call. = FALSE
-    )
-    ftest <- FALSE
-  }
+  ftest <- resolve_ftest(ftest, family, family_string, caller = "mfpi()")
 
   # Validate and build powers list ----------------------------------------------
   # `powers` defines candidate base-power sets, not selected FP power vectors.
@@ -1150,11 +1225,54 @@ mfpi.default <- function(
   # thresholds (p_interact / min_improvement) ---------------------------------
   # (p_adjust_method was already fully validated in Step 3, including the
   # check against stats::p.adjust.methods, so it is not re-validated here.)
+  # Fixed-power adjustment variables: keep their exact tuples (duplicates
+  # included) before candidate sets are de-duplicated below. The interaction
+  # search re-estimates the function of each interaction variable, so a fixed
+  # function cannot be used for those.
+  fixed_power_tuples <- list()
+  if (!is.null(fixed_powers_vars)) {
+    if (!is.character(fixed_powers_vars)) {
+      stop("! `fixed_powers_vars` must be a character vector or NULL.",
+           call. = FALSE)
+    }
+    fixed_powers_vars <- unique(fixed_powers_vars)
+    bad_names <- setdiff(fixed_powers_vars, vnames)
+    if (length(bad_names) > 0L) {
+      stop("! `fixed_powers_vars` names not found in `x`: ",
+           paste(bad_names, collapse = ", "), ".", call. = FALSE)
+    }
+    without_powers <- setdiff(fixed_powers_vars, names(powers))
+    if (length(without_powers) > 0L) {
+      stop("! `fixed_powers_vars` needs the exact powers in `powers` for: ",
+           paste(without_powers, collapse = ", "), ".", call. = FALSE)
+    }
+    not_adjustment <- intersect(fixed_powers_vars,
+                                c(group_var, interaction_columns))
+    if (length(not_adjustment) > 0L) {
+      stop("! Fixed powers are allowed only for adjustment variables, not for ",
+           "the group or interaction variables: ",
+           paste(not_adjustment, collapse = ", "), ".", call. = FALSE)
+    }
+    in_groups <- intersect(fixed_powers_vars, grouped_columns)
+    if (length(in_groups) > 0L) {
+      stop("! Columns in `term_groups` cannot use fixed powers: ",
+           paste(in_groups, collapse = ", "), ".", call. = FALSE)
+    }
+    fixed_power_tuples <- lapply(fixed_powers_vars, function(v) {
+      normalize_fixed_fp_powers(powers[[v]], sprintf("`powers` for `%s`", v))
+    })
+    names(fixed_power_tuples) <- fixed_powers_vars
+  }
+
   power_list <- validate_fp_power_list(
     powers = powers,
     vnames = vnames,
     arg_name = "powers"
   )
+  power_list <- add_linear_power(power_list, names(fixed_power_tuples))
+  for (v in names(fixed_power_tuples)) {
+    power_list[[v]] <- structure(fixed_power_tuples[[v]], mfp2_fixed = TRUE)
+  }
 
   # Validate subset ------------------------------------------------------------
   if (!is.null(subset)) {
@@ -1465,7 +1583,10 @@ mfpi.default <- function(
   # entries already contain ordinary defaults, with explicitly mapped design
   # blocks receiving their structural df = 1 fallback.
   df_default <- df
-  df_list <- setNames(assign_df(x = preprocess_x, df_default = df_default), vnames)
+  # Count distinct values in the rows used for fitting. Formula calls already
+  # supply these rows in `x`; matrix-interface subsets are applied later.
+  fit_x <- if (is.null(subset)) x else x[subset, , drop = FALSE]
+  df_list <- setNames(assign_df(x = fit_x, df_default = df_default), vnames)
 
   # Discrete interaction terms are ordinary, uncentred design columns. They
   # must never inherit continuous-variable preprocessing or FP settings from
@@ -1485,6 +1606,21 @@ mfpi.default <- function(
     spike_flag[discrete_interaction_columns] <- FALSE
     acd_flag[discrete_interaction_columns] <- FALSE
     force_max_fp[discrete_interaction_columns] <- FALSE
+  }
+
+  # Fixed-power adjustment variables: df follows the number of fixed powers.
+  for (v in names(fixed_power_tuples)) {
+    m <- length(fixed_power_tuples[[v]])
+    if (isTRUE(acd_flag[[v]])) {
+      stop("! `acd_vars` cannot include fixed-power variables: ", v, ".",
+           call. = FALSE)
+    }
+    distinct_values <- length(unique(x[, v]))
+    if (distinct_values <= m) {
+      stop("! `", v, "` has ", distinct_values, " distinct value(s), too few ",
+           "for its ", m, " fixed powers.", call. = FALSE)
+    }
+    df_list[[v]] <- 2 * m
   }
 
   # Multi-column adjustment terms are fixed linear design blocks. They cannot
@@ -1574,7 +1710,10 @@ mfpi.default <- function(
   # Compute scale factors on shifted x, matching standalone mfp2. User-supplied
   # scale values are left untouched; only missing scales are estimated.
   # Zero-handled predictors keep an automatic scale of 1, as in mfp2().
-  scale <- fix_zero_handled_scale(scale, zero_flag, preprocess_x_shifted)
+  scale <- fix_zero_handled_scale(
+    scale, zero_flag, preprocess_x_shifted,
+    no_indicator = (zero_flag & !catzero_flag) | spike_flag
+  )
   scale_missing <- is.na(scale)
 
   if (any(scale_missing)) {
@@ -1652,6 +1791,9 @@ mfpi.default <- function(
       strata_keep <- droplevels(strata_keep[subset])
     }
   }
+
+  # Binomial prior weights must be whole numbers in the fitted rows
+  validate_binomial_weights(y, weights, family_string)
 
   # zero_vars applies the interaction function only to x > 0. Validate this
   # requirement after the optional subset has been applied, because a variable
@@ -2262,6 +2404,33 @@ mfpi.formula <- function(formula,
     )
   }
 
+  # mfpi() tests interactions with `group_var` through `interaction_vars`. A
+  # product written in the formula would be fitted as an unrelated adjustment
+  # column, outside the interaction tests.
+  formula_terms_check <- stats::terms(formula_internal)
+  interaction_labels <- attr(formula_terms_check, "term.labels")[
+    attr(formula_terms_check, "order") > 1L
+  ]
+  if (length(interaction_labels) > 0L) {
+    stop(
+      "! `mfpi()` formulas take no interaction terms.\n",
+      "i Found: ", paste(interaction_labels, collapse = ", "), ".\n",
+      "i Use `interaction_vars` to test interactions with `group_var`.",
+      call. = FALSE
+    )
+  }
+
+  # Spline terms are not supported by mfpi(): without mfp2()'s spline
+  # resolution their basis columns would be selected as unrelated FP terms.
+  spline_term_labels <- attr(formula_terms_check, "term.labels")
+  spline_term_labels <- spline_term_labels[contains_spline_call(spline_term_labels)]
+  if (length(spline_term_labels) > 0L) {
+    stop("! `mfpi()` does not support spline terms: ",
+         paste(spline_term_labels, collapse = ", "), ".\n",
+         "i Use `fp()` terms in `mfpi()`, or fit splines with `mfp2()`.",
+         call. = FALSE)
+  }
+
   # Step 5: Build full-data and fitted model frames ----------------------------
   # mf_full preserves the complete continuous values needed by automatic
   # preprocessing. With subset = NULL, mf reuses mf_full; otherwise it is rebuilt
@@ -2275,6 +2444,8 @@ mfpi.formula <- function(formula,
     drop.unused.levels = TRUE,
     na.action = stats::na.fail
   )
+  # Treat text predictors as factors, so that each one is assessed as a whole.
+  mf_full <- formula_characters_to_factors(mf_full)
   # Reuse the complete frame when no subset was requested. For a genuine subset,
   # create a retained-row frame and drop unused factor levels before model.matrix()
   # rebuilds the fitted categorical coding.
@@ -2585,6 +2756,7 @@ mfpi.formula <- function(formula,
   catzero_list <- setNames(rep(list(FALSE), nx), names_x)
   spike_list   <- setNames(rep(list(FALSE), nx), names_x)
   force_max_fp_list <- setNames(rep(list(FALSE), nx), names_x)
+  fixed_powers_list <- setNames(rep(list(FALSE), nx), names_x)
 
   # Default FP candidate powers (Royston and Altman, 1994)
   powx        <- c(-2, -1, -0.5, 0, 0.5, 1, 2, 3)
@@ -2659,6 +2831,7 @@ mfpi.formula <- function(formula,
     catzero_list <- apply_fp_override(catzero_list, "catzero")
     spike_list   <- apply_fp_override(spike_list,   "spike")
     force_max_fp_list <- apply_fp_override(force_max_fp_list, "force_max_fp")
+    fixed_powers_list <- apply_fp_override(fixed_powers_list, "fixed_powers")
 
     # fp()/fp2() powers take precedence over the powers argument
     fp_pow_override <- Filter(Negate(is.null),
@@ -2748,6 +2921,10 @@ mfpi.formula <- function(formula,
   force_max_fp_vars_final <- union(fmfp_from_fp, force_max_fp_vars)
   force_max_fp_vars_final <- if (length(force_max_fp_vars_final) == 0L) NULL else force_max_fp_vars_final
 
+  # fixed_powers from fp(): adjustment variables with user-given FP powers
+  fixed_fp <- vapply(fixed_powers_list, isTRUE, logical(1L))
+  fixed_powers_vars_final <- if (any(fixed_fp)) names(fixed_fp)[fixed_fp] else NULL
+
   # Expand formula-term keep entries using exact term-to-column mapping. This
   # keeps all contrast columns of a categorical term together.
   if (!is.null(keep)) {
@@ -2827,6 +3004,7 @@ mfpi.formula <- function(formula,
     alpha             = alpha_vec,
     keep              = keep,
     force_max_fp_vars = force_max_fp_vars_final,
+    fixed_powers_vars = fixed_powers_vars_final,
     xorder            = xorder,
     powers            = power_list,
     ties              = ties,

@@ -497,7 +497,12 @@ expect_linear_term_and_contrast_equal <- function(object,
   values <- as.numeric(newdata[[raw_columns]])
   slope <- unname(beta[[model_column]])
   slope_variance <- unname(covariance[model_column, model_column])
-  z_value <- stats::qnorm(0.975)
+  z_value <- if (object$family_string %in%
+                 c("gaussian", "Gamma", "inverse.gaussian")) {
+    stats::qt(0.975, df = object$df.residual)
+  } else {
+    stats::qnorm(0.975)
+  }
 
   term_only <- stats::predict(
     object,

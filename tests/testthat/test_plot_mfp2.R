@@ -92,7 +92,7 @@ test_that("plot() displays numeric binary terms as two point estimates", {
     terms = "binary",
     partial_only = TRUE,
     terms_seq = "equidistant"
-  )[["binary"]]
+  )
 
   geom_classes <- vapply(
     p$layers,
@@ -101,12 +101,12 @@ test_that("plot() displays numeric binary terms as two point estimates", {
   )
 
   expect_true("GeomPoint" %in% geom_classes)
-  expect_true("GeomErrorbar" %in% geom_classes)
+  expect_true("GeomLinerange" %in% geom_classes)
   expect_false("GeomLine" %in% geom_classes)
   expect_false("GeomRibbon" %in% geom_classes)
 
   point_layer <- p$layers[[which(geom_classes == "GeomPoint")[[1L]]]]
-  errorbar_layer <- p$layers[[which(geom_classes == "GeomErrorbar")[[1L]]]]
+  errorbar_layer <- p$layers[[which(geom_classes == "GeomLinerange")[[1L]]]]
 
   expect_equal(nrow(point_layer$data), 2L)
   expect_equal(nrow(errorbar_layer$data), 2L)
@@ -143,7 +143,7 @@ test_that("plot() displays two-level factors as binary effects", {
     terms = "group",
     partial_only = TRUE,
     terms_seq = "equidistant"
-  )[["group"]]
+  )
 
   geom_classes <- vapply(
     p$layers,
@@ -199,7 +199,7 @@ test_that("plot() labels SAZ binary-only groups on the original scale", {
     fit,
     terms = "pgg45",
     partial_only = TRUE
-  )[["pgg45"]]
+  )
 
   expected_labels <- c("pgg45 = 0", "pgg45 > 0")
   x_scale <- p$scales$get_scales("x")
@@ -263,7 +263,7 @@ test_that("plot() separates the zero endpoint from a positive-part ACD curve", {
     terms_seq = "equidistant",
     color_line = "navy",
     color_line_spike = "orange"
-  )[["exposure"]]
+  )
 
   geom_classes <- vapply(
     p$layers,
@@ -274,12 +274,12 @@ test_that("plot() separates the zero endpoint from a positive-part ACD curve", {
   expect_equal(sum(geom_classes == "GeomLine"), 1L)
   expect_equal(sum(geom_classes == "GeomRibbon"), 1L)
   expect_equal(sum(geom_classes == "GeomPoint"), 1L)
-  expect_equal(sum(geom_classes == "GeomErrorbar"), 1L)
+  expect_equal(sum(geom_classes == "GeomLinerange"), 1L)
 
   line_layer <- p$layers[[which(geom_classes == "GeomLine")[[1L]]]]
   ribbon_layer <- p$layers[[which(geom_classes == "GeomRibbon")[[1L]]]]
   point_layer <- p$layers[[which(geom_classes == "GeomPoint")[[1L]]]]
-  errorbar_layer <- p$layers[[which(geom_classes == "GeomErrorbar")[[1L]]]]
+  errorbar_layer <- p$layers[[which(geom_classes == "GeomLinerange")[[1L]]]]
 
   expect_true(all(line_layer$data$variable > 0))
   expect_true(all(ribbon_layer$data$variable > 0))

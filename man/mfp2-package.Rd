@@ -5,85 +5,83 @@
 \alias{mfp2-package}
 \title{mfp2: Multivariable Fractional Polynomial Models and Extensions}
 \description{
-The \code{mfp2} package fits multivariable fractional polynomial models with
-simultaneous selection of variables and functional forms for continuous
-predictors.
+\code{mfp2} builds regression models that select the predictors and, for each
+continuous predictor, its functional form, in one procedure. The form can
+be a fractional polynomial (FP), a restricted cubic spline or a cubic
+B-spline.
 }
 \section{Main functions}{
 
 \itemize{
-\item \code{\link[=mfp2]{mfp2()}} fits multivariable fractional polynomial models.
-\item \code{\link[=fp]{fp()}} specifies fractional-polynomial and related modelling options
-within a formula.
-\item \code{\link[=mfpi]{mfpi()}} investigates interactions between a categorical grouping
-variable and continuous, binary, or categorical variables.
+\item \code{\link[=mfp2]{mfp2()}} fits a model and selects predictors and functions.
+\item \code{\link[=fp]{fp()}}, \code{\link[=rcs]{rcs()}} and \code{\link[=bs]{bs()}} set the options for an FP or spline
+term in a formula. \code{\link[=rcs_spec]{rcs_spec()}} and \code{\link[=bs_spec]{bs_spec()}} do the same in the
+matrix interface.
+\item \code{\link[=mfpi]{mfpi()}} tests interactions between a categorical grouping
+variable and other predictors.
+\item \code{\link[=transform_vector_fp]{transform_vector_fp()}} creates the FP columns of a variable for
+given powers.
 }
 
-Fitted models can be examined using \code{print()}, \code{summary()}, and \code{coef()},
-used for prediction with \code{predict()}, and visualised with \code{plot()}.
+A fitted model is examined with \code{print()}, \code{coef()} and \code{confint()} (see
+\link{mfp2-methods}), \code{\link[=summary.mfp2]{summary.mfp2()}}, \code{\link[=predict.mfp2]{predict.mfp2()}} and \code{\link[=plot.mfp2]{plot.mfp2()}}.
 }
 
 \section{Supported models}{
 
-\code{\link[=mfp2]{mfp2()}} and \code{\link[=mfpi]{mfpi()}} support every likelihood-based family supplied by base
-\code{\link[stats:glm]{stats::glm()}}: Gaussian, binomial, Poisson, Gamma, and inverse-Gaussian
-regression, including the links accepted by their family objects. Quasi
-families are not supported because MFP selection requires a likelihood.
-Optional negative-binomial fitting requires the \code{fastglm} package.
-Multinomial logistic models use \code{\link[=multinomial_family]{multinomial_family()}} and the \code{nnet}
-package. Their selected FP transformations are common across logits and
-their regression coefficients are logit specific.
-Proportional-odds ordinal models use \code{\link[=ordinal_family]{ordinal_family()}} and the optional
-\code{rms} package. They estimate a common predictor effect across response
-cut-points.
-
-Survival models are specified as separate families: \code{family = "cox"} for
-Cox proportional hazards and \code{\link[=survreg_family]{survreg_family()}} for the parametric
-distributions implemented by \code{\link[survival:survreg]{survival::survreg()}} are supported by both
-\code{\link[=mfp2]{mfp2()}} and \code{\link[=mfpi]{mfpi()}}. \code{\link[=finegray_family]{finegray_family()}} provides Fine--Gray proportional
-subdistribution hazards for \code{\link[=mfp2]{mfp2()}} only.
-}
-
-\section{Modelling extensions}{
-
-In addition to standard fractional-polynomial modelling, \code{mfp2} provides:
 \itemize{
-\item approximate cumulative distribution (ACD) transformations for selected
-continuous predictors;
-\item spike-at-zero (SAZ) modelling for semi-continuous predictors that contain
-a distinct zero component and a positive continuous component;
-\item interaction analysis between continuous, binary, or categorical predictors
-and categorical groups through \code{\link[=mfpi]{mfpi()}}.
+\item Generalized linear models: Gaussian, binomial, Poisson, Gamma and
+inverse Gaussian, with any link their family allows. Quasi families
+are not supported, because selection needs a likelihood.
+\item Negative-binomial models with \code{\link[=negbin_family]{negbin_family()}} (needs the
+fastglm package).
+\item Multinomial models with \code{\link[=multinomial_family]{multinomial_family()}} and ordinal models
+with \code{\link[=ordinal_family]{ordinal_family()}} (needs the rms package).
+\item Survival models: \code{family = "cox"} for Cox models,
+\code{\link[=survreg_family]{survreg_family()}} for parametric models, and \code{\link[=finegray_family]{finegray_family()}} for
+competing risks.
+\item Repeated measurements with GEE, using \code{\link[=gee_family]{gee_family()}} (needs the
+geepack package).
+}
+\code{\link[=mfpi]{mfpi()}} supports the same models except Fine-Gray and GEE. See the
+\code{family} argument of \code{\link[=mfp2]{mfp2()}} for details.
 }
 
-Spike-at-zero modelling can be requested in the formula interface with
-\code{fp(x, spike = TRUE)} or in the matrix interface with
-\code{spike_vars = "x"}. The procedure assesses whether the final model should
-retain both the zero-component indicator and the positive continuous
-component, or only one of them.
-Covariates requested through \code{zero}, \code{catzero}, or \code{spike} must be
-nonnegative: \code{x = 0} defines the zero component and \code{x > 0} defines the
-positive component. Negative values are rejected and must be explicitly
-recoded if they should represent the zero group.
+\section{Other features}{
+
+\itemize{
+\item Approximate cumulative distribution (ACD) transformations, set
+with \code{fp(x, acd = TRUE)}.
+\item Predictors with many zeros: a zero indicator (\code{catzero}) or
+spike-at-zero selection (\code{spike}), which decides whether to keep the
+positive component, the zero indicator, both or neither. These
+predictors must not be negative.
+\item Selection by p-values, AIC or BIC, set with \code{criterion}.
+}
 }
 
 \section{Getting started}{
 
-See \code{vignette("mfp2", package = "mfp2")} for an introduction
-to model fitting, interpretation, prediction, and plotting.
-
-Further guidance is available in:
+Start with \code{vignette("mfp2-user-guide", package = "mfp2")}. More detail
+is in these vignettes:
 \itemize{
-\item \code{vignette("mfp-methodology", package = "mfp2")} for MFP methodology;
-\item \code{vignette("acd-transformations", package = "mfp2")} for ACD transformations;
-\item \code{vignette("spike-at-zero", package = "mfp2")} for spike-at-zero;
-\item \code{vignette("interactions", package = "mfp2")} for interaction analysis.
+\item \code{vignette("mfp-methodology", package = "mfp2")}: the MFP
+procedure.
+\item \code{vignette("splines", package = "mfp2")}: spline terms.
+\item \code{vignette("acd-transformations", package = "mfp2")}: ACD
+transformations.
+\item \code{vignette("spike-at-zero", package = "mfp2")}: predictors with
+many zeros.
+\item \code{vignette("interactions", package = "mfp2")}: interactions with
+\code{\link[=mfpi]{mfpi()}}.
 }
+
+The package includes the data sets \link{prostate}, \link{gbsg}, \link{art} and
+\link{advanced_prostate_cancer}.
 }
 
 \seealso{
-\code{\link[=mfp2]{mfp2()}}, \code{\link[=fp]{fp()}}, \code{\link[=mfpi]{mfpi()}}, \code{\link[=multinomial_family]{multinomial_family()}}, \code{\link[=ordinal_family]{ordinal_family()}},
-\code{\link[=survreg_family]{survreg_family()}}, \code{\link[=finegray_family]{finegray_family()}}, \code{\link[=predict.mfp2]{predict.mfp2()}}, \code{\link[=plot.mfp2]{plot.mfp2()}}
+\code{\link[=mfp2]{mfp2()}}, \code{\link[=fp]{fp()}}, \code{\link[=rcs]{rcs()}}, \code{\link[=bs]{bs()}}, \code{\link[=mfpi]{mfpi()}}
 }
 \author{
 \strong{Maintainer}: Edwin Kipruto \email{kiprutoedwin2626@gmail.com}

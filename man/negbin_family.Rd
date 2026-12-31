@@ -2,63 +2,61 @@
 % Please edit documentation in R/family.R
 \name{negbin_family}
 \alias{negbin_family}
-\title{Negative-Binomial Family}
+\title{Specify a Negative-Binomial Model}
 \usage{
 negbin_family(link = c("log", "sqrt", "identity"))
 }
 \arguments{
-\item{link}{Link function relating the expected count \eqn{\mu} to the
-linear predictor \eqn{\eta}. One of \code{"log"} (the default,
-\eqn{\log\mu = \eta}), \code{"sqrt"} (\eqn{\sqrt{\mu} = \eta}), or
-\code{"identity"} (\eqn{\mu = \eta}). These are the links supported by
-\code{\link[fastglm:fastglm_nb]{fastglm::fastglm_nb()}}.}
+\item{link}{Link between the expected count \eqn{\mu} and the linear
+predictor \eqn{\eta}: \code{"log"} (the default, \eqn{\log\mu = \eta}),
+\code{"sqrt"} (\eqn{\sqrt{\mu} = \eta}) or \code{"identity"} (\eqn{\mu = \eta}).}
 }
 \value{
-A family specification to supply as the \code{family} argument
-of \code{\link[=mfp2]{mfp2()}} or \code{\link[=mfpi]{mfpi()}}.
+A family specification to supply as the \code{family} argument of
+\code{\link[=mfp2]{mfp2()}} or \code{\link[=mfpi]{mfpi()}}.
 }
 \description{
-Use \code{negbin_family()} with \code{\link[=mfp2]{mfp2()}} or \code{\link[=mfpi]{mfpi()}} for overdispersed
-count outcomes. The regression coefficients and the negative-binomial
-dispersion parameter \eqn{\theta} are estimated jointly by maximum
-likelihood with \code{\link[fastglm:fastglm_nb]{fastglm::fastglm_nb()}}, using the variance function
-\eqn{\mu + \mu^2 / \theta}.
+Use \code{negbin_family()} with \code{\link[=mfp2]{mfp2()}} or \code{\link[=mfpi]{mfpi()}} for count outcomes with
+more variation than a Poisson model allows (overdispersion). The
+regression coefficients and the dispersion parameter \eqn{\theta} are
+estimated together by maximum likelihood with \code{\link[fastglm:fastglm_nb]{fastglm::fastglm_nb()}},
+using the variance \eqn{\mu + \mu^2 / \theta}. This needs the fastglm
+package, version 0.1.5 or later.
 }
 \details{
-\code{family = "negbin"} is shorthand for
-\code{negbin_family(link = "log")} and gives the same model.
+The response must contain non-negative whole-number counts.
 
-The response must contain finite, nonnegative integer counts.
+If the data show no overdispersion, \eqn{\theta} is estimated as \code{Inf}
+and the fit equals the Poisson model. A message says so for the final
+model. Such fits are valid and are used in model selection like any
+other.
 
-Coefficients, fitted functions, contrasts, and \code{type = "link"}
-predictions are on the scale of the chosen link: the log mean, the
-square root of the mean, or the mean itself. \code{type = "response"}
-predictions are expected counts. Response-scale standard errors use the
-delta method with the derivative of the chosen inverse link. An offset
-is added to the linear predictor on the same link scale; for example,
-\code{log(exposure)} is the usual exposure offset only for the log link.
+Coefficients, fitted functions, contrasts and \code{type = "link"}
+predictions are on the scale of the link: the log of the mean, the
+square root of the mean, or the mean itself. \code{type = "response"} gives
+expected counts. An offset is added on the link scale, so \code{log(exposure)}
+is the usual exposure offset only with the log link.
 
-The log link gives a positive mean for every linear predictor. The square-root
-and identity links do not: the square-root link requires a positive linear
-predictor, and the identity link requires a positive mean, for every
-observation. A fit that does not meet these requirements, or does not
-converge, is not used. During the FP power search such a candidate is
-skipped and reported in a warning, as for other candidates that cannot be
-fitted. If the null, linear, or final model cannot be fitted, model fitting
-stops with an error. The link is never changed, and fitted values are never
-adjusted, to make a fit succeed. Positive covariates, such as those with
-a positive \code{shift}, help keep these links valid.
+The log link always gives a positive mean. The square-root link needs a
+positive linear predictor, and the identity link needs a positive mean,
+for every observation. A model that breaks this rule, or does not
+converge, is not used. During the FP power search, such a model is
+skipped with a warning. If the null, linear or final model cannot be
+fitted, \code{mfp2()} stops with an error. The link and fitted values are
+never changed to make a fit work. Positive predictors, for example ones
+made positive with \code{shift}, help these links stay valid.
 
-Negative-binomial models require the suggested \pkg{fastglm} package
-(version 0.1.1 or later). Generalized estimating equations via
-\code{\link[=gee_family]{gee_family()}} do not support negative-binomial responses.
+The shorthand \code{family = "negbin"} in \code{mfp2()} gives the same model as
+\code{negbin_family(link = "log")}. GEE models (\code{\link[=gee_family]{gee_family()}}) do not
+support negative-binomial responses.
 }
 \examples{
 negbin_family()
 negbin_family(link = "sqrt")
 
 if (requireNamespace("fastglm", quietly = TRUE) &&
-    "fastglm_nb" \%in\% getNamespaceExports("fastglm")) {
+    utils::packageVersion("fastglm") >= "0.1.5") {
+  # Simulated counts whose square-root mean is linear in x.
   set.seed(45)
   n <- 200
   count_data <- data.frame(x = stats::runif(n, 1, 4))
@@ -74,9 +72,11 @@ if (requireNamespace("fastglm", quietly = TRUE) &&
     family = negbin_family(link = "sqrt"),
     verbose = FALSE
   )
+  coef(fit_sqrt)
+
+  # Expected counts.
   predict(fit_sqrt, newdata = count_data[1:3, ], type = "response")
 }
-
 }
 \seealso{
 \code{\link[=mfp2]{mfp2()}}, \code{\link[=mfpi]{mfpi()}}, \code{\link[fastglm:fastglm_nb]{fastglm::fastglm_nb()}}

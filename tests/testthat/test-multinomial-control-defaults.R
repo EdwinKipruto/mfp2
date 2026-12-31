@@ -1,15 +1,15 @@
 # BUG 1 fix: multinomial fits now use an nnet-native control object with a
-# sensible default iteration cap (maxit = 300), instead of being routed through
+# sensible default iteration cap (maxit = 1000), instead of being routed through
 # stats::glm.control() (maxit = 25). These tests pin the new control contract
 # and the end-to-end behaviour it fixes.
 
 # The normalizer is internal; reach it through the package namespace.
 mn_control <- function(...) mfp2:::normalize_multinomial_control(...)
 
-test_that("default multinomial control is nnet-native with maxit = 300", {
+test_that("default multinomial control is nnet-native with maxit = 1000", {
   skip_on_cran()
   ctl <- mn_control()
-  expect_equal(ctl$maxit, 300L)
+  expect_equal(ctl$maxit, 1000L)
   # nnet-only field set: no glm.control() fields such as `epsilon`.
   expect_setequal(names(ctl), c("maxit", "reltol", "abstol", "trace", "MaxNWts"))
   expect_null(ctl$epsilon)
@@ -75,7 +75,7 @@ test_that("mfpi multinomial fits out of the box without a maxit override", {
   expect_equal(fit$family_string, "multinomial")
 })
 
-test_that("raised default gives the same fit as an explicit maxit = 300", {
+test_that("raised default gives the same fit as an explicit maxit = 1000", {
   skip_on_cran()
   dat <- make_multinomial_data(n = 500, seed = 41)
   f_default <- mfp2(y ~ fp(x1, df = 4) + fp(x2, df = 4), data = dat,
@@ -83,7 +83,7 @@ test_that("raised default gives the same fit as an explicit maxit = 300", {
                     verbose = FALSE)
   f_explicit <- mfp2(y ~ fp(x1, df = 4) + fp(x2, df = 4), data = dat,
                      family = multinomial_family(), criterion = "aic",
-                     control = list(maxit = 300), verbose = FALSE)
+                     control = list(maxit = 1000), verbose = FALSE)
   expect_equal(as.numeric(logLik(f_default)),
                as.numeric(logLik(f_explicit)), tolerance = TOL_NNET)
 })

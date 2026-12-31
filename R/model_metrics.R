@@ -114,13 +114,8 @@ deviance_gaussian <- function(residuals, weights) {
 #'
 #' * `df`: number of degrees of freedom of model (i.e. coefficients plus
 #' `df_additional`).
-#' * `deviance_rs`: "deviance", i.e. minus twice the log likelihood.
-#' This is not the usual definition of deviance used by R, which is defined as
-#' twice the difference between the log likelihoods of the saturated model
-#' (one parameter per observation) and the null (or reduced) model.
-#' It is, however, the definition used in Royston and Sauerbrei (2008) and in
-#' `mfp`. For selection of fps this does not really play a role, as the common
-#' factor would be cancelled anyway when comparing models based on deviances.
+#' * `deviance_rs`: minus twice the fitted model's log likelihood. This is
+#' the definition used in Royston and Sauerbrei (2008) and in `mfp`.
 #' * `deviance_gaussian`: deviance computed by \code{deviance_gaussian()},
 #' applicable to Gaussian models and used for F-test computations.
 #' * `aic`: Akaike information criterion, defined as

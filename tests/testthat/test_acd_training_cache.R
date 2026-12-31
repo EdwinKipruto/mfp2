@@ -33,7 +33,7 @@ test_that("compact ACD generation reuses explicit training A(x) cache", {
     powers = powers,
     zero = FALSE,
     acd_parameter = acd_par,
-    acd_training_values = acd_fit$acd
+    acd_training_values = acd_fit$log_acd
   )
 
   expect_equal(cached$powers, applied$powers)
@@ -68,7 +68,7 @@ test_that("materialized ACD generation reuses explicit training A(x) cache", {
     powers = powers,
     zero = FALSE,
     acd_parameter = acd_par,
-    acd_training_values = acd_fit$acd
+    acd_training_values = acd_fit$log_acd
   )
 
   expect_equal(cached$powers, applied$powers)
@@ -143,7 +143,7 @@ test_that("ACD training cache validates observation count", {
 })
 
 
-# Test purpose: The normal model-search wrapper must pass fit_acd()$acd to the
+# Test purpose: The normal model-search wrapper must pass fit_acd()$log_acd to the
 # compact ACD generator. Invalid application coefficients make this test fail
 # if apply_acd() is accidentally called instead of using the training cache.
 test_that("transform_data_step() forwards cached training A(x)", {
@@ -151,7 +151,7 @@ test_that("transform_data_step() forwards cached training A(x)", {
   x <- matrix(x_vec, ncol = 1L, dimnames = list(NULL, "x"))
 
   acd_par <- list(
-    acd = seq(0.2, 0.8, length.out = length(x_vec)),
+    log_acd = log(seq(0.2, 0.8, length.out = length(x_vec))),
     beta0 = NA_real_,
     beta1 = NA_real_,
     power = 1,

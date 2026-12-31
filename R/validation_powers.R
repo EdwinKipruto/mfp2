@@ -34,6 +34,50 @@ normalize_fp_power_vector <- function(powers, context = "`powers`") {
   sort(unique(as.numeric(powers)))
 }
 
+#' Mark functional-form labels of fixed-power terms
+#'
+#' Replaces the leading "linear" or "FP(...)" of each label for a fixed-power
+#' term with "FP(p1, ..., pm) fixed". Labels for other terms, removed terms
+#' and binary-only forms are returned unchanged.
+#'
+#' @param labels Character vector of labels.
+#' @param vars Variable names matching `labels`.
+#' @param fit A fitted `mfp2` object.
+#' @return The relabelled character vector.
+#' @keywords internal
+#' @noRd
+mark_fixed_power_labels <- function(labels, vars, fit) {
+  ft <- fit$fp_terms
+  if (is.null(ft) || !"fixed_powers" %in% names(ft)) return(labels)
+  for (i in seq_along(labels)) {
+    v <- vars[[i]]
+    if (!v %in% rownames(ft) || !isTRUE(ft[v, "fixed_powers"])) next
+    p <- fit$fp_powers[[v]]
+    if (is.null(p) || all(is.na(p))) next
+    labels[[i]] <- sub("^(linear|FP\\([^)]*\\))",
+                       sprintf("FP(%s) fixed", paste(p, collapse = ", ")), labels[[i]])
+  }
+  labels
+}
+
+#' Validate the exact power tuple of a fixed-power FP term
+#'
+#' Unlike candidate power sets, a fixed tuple keeps repeated powers, because
+#' `c(0, 0)` denotes the FP2 function with terms log(x) and log(x)^2.
+#' @param powers Numeric vector of powers.
+#' @param context Label used in error messages.
+#' @return The powers sorted in increasing order, duplicates retained.
+#' @keywords internal
+#' @noRd
+normalize_fixed_fp_powers <- function(powers, context = "`powers`") {
+  if (!is.numeric(powers) || length(powers) == 0L || anyNA(powers) ||
+      any(!is.finite(powers))) {
+    stop(context, " must be a non-empty vector of finite numeric powers.",
+         call. = FALSE)
+  }
+  sort(as.numeric(powers))
+}
+
 #' Validate and Normalize a Named Candidate FP Power List
 #'
 #' Validates a named list of candidate fractional-polynomial base-power sets and
@@ -150,5 +194,37 @@ validate_fp_power_list <- function(powers,
   power_list[names(powers_norm)] <- powers_norm
   
   
+  power_list
+}
+
+#' Add Power 1 to Searched Candidate Power Sets
+#'
+#' The function selection procedure compares the best searched FP with the
+#' fixed linear function. That comparison is nested only when 1 is in the
+#' candidate set, so 1 is added to any searched set that lacks it. The same
+#' set is used for the ACD component, where 1 gives the linear ACD.
+#' Fixed-power terms are left unchanged.
+#'
+#' @param power_list Named list of candidate power vectors.
+#' @param fixed_vars Names of fixed-power predictors.
+#'
+#' @return `power_list` with 1 added where needed.
+#' @keywords internal
+#' @noRd
+add_linear_power <- function(power_list, fixed_vars = character(0)) {
+  searched <- setdiff(names(power_list), fixed_vars)
+  lacks_one <- searched[!vapply(power_list[searched], function(p) any(p == 1),
+                                logical(1L))]
+  if (length(lacks_one) == 0L) {
+    return(power_list)
+  }
+  for (v in lacks_one) {
+    power_list[[v]] <- sort(c(power_list[[v]], 1))
+  }
+  message(
+    sprintf("i Power 1 added to the candidate powers for %s ",
+            paste0("`", lacks_one, "`", collapse = ", ")),
+    "so that the linear function is nested in the FP search."
+  )
   power_list
 }

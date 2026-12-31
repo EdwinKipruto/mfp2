@@ -26,126 +26,128 @@
 \arguments{
 \item{object}{A fitted object of class \code{"mfp2"}.}
 
-\item{newdata}{An optional data frame or matrix containing observations to
+\item{newdata}{An optional data frame or matrix with the observations to
 predict. See \strong{Supplying prediction data}.}
 
-\item{type}{A character value selecting the prediction type. See
-\strong{Choosing the prediction type}.}
+\item{type}{The prediction type. See \strong{Choosing the prediction type}.}
 
-\item{se.fit}{Logical; return standard errors for complete-model predictions.
-Not available for multinomial class labels. Ignored for term and contrast
-predictions, which always include standard errors and confidence limits.
-See \strong{Choosing the prediction type}.}
+\item{se.fit}{Logical; if \code{TRUE}, also return standard errors for
+complete-model predictions. Not available for multinomial class labels.
+Ignored for term and contrast predictions, which always include
+standard errors and confidence limits. See \strong{Choosing the prediction
+type}.}
 
-\item{terms}{An optional character vector naming terms to return with
-\code{type = "terms"} or \code{type = "contrasts"}. Use original variable or group
-names. If \code{NULL}, all terms included in the final model are used.}
+\item{terms}{An optional character vector naming the terms to return
+with \code{type = "terms"} or \code{type = "contrasts"}. Use the original
+variable or group names. If \code{NULL}, all terms in the final model are
+used.}
 
-\item{terms_seq}{For term and contrast predictions, choose which values
-to predict at. \code{"equidistant"} (the default) uses \code{nseq} evenly spaced
-values between the variable's minimum and maximum. \code{"data"} uses the
-observed values. Both use \code{newdata} when supplied, otherwise the fitting
-data. Factors and grouped terms always use the supplied or fitted rows.}
+\item{terms_seq}{For term and contrast predictions, the values to predict
+at. \code{"equidistant"} (the default) uses \code{nseq} evenly spaced values
+between the variable's minimum and maximum, and \code{"data"} uses the
+observed values. Both use \code{newdata} when it is supplied, and otherwise
+the fitting data. Spline terms use their saved knots. Factors and other
+grouped terms always use the supplied or fitted rows.}
 
-\item{alpha}{A single finite number strictly between 0 and 1 used to
-calculate confidence intervals for term and contrast results. The confidence level is \code{1 - alpha}. The
+\item{alpha}{A number strictly between 0 and 1 that sets the confidence
+level, \code{1 - alpha}, of the intervals for term and contrast results. The
 default \code{alpha = 0.05} gives 95 percent confidence intervals.}
 
-\item{ref}{A named list of reference values used with
-\code{type = "contrasts"}. Numeric references must be supplied on the original
-variable scale. See \strong{Contrasts and reference values}.}
+\item{ref}{A named list of reference values for \code{type = "contrasts"}.
+Give numeric references on the original scale of the variable. See
+\strong{Contrasts and reference values}.}
 
 \item{strata}{Strata for new rows of a Cox or \code{survreg} model fitted with
 separately supplied strata. Supply a vector for one stratification
-variable, or a matrix or data frame for several. For formula strata,
-include the variables in \code{newdata} instead. See \strong{Proportional-hazards
-predictions} and \strong{Parametric survival predictions}.}
+variable, or a matrix or data frame for several. For strata in the
+formula, include their variables in \code{newdata} instead. See
+\strong{Proportional-hazards predictions}.}
 
-\item{newoffset}{Offsets for new rows: one finite numeric value per row,
-or, for multinomial models, a matrix with one column per category or
+\item{newoffset}{Offsets for new rows: one finite value per row, or, for
+multinomial models, a matrix with one column per category or per
 non-reference category. See \strong{Offsets}.}
 
 \item{times}{Time points for Fine--Gray cumulative-incidence predictions,
 in the same units as the fitted follow-up time. Required for
-\code{type = "response"} in Fine--Gray models; unavailable otherwise.
-See \strong{Proportional-hazards predictions}.}
+\code{type = "response"} in Fine--Gray models. For any other model or type,
+supplying \code{times} gives an error; for Cox survival probabilities and
+cumulative hazards, give the times in \code{newdata} instead. See
+\strong{Proportional-hazards predictions}.}
 
-\item{nseq}{A single finite positive integer giving the number of equally
-spaced values used when \code{terms_seq = "equidistant"}. The default is 100.}
+\item{nseq}{The number of equally spaced values used when
+\code{terms_seq = "equidistant"}. The default is 100. Contrasts may include
+one more value, the reference, when it lies inside the range.}
 
 \item{add_intercept}{Logical; defaults to \code{TRUE}. Includes the fitted
-intercept in term predictions where applicable and the reference-cutoff
-intercept in full-model ordinal link predictions. See \strong{Choosing the
-prediction type}.}
+intercept in term predictions where this applies, and the
+reference-cutoff intercept in complete-model ordinal link predictions.
+See \strong{Choosing the prediction type} and \strong{Term predictions}.}
 
 \item{cox_reference}{Reference for Cox or Fine--Gray \code{"lp"} and \code{"risk"}
-predictions: \code{"zero"} (default), \code{"sample"}, or \code{"strata"}.
-See \strong{Proportional-hazards predictions}.}
+predictions: \code{"zero"} (default), \code{"sample"} or \code{"strata"}. See
+\strong{Proportional-hazards predictions}.}
 
-\item{ordinal_cutoff}{Cutoff number for ordinal term predictions. Includes
-the chosen cutoff's intercept and accounts for its uncertainty.
-The default, \code{NULL}, omits cutoff intercepts. See \strong{Choosing the
-prediction type}.}
+\item{ordinal_cutoff}{Cutoff number for ordinal term predictions. Adds
+that cutoff's intercept and includes its uncertainty in the standard
+error. The default, \code{NULL}, leaves out the cutoff intercepts. See
+\strong{Term predictions}.}
 
-\item{...}{Additional arguments for the underlying prediction method,
-such as \code{p = 0.5} for \code{survreg} quantiles. Internal prediction methods
-ignore these arguments; negative-binomial predictions reject unknown
-arguments. See \strong{Choosing the prediction type}.}
+\item{...}{Further arguments for the prediction, such as \code{p = 0.5} for
+\code{survreg} quantiles. Arguments that are not used are ignored, except
+for negative-binomial models, where they give an error.}
 }
 \value{
-Complete-model predictions usually return a numeric vector, or a list
-containing predictions and standard errors when \code{se.fit = TRUE}.
-Where a native prediction method is used, its return format is retained.
+Complete-model predictions return a numeric vector, or, with
+\code{se.fit = TRUE}, a list with the predictions and their standard errors,
+in the same format as the standard prediction for that type of model.
 
 GEE predictions with \code{se.fit = TRUE} return a list containing \code{fit},
-\code{se.fit}, and \code{residual.scale}.
+\code{se.fit} and \code{residual.scale}.
 
-Multinomial link and response predictions return matrices; class predictions
-return a factor. Ordinal link and mean predictions return numeric vectors;
-response predictions return a matrix with one column per ordered category.
-For these numeric predictions, \code{se.fit = TRUE} returns a list containing
-\code{fit} and \code{se.fit} with matching dimensions and observation names.
-See \strong{Choosing the prediction type}.
+Multinomial link and response predictions return matrices, and class
+predictions return a factor. Ordinal link and mean predictions return
+numeric vectors, and response predictions return a matrix with one
+column per ordered category. For these numeric predictions,
+\code{se.fit = TRUE} returns a list containing \code{fit} and \code{se.fit}, with
+matching dimensions and observation names. See \strong{Choosing the
+prediction type}.
 
-Term and contrast predictions return a named list with one data frame per
-requested term, containing:
+Term and contrast predictions return a named list with one data frame
+per requested term, containing:
 \itemize{
-\item \code{variable}: the evaluated value or factor level;
-\item \code{variable_pre}: for a single numeric term, the shifted value before the
-final transformation; for an indicator-only spike term, the zero indicator;
+\item \code{variable}: the value or factor level at which the term is evaluated;
+\item \code{variable_pre}: for a single numeric term, the shifted value before
+the final transformation; for a spike-at-zero term that kept only its
+zero indicator, the indicator (\code{variable} then shows the original
+value);
 \item \code{value}: the fitted term value or contrast;
 \item \code{se}: its standard error;
 \item \code{lower}, \code{upper}: its confidence limits.
 }
 
-Grouped terms may also include their member columns. Multinomial term and
-contrast results include a \code{logit} column identifying the non-reference
-category.
+Grouped terms may also include their model columns. A
+model column whose name matches one of the result columns above gets the
+suffix \verb{_column}. Multinomial term and contrast results include a
+\code{logit} column identifying the non-reference category.
 }
 \description{
-Obtain predictions from a model fitted with \code{\link[=mfp2]{mfp2()}}. The function can
-return predictions from the complete model, term-specific fitted values,
-or differences from chosen reference values.
+Obtain predictions from a model fitted with \code{\link[=mfp2]{mfp2()}}. \code{predict()} can
+return predictions from the complete model, fitted values for single
+terms, or differences from chosen reference values (contrasts).
 }
 \details{
-Supply predictors using their original values. The fitted shifts, FP or ACD
-functions, centering, zero handling, and spike-at-zero decisions are applied
-automatically.
+Supply the predictors with their original values. The fitted shifts, FP
+and ACD functions, spline bases with their saved knots, centering, zero
+handling and spike-at-zero decisions are all applied automatically. Do
+not create FP, spline, centered or zero-indicator columns yourself.
 
-Do not create fractional-polynomial basis columns, centered columns, or
-structural-zero indicator columns yourself.
+Standard errors and confidence intervals are conditional on the final
+model. They do not include the uncertainty from selecting the variables
+or choosing their functional forms.
 
-Standard errors and confidence intervals are conditional on the final fitted
-model. They do not include uncertainty from variable selection or from
-choosing the fitted function.
-
-Term and contrast predictions require enough valid covariance information to
-calculate their standard errors and confidence intervals. Negligible negative
-variances caused by numerical rounding are treated as zero. The same checks
-apply to full-model GEE, fastglm, ordinal, and multinomial standard errors.
-Prediction stops
-if a variance is non-finite or meaningfully negative and a valid interval
-cannot be calculated.
+Standard errors are calculated from the covariance matrix of the
+coefficients. If they cannot be calculated reliably, \code{predict()} stops
+with an error instead of returning misleading intervals.
 }
 \section{Supplying prediction data}{
 
@@ -162,14 +164,14 @@ named in the formula. For example, for a model fitted with
 }\if{html}{\out{</div>}}
 
 Supply \code{race} itself; you do not need to create separate columns for its
-categories. The race categories \code{"A"}, \code{"B"}, and \code{"C"} must have been
-available during fitting.
+categories. The categories \code{"A"}, \code{"B"} and \code{"C"} must have been present
+in the fitting data.
 
 If you fitted the model using the matrix interface, supply the same
-column names and use the same coding as in the fitting matrix.
-For example, if race had three categories during fitting, with race
-category A as the reference category, the fitting matrix could contain
-\code{age}, \code{raceB}, and \code{raceC}. The same prediction data would then be:
+column names, with the same coding as in the fitting matrix. For
+example, if race had three categories during fitting, with category A as
+the reference, the fitting matrix could contain \code{age}, \code{raceB} and
+\code{raceC}. The same prediction data would then be:
 
 \if{html}{\out{<div class="sourceCode r">}}\preformatted{newdata <- cbind(
   age   = c(50, 60, 70),
@@ -178,36 +180,40 @@ category A as the reference category, the fitting matrix could contain
 )
 }\if{html}{\out{</div>}}
 
-The first row represents an observation aged 50 in race category A;
-the second, an observation aged 60 in race category B; and the third,
-an observation aged 70 in race category C.
-Race category A has zero in both \code{raceB} and \code{raceC}.
+The first row is an observation aged 50 in category A, the second an
+observation aged 60 in category B, and the third an observation aged 70
+in category C. Category A has zero in both \code{raceB} and \code{raceC}.
 
 If you grouped these columns during fitting with
 \code{term_groups = list(race = c("raceB", "raceC"))}, include both \code{raceB}
 and \code{raceC} when predicting the group. In \code{terms}, use the group name
-\code{"race"}, rather than the column names. For example:
+\code{"race"} rather than the column names. For example:
 
 \if{html}{\out{<div class="sourceCode r">}}\preformatted{predict(fit, newdata = newdata, type = "terms", terms = "race")
 }\if{html}{\out{</div>}}
 
+For spline terms, in either interface, supply the original predictor as
+a numeric column. The spline is rebuilt from it with the knots saved at
+fitting, so predictions for new values follow the fitted curve. Any
+spline columns in \code{newdata} are ignored. Beyond the boundary knots, RCS
+terms are linear, whereas B-spline terms continue as cubic polynomials
+and can change rapidly outside the range of the fitting data.
+
 For predictions from the whole model, include all variables kept in the
 final model. For term or contrast predictions, include only the variables
-needed for the requested terms.
+needed for the requested terms. Columns that are not needed are ignored.
 
-Extra columns may be needed for offsets or survival groups (\code{strata})
-specified in the formula. For Cox \code{type = "expected"} or \code{"survival"},
-also include the time and event-status variables in \code{newdata}, using the
-names from the fitting formula. The time values specify when predictions
-are evaluated.
+Extra columns may be needed for offsets or strata specified in the
+formula. For Cox \code{type = "expected"} or \code{"survival"}, also include the
+time and event-status variables, using the names from the fitting
+formula. The time values give the times at which the predictions are
+evaluated.
 
-Values needed for prediction must not be missing or contain \code{Inf} or
-\code{-Inf}. Extra columns that are not used are ignored.
-
-Supply values on their original scale; fitted shifts and transformations
-are applied automatically. Prediction stops if a transformation cannot
-use a supplied value. For example, a logarithm requires a positive value
-after the fitted shift is added.
+Values needed for prediction must not be missing, \code{Inf} or \code{-Inf}.
+Supply them on their original scale; fitted shifts and transformations
+are applied automatically. \code{predict()} stops with an error if a
+transformation cannot use a value. For example, a logarithm needs a
+positive value after the fitted shift is added.
 }
 
 \section{Choosing the prediction type}{
@@ -260,9 +266,10 @@ the times supplied in \code{times}.
 
 For ordinal models:
 \itemize{
-\item \code{type = "link"} returns the linear predictor including the cutoff
-intercept selected by \code{rms::orm()}. Set \code{add_intercept = FALSE} to
-return only the predictor effects and any offset.
+\item \code{type = "link"} returns the linear predictor, including the intercept
+of the reference cutoff stored with the fitted model. Set
+\code{add_intercept = FALSE} to return only the predictor effects and any
+offset.
 \item \code{type = "response"} returns category probabilities, with one row per
 observation and one column per category.
 \item \code{type = "mean"} returns the expected category value. Numeric category
@@ -308,55 +315,68 @@ column.
 
 \section{Term predictions}{
 
-A single term result can represent an FP2 function, a factor, a zero-handled
-variable, or several matrix columns grouped with \code{term_groups}. Contributions
-from all parts of the term are combined in that result.
+A single term result can represent an FP2 function, an RCS or B-spline,
+a factor, a zero-handled variable, or several matrix columns grouped with
+\code{term_groups}. The contributions from all parts of the term are combined
+in that result.
 
 Use the original variable or group name in \code{terms}. Use
-\code{\link[=get_selected_variable_names]{get_selected_variable_names()}} to see the terms included in the final model.
-A requested term that is not in the final model is omitted with a warning.
+\code{\link[=get_selected_variable_names]{get_selected_variable_names()}} to see the terms in the final model. A
+requested term that is not in the final model is left out, with a
+warning.
 
 For a single numeric term:
 \itemize{
-\item \code{terms_seq = "equidistant"} uses \code{nseq} equally spaced values between the
-smallest and largest available values.
-\item \code{terms_seq = "data"} uses the values in \code{newdata}, or the fitted values
-when \code{newdata = NULL}.
+\item \code{terms_seq = "equidistant"} uses \code{nseq} equally spaced values between
+the smallest and largest values in \code{newdata}, or in the fitting data
+when \code{newdata = NULL}. For \code{type = "contrasts"}, the reference value is
+added to these values when it lies inside that range, so the contrast
+is exactly zero at the reference.
+\item \code{terms_seq = "data"} uses the values in \code{newdata}, or the fitting
+values when \code{newdata = NULL}.
 }
 
-Factors and other grouped terms are evaluated row by row.
+RCS and B-spline terms use their fitted knots for both sequences. For a
+spline with a zero indicator, an equidistant sequence includes the value
+zero separately from the positive values. When a spike-at-zero term keeps
+only its zero indicator, the returned \code{variable_pre} column holds the
+indicator (1 for x = 0 and 0 for x > 0), and \code{variable} shows the
+original value; \code{ref} still takes the original value of x. Factors and
+other grouped terms are evaluated row by row.
 
-For GLM (including negative-binomial), GEE, and \code{survreg} models,
-\code{add_intercept = TRUE} includes the fitted intercept in each term result;
-for multinomial models it includes each logit's own intercept. Set \code{add_intercept = FALSE} to return only the
-contribution from the requested term. This argument does not affect Cox,
-Fine--Gray, or contrast predictions.
+For GLM (including negative-binomial), GEE and \code{survreg} models,
+\code{add_intercept = TRUE} includes the fitted intercept in each term result.
+For multinomial models, it includes each logit's own intercept. Set
+\code{add_intercept = FALSE} to return only the contribution of the requested
+term. This argument does not affect Cox, Fine--Gray or contrast
+predictions.
 
-Ordinal term predictions without \code{ordinal_cutoff} return the common term
-contribution and calculate its standard error from the covariance of that
-term's coefficients. Selecting a cutoff adds that cutoff's fitted intercept
-and includes its variance and covariance with the term coefficients in the
-standard error. Ordinal contrasts cancel the intercept at every cutoff.
+Ordinal term predictions without \code{ordinal_cutoff} return the term's
+contribution, which is common to all cutoffs, with a standard error from
+the covariance of that term's coefficients. Choosing a cutoff adds that
+cutoff's intercept, and its variance and covariance with the term
+coefficients are included in the standard error. Ordinal contrasts
+cancel the intercept at every cutoff.
 }
 
 \section{Contrasts and reference values}{
 
 Use \code{type = "contrasts"} to compare a term's contribution at different
-values with its contribution at a chosen reference value.
-Each contrast is calculated as:
+values with its contribution at a chosen reference value. Each contrast
+is the term's contribution at the prediction value minus its
+contribution at the reference.
 
-\verb{term contribution at the prediction value - term contribution at the reference}.
-
-The contrast is zero at the reference value. A positive contrast means
-a larger contribution than at the reference; a negative contrast means
-a smaller contribution. Differences are reported on the model's
-linear-predictor scale, such as log-odds for logistic regression.
+The contrast is zero at the reference value. A positive contrast means a
+larger contribution than at the reference, and a negative contrast a
+smaller one. Differences are on the model's linear-predictor scale, such
+as log-odds for logistic regression. The intercept cancels and is not
+included.
 
 \strong{Example using the formula interface}
 
 For a model that includes \code{age} and the factor \code{race}, compare ages
-50, 60, and 70 with age 50, and race categories A, B, and C with
-race category A:
+50, 60 and 70 with age 50, and race categories A, B and C with
+category A:
 
 \if{html}{\out{<div class="sourceCode r">}}\preformatted{newdata <- data.frame(
   age = c(50, 60, 70),
@@ -374,28 +394,31 @@ predict(
 }\if{html}{\out{</div>}}
 
 The result contains separate age and race comparisons. The age contrasts
-compare each age with 50; the race contrasts compare each category with A.
-The contrast for age 50 is zero, as is the contrast for race category A.
-For example, if the fitted age contributions at ages 60 and 50 are
-0.8 and 0.3, the contrast at age 60 is \code{0.8 - 0.3 = 0.5}.
+compare each age with 50, and the race contrasts compare each category
+with A, so both are zero at the reference. For example, if age had a
+linear effect with coefficient 0.05, its contribution would be
+\code{0.05 * 60 = 3.0} at age 60 and \code{0.05 * 50 = 2.5} at the reference age
+50, so the contrast at age 60 is \code{3.0 - 2.5 = 0.5}. For FP and spline
+terms, the contrast is calculated in the same way, from the fitted curve
+at the two values.
 
 Supply references as a named list: each name identifies a term, and its
-value specifies the reference. For formula factors, use a category label
-that was available during fitting, such as \code{"A"}.
+value gives the reference. For formula factors, use a category label
+that was present in the fitting data, such as \code{"A"}.
 
 \strong{Numeric references}
 
-Supply numeric references on the original variable scale. Any fitted
-shift, FP or ACD transformation, and centering are applied automatically.
-For example, if the fitted function uses \code{log(age + 10)}, supply
-\code{ref = list(age = 50)}, not 60 or \code{log(60)}.
+Supply numeric references on the original scale of the variable. Any
+fitted shift, FP or ACD transformation and centering are applied
+automatically. For example, if the fitted function uses \code{log(age + 10)},
+supply \code{ref = list(age = 50)}, not 60 or \code{log(60)}.
 
 \strong{References for grouped matrix columns}
 
-If race was represented by \code{raceB} and \code{raceC}, with race category A
-as the reference category, and grouped during fitting using
-\code{term_groups = list(race = c("raceB", "raceC"))}, compare with
-race category A by supplying both column values as zero:
+If race was represented by \code{raceB} and \code{raceC}, with category A as the
+reference category, and grouped during fitting with
+\code{term_groups = list(race = c("raceB", "raceC"))}, compare with category
+A by setting both columns to zero:
 
 \if{html}{\out{<div class="sourceCode r">}}\preformatted{newdata <- cbind(
   raceB = c(0, 1, 0),
@@ -411,30 +434,31 @@ predict(
 )
 }\if{html}{\out{</div>}}
 
-The rows compare race categories A, B, and C with race category A.
-For comparison with race category B instead, use
-\code{ref = list(race = c(raceB = 1, raceC = 0))}.
+The rows compare categories A, B and C with category A. To compare with
+category B instead, use \code{ref = list(race = c(raceB = 1, raceC = 0))}.
 
 For other grouped terms, including formula interactions, supply one
 numeric reference value for every member column. Use the column names
-supplied in \code{term_groups}, or those shown in the term prediction result.
+given in \code{term_groups}, or those shown in the term prediction result.
 
 \strong{Default references}
 
-If a reference is not supplied for a term, the function uses:
+If no reference is supplied for a term, \code{predict()} uses:
 \itemize{
-\item the smaller value for a numeric term with two distinct values;
-\item the mean for another single numeric term;
+\item the smaller value for a numeric term (FP or spline) with two distinct
+values, including a spike-at-zero term that kept only its zero
+indicator;
+\item the mean for any other numeric term;
 \item the first fitted category for a formula factor;
-\item the first available row for another grouped term.
+\item the first available row for any other grouped term.
 }
 
-Numeric and grouped-row defaults use \code{newdata} when supplied, otherwise
-the fitting data. Formula factors always use their first fitted category.
-Supply \code{ref} explicitly to keep the same comparison when \code{newdata} changes.
-
-The model intercept cancels from the comparison and is not included
-in contrasts.
+Numeric and grouped-term defaults use \code{newdata} when it is supplied, and
+otherwise the fitting data. Formula factors always use their first
+fitted category. Supply \code{ref} yourself to keep the same comparison when
+\code{newdata} changes. For a B-spline term, a warning is given when the
+reference lies outside the boundary knots, because the curve there is a
+cubic extrapolation.
 }
 
 \section{Zero and spike-at-zero variables}{
@@ -442,19 +466,19 @@ in contrasts.
 Supply zero-handled and spike-at-zero variables on their original scale.
 Do not create a separate zero-indicator column.
 
-The zero handling selected during fitting is reused during prediction. These
-options require nonnegative covariates: \code{x = 0} belongs to the zero component
-and \code{x > 0} belongs to the positive component. Negative values in \code{newdata}
-are rejected; recode them explicitly before prediction if they should
-scientifically represent the zero group.
+The zero handling chosen during fitting is reused for prediction. These
+variables must be nonnegative: \code{x = 0} belongs to the zero group and
+\code{x > 0} to the positive values. Negative values in \code{newdata} give an
+error. If some negative values should count as zero, recode them before
+predicting.
 
-If the final spike-at-zero model includes both a continuous component and a
-zero indicator, both are used automatically. If it includes only one
-component, only that component is used.
+If the final spike-at-zero model includes both the continuous part and
+the zero indicator, both are used automatically. If it includes only
+one of them, only that part is used.
 
-The same rule is applied to a supplied reference. For a term that includes
-only the zero indicator, an exact-zero reference is treated as indicator 1
-and a positive reference as indicator 0. Negative references are rejected.
+References in \code{ref} follow the same rule. For a term that kept only the
+zero indicator, a reference of exactly zero counts as indicator 1, and a
+positive reference as indicator 0. Negative references give an error.
 }
 
 \section{Offsets}{
@@ -565,23 +589,35 @@ With columns for only the non-reference categories, supply offsets
 relative to the reference category. Name the columns using the
 corresponding response-category labels. The same matrix formats apply
 when the offset was supplied separately during fitting.
+Named columns are matched by category and may be in any order; names
+that do not identify the categories give an error.
 }
 
 \section{Proportional-hazards predictions}{
 
-Cox and Fine--Gray \code{type = "lp"} predictions are relative log-hazards;
-\code{type = "risk"} returns their exponentials. For Fine--Gray models,
-these refer to the subdistribution hazard. Neither type returns an
-absolute hazard or a survival probability.
+For Cox and Fine--Gray models, \code{type = "lp"} returns relative
+log-hazards and \code{type = "risk"} returns their exponentials. For
+Fine--Gray models, these refer to the subdistribution hazard. Neither
+type returns an absolute hazard or a survival probability.
 
 \strong{Reference for relative predictions}
 
-Use \code{cox_reference} with \code{"lp"} or \code{"risk"}:
+Use \code{cox_reference} with \code{"lp"} or \code{"risk"} to choose what the
+predictions are relative to:
 \itemize{
-\item \code{"zero"} uses zero on the fitted predictor scale and is the default.
-\item \code{"sample"} uses the average fitted predictor values in the fitting sample.
-\item \code{"strata"} uses separate averages within each fitted stratum.
+\item \code{"zero"} (the default) subtracts nothing: the linear predictor is
+computed from the model columns as they were fitted.
+\item \code{"sample"} subtracts the average of each model column in the fitting
+data.
+\item \code{"strata"} subtracts the averages within each fitted stratum.
 }
+
+By default, \code{mfp2()} already centers the model columns (see \code{center} in
+\code{\link[=mfp2]{mfp2()}}), so \code{"zero"} and \code{"sample"} give the same results, which are
+relative to an observation at the centering values. They differ only for
+columns fitted with \code{center = FALSE}: \code{"zero"} then gives predictions
+relative to an observation with all those columns equal to zero, and
+\code{"sample"} relative to their averages.
 
 For example:
 
@@ -593,21 +629,22 @@ For example:
 )
 }\if{html}{\out{</div>}}
 
-Changing the reference changes the reported log-hazards and risk scores.
-Ratios of risk scores remain unchanged when a common reference is used.
-With \code{"strata"}, make comparisons within the same stratum.
-\code{cox_reference} is used only with \code{"lp"} and \code{"risk"}.
+Changing the reference changes the reported log-hazards and risk scores,
+but ratios of risk scores stay the same when a common reference is used.
+With \code{"strata"}, compare observations only within the same stratum.
+\code{cox_reference} is used only with \code{"lp"} and \code{"risk"}; supplying it with
+any other type gives an error.
 
 \strong{Cox survival probabilities and cumulative hazards}
 
 Use \code{type = "survival"} for survival probabilities and
-\code{type = "expected"} for cumulative hazards.
-When supplying \code{newdata}, also include the variables used in the fitted
-\code{Surv()} response. The time values specify when predictions are evaluated.
+\code{type = "expected"} for cumulative hazards. When supplying \code{newdata},
+also include the variables used in the fitted \code{Surv()} response. The
+time values give the times at which the predictions are evaluated.
 
 For example, suppose the model was fitted with
-\code{Surv(time, event) ~ age}, with time measured in days and event coded 0/1.
-To predict survival at 365 days:
+\code{Surv(time, event) ~ age}, with time measured in days and event coded
+0/1. To predict survival at 365 days:
 
 \if{html}{\out{<div class="sourceCode r">}}\preformatted{newdata <- data.frame(
   age = c(50, 60),
@@ -618,9 +655,10 @@ To predict survival at 365 days:
 predict(fit_cox, newdata = newdata, type = "survival")
 }\if{html}{\out{</div>}}
 
-The event-status column is required to construct the \code{Surv()} response,
-but its values do not affect these predictions. Use valid status values.
-With \code{type = "expected"}, the same data give cumulative hazards at 365 days.
+The event-status column is needed to build the \code{Surv()} response, but
+its values do not affect these predictions; any valid status values can
+be used. With \code{type = "expected"}, the same data give cumulative hazards
+at 365 days.
 
 Alternatively, include exactly one \code{Surv} column:
 
@@ -630,14 +668,14 @@ Alternatively, include exactly one \code{Surv} column:
 )
 }\if{html}{\out{</div>}}
 
-For matrix-interface fits, supply follow-up information this way.
-When \code{newdata = NULL}, the follow-up times used during fitting are reused.
+For matrix-interface fits, supply the follow-up information this way.
+When \code{newdata = NULL}, the follow-up times from fitting are reused.
 
 \strong{Stratified models}
 
-Each observation must belong to a stratum available during fitting.
-If the formula contains \code{strata(...)}, include its variables in \code{newdata}.
-For example, for a model fitted with
+Each observation must belong to a stratum that was present during
+fitting. If the formula contains \code{strata(...)}, include its variables in
+\code{newdata}. For example, for a model fitted with
 \code{Surv(time, event) ~ age + strata(sex)}:
 
 \if{html}{\out{<div class="sourceCode r">}}\preformatted{newdata <- data.frame(
@@ -648,11 +686,11 @@ For example, for a model fitted with
 predict(fit_stratified, newdata = newdata, type = "risk")
 }\if{html}{\out{</div>}}
 
-Here, \code{"F"} and \code{"M"} must match fitted stratum labels.
-Do not also supply the \code{strata} argument for formula-level strata.
+Here, \code{"F"} and \code{"M"} must match the fitted stratum labels. Do not also
+supply the \code{strata} argument for strata given in the formula.
 
-If strata were supplied separately during matrix-interface fitting,
-supply them separately for the new observations:
+If strata were supplied separately when fitting with the matrix
+interface, supply them separately for the new observations:
 
 \if{html}{\out{<div class="sourceCode r">}}\preformatted{predict(
   fit_matrix,
@@ -662,14 +700,14 @@ supply them separately for the new observations:
 )
 }\if{html}{\out{</div>}}
 
-Strata are matched by their labels, not by numeric positions.
-For several stratification variables, supply the same variables in
-the same column order used during fitting. New strata are not allowed.
+Strata are matched by their labels, not by their position. For several
+stratification variables, supply the same variables in the same column
+order as during fitting. New strata are not allowed.
 
 \strong{Fine--Gray cumulative incidence}
 
 Use \code{type = "response"} with \code{times} to predict cumulative incidence.
-Supply times in the same units used during fitting. For example:
+Give the times in the same units as during fitting. For example:
 
 \if{html}{\out{<div class="sourceCode r">}}\preformatted{predict(
   fit_finegray,
@@ -695,16 +733,14 @@ fit_gaussian <- mfp2(
 # Predictions for the fitting data.
 predict(fit_gaussian)
 
-# Predictions and standard errors for five rows.
+# Predictions and standard errors for five rows. The response is lpsa, so
+# these predictions are on the log-PSA scale.
 predict(
   fit_gaussian,
   newdata = prostate[1:5, ],
   type = "response",
   se.fit = TRUE
 )
-
-# For this Gaussian model, the response is lpsa.
-# These predictions are therefore on the log-PSA scale.
 
 # Term contributions, without the model intercept.
 predict(
@@ -731,6 +767,27 @@ predict(
   type = "contrasts",
   terms = c("age", "cavol"),
   ref = list(age = 50, cavol = 1)
+)
+
+## Gaussian models: spline terms
+fit_spline <- mfp2(
+  lpsa ~ rcs(cavol, df = 4) + svi,
+  data = prostate,
+  keep = "cavol",
+  verbose = FALSE
+)
+
+# New data are transformed with the knots of the fitted model.
+predict(fit_spline, newdata = prostate[1:5, ], se.fit = TRUE)
+
+# The spline function, as contrasts with cancer volume 1 ml.
+predict(
+  fit_spline,
+  newdata = data.frame(cavol = c(0.5, 1, 5, 20)),
+  type = "contrasts",
+  terms = "cavol",
+  terms_seq = "data",
+  ref = list(cavol = 1)
 )
 
 ## Gaussian models: a predictor with a spike at zero

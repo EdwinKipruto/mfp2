@@ -2,36 +2,42 @@
 % Please edit documentation in R/family.R
 \name{ordinal_family}
 \alias{ordinal_family}
-\title{Ordinal Family}
+\title{Specify an Ordinal Cumulative-Link Model}
 \usage{
 ordinal_family(link = c("logistic", "probit", "loglog", "cloglog", "cauchit"))
 }
 \arguments{
-\item{link}{Relationship used to model the ordered outcome. Choose
-\code{"logistic"} (default), \code{"probit"}, \code{"loglog"},
-\code{"cloglog"}, or \code{"cauchit"}.}
+\item{link}{Link function: \code{"logistic"} (the default), \code{"probit"},
+\code{"loglog"}, \code{"cloglog"} or \code{"cauchit"}.}
 }
 \value{
-A family specification to supply as the \code{family} argument
-of \code{\link[=mfp2]{mfp2()}} or \code{\link[=mfpi]{mfpi()}}.
+A family specification to supply as the \code{family} argument of
+\code{\link[=mfp2]{mfp2()}} or \code{\link[=mfpi]{mfpi()}}.
 }
 \description{
-Use \code{ordinal_family()} with \code{\link[=mfp2]{mfp2()}} or \code{\link[=mfpi]{mfpi()}} when the outcome
-has categories with a meaningful order, such as low, medium, and high.
-The default \code{"logistic"} link gives a proportional-odds model.
-The optional \pkg{rms} package (version 7.0-0 or later) is required.
+Use \code{ordinal_family()} with \code{\link[=mfp2]{mfp2()}} or \code{\link[=mfpi]{mfpi()}} when the outcome has at
+least three categories with a natural order, such as low, medium and
+high. The default \code{"logistic"} link gives a proportional-odds model. The
+final model is fitted by \code{\link[rms:orm]{rms::orm()}}, which needs the rms package,
+version 7.0-0 or later.
 }
 \details{
-Supply the outcome as an ordered factor to specify the category order.
-Numeric outcomes are ordered from smallest to largest. Character
-outcomes and unordered factors are ordered alphabetically; \code{mfp2()}
-reports the order it has assumed. If alphabetical order is not the
-intended order, convert the outcome to an ordered factor before fitting.
+The order of the categories is taken from the outcome:
+\itemize{
+\item An ordered factor keeps its own level order.
+\item Numbers are ordered from smallest to largest.
+\item Text values and unordered factors are ordered alphabetically,
+and a message shows the order used. The level order of an unordered
+factor is not used.
+}
+To set the order yourself, make the outcome an ordered factor.
 
-A positive predictor coefficient indicates an association with higher
-outcome categories. Optional case weights must be finite and strictly
-positive. They are used without normalisation in selection and final fitting.
-BIC uses the number of fitted rows as its sample size.
+Each predictor has the same effect at every cut-point between lower and
+higher categories. A positive coefficient means that higher values of
+the predictor go with higher outcome categories. Case weights must be
+positive and are used as given.
+
+The shorthand \code{family = "ordinal"} in \code{mfp2()} uses the logistic link.
 }
 \examples{
 ordinal_family()
@@ -40,6 +46,7 @@ ordinal_family(link = "probit")
 \donttest{
 if (requireNamespace("rms", quietly = TRUE) &&
     utils::packageVersion("rms") >= "7.0-0") {
+  # Simulated outcome with four ordered categories.
   set.seed(44)
   n <- 180
   ordinal_data <- data.frame(
@@ -65,15 +72,13 @@ if (requireNamespace("rms", quietly = TRUE) &&
     cycles = 1,
     verbose = FALSE
   )
-  predict(
-    fit_ordinal,
-    newdata = ordinal_data[1:3, ],
-    type = "response"
-  )
-}
-}
+  coef(fit_ordinal)
 
+  # Predicted probability of each category.
+  predict(fit_ordinal, newdata = ordinal_data[1:3, ], type = "response")
+}
+}
 }
 \seealso{
-\code{\link[=mfp2]{mfp2()}}, \code{\link[=mfpi]{mfpi()}}
+\code{\link[=mfp2]{mfp2()}}, \code{\link[=mfpi]{mfpi()}}, \code{\link[rms:orm]{rms::orm()}}
 }

@@ -22,14 +22,18 @@ test_that("normalize_fp_power_vector() rejects empty or non-numeric input", {
 })
 
 
-# Test purpose: Checks that a single non-1 candidate power is allowed and can
-# generate repeated-power FP candidates.
+# Test purpose: Checks that a single non-1 candidate power is allowed. Power 1
+# is added with a message so that the linear function is nested in the search.
 test_that("single non-1 candidate power is valid for df > 1", {
-  # A single non-unity power should work — repeated-power FP2 candidate
-  fit <- mfp2(
-    x_prostate[, c("cavol", "age")], y_prostate,
-    powers = list(cavol = 2), df = 4,
-    verbose = FALSE
+  # A single non-unity power should work; it is searched as {1, 2}
+  expect_message(
+    fit <- mfp2(
+      x_prostate[, c("cavol", "age")], y_prostate,
+      powers = list(cavol = 2), df = 4,
+      verbose = FALSE
+    ),
+    "Power 1 added to the candidate powers for `cavol`",
+    fixed = TRUE
   )
   expect_s3_class(fit, "mfp2")
 })

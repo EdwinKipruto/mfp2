@@ -320,10 +320,17 @@ fit_model <- function(x,
       source_columns <- source_columns[-1L]
     }
 
-    fitted_columns <- if (family_string %in% c("multinomial", "ordinal")) {
-      # Multinomial stores a per-logit matrix and ordinal carries k-1 intercepts
-      # ahead of the slopes; in both cases the slope coefficients are named by
-      # the design columns, so map source columns to themselves.
+    fitted_columns <- if (family_string == "multinomial" &&
+                          is.matrix(fit$coefficient_matrix) &&
+                          !is.null(colnames(fit$coefficient_matrix))) {
+      # Multinomial stores a per-logit matrix whose column names follow the
+      # design columns in order, but quote non-syntactic names (for example
+      # spline basis columns such as `rcs(x)linear.1`). Use the stored names.
+      colnames(fit$coefficient_matrix)
+    } else if (family_string %in% c("multinomial", "ordinal")) {
+      # Ordinal carries k-1 intercepts ahead of the slopes; its slope
+      # coefficients are named by the design columns, so map source columns
+      # to themselves.
       source_columns
     } else {
       names(fit$coefficients)
@@ -759,11 +766,15 @@ fit_glm <- function(x,
     }
 
     fit <- if (is_negbin) {
-      fit_glm_fastglm_nb(xx, y, weights, offset, control,
-                         link = negbin_link, fast = TRUE)
-    } else if (identical(fitter, "fastglm")) {
       mfp2_glm_candidate_guard(
-        fit_glm_fastglm(xx, y, family, weights, offset, control)
+        fit_glm_fastglm_nb(xx, y, weights, offset, control,
+                           link = negbin_link, fast = TRUE)
+      )
+    } else if (identical(fitter, "fastglm")) {
+      # A discarded candidate fit needs no covariance and no stored data.
+      mfp2_glm_candidate_guard(
+        fit_glm_fastglm(xx, y, family, weights, offset, control,
+                        lean = !isTRUE(keep_fit))
       )
     } else {
       mfp2_glm_candidate_guard(
@@ -895,23 +906,10 @@ fit_glm <- function(x,
 
   # Gaussian, Gamma, and inverse-Gaussian dispersion and negative-binomial
   # theta are estimated nuisance parameters in addition to regression rank.
-  # fastglm_nb() computes its glm.fit-style null deviance from a constant
-  # weighted mean. MASS::glm.nb() performs one additional intercept-only IRLS
-  # fit when an offset is present, holding the full model's theta fixed. Do the
-  # same only when fit statistics have explicitly been requested. Candidate
-  # fits leave calculate_fit_statistics = FALSE, so this diagnostic refit stays
-  # outside the repeated model-selection hot path.
-  if (is_negbin && isTRUE(calculate_fit_statistics) &&
-      !is.null(offset) && any(offset != 0)) {
-    fit$null.deviance <- mfp2_negbin_offset_null_deviance(
-      y = y,
-      weights = weights,
-      offset = offset,
-      family = fit$family,
-      control = control
-    )
-  }
-
+  # theta is counted once here whether it is finite or Inf (Poisson limit),
+  # matching the rank + 1 convention of fastglm_nb()'s stored AIC and
+  # MASS::glm.nb(). fastglm >= 0.1.5 also computes the offset-aware null
+  # deviance as MASS::glm.nb() does, so no refit is needed here.
   df <- fit$rank + as.integer(estimates_dispersion || is_negbin)
 
   # The Stata-style Gaussian deviance is needed only for Gaussian F-tests.
@@ -947,9 +945,9 @@ fit_glm <- function(x,
   }
 
   result <- list(
-    # fastglm_nb() reports the maximized twice-log-likelihood directly. Its
-    # stored AIC does not include theta, so deriving logL from AIC would be off
-    # by one parameter. Other GLMs retain stats::logLik.glm()'s convention.
+    # fastglm_nb() reports the maximized twice-log-likelihood directly; it is
+    # finite at the Poisson limit too. Other GLMs retain stats::logLik.glm()'s
+    # convention.
     logl = if (is_negbin) fit$twologlik / 2 else df - fit$aic / 2,
     coefficients = fit$coefficients,
     rank = unname(fit$rank),
@@ -1015,6 +1013,22 @@ fastglm_available <- function() {
 fastglm_exports <- function() {
   getNamespaceExports("fastglm")
 }
+
+#' Return the installed fastglm version
+#' @keywords internal
+#' @noRd
+fastglm_version <- function() {
+  utils::packageVersion("fastglm")
+}
+
+#' Minimum fastglm version for negative-binomial models
+#'
+#' fastglm 0.1.5 counts theta in the stored AIC, computes the offset-aware
+#' null deviance as MASS::glm.nb() does, and can return the Poisson limit
+#' (`theta = Inf`). mfp2 relies on all three.
+#' @keywords internal
+#' @noRd
+mfp2_fastglm_nb_min_version <- "0.1.5"
 
 #' Normalize GLM fitting controls
 #'
@@ -1130,6 +1144,17 @@ resolve_fitter <- function(fitter, family_string) {
     )
   }
 
+  if (identical(family_string, "negbin") &&
+      fastglm_version() < mfp2_fastglm_nb_min_version) {
+    stop(
+      "`family = \"negbin\"` requires fastglm >= ",
+      mfp2_fastglm_nb_min_version, " (installed: ",
+      as.character(fastglm_version()), "). ",
+      "Update it with install.packages(\"fastglm\").",
+      call. = FALSE
+    )
+  }
+
   "fastglm"
 }
 
@@ -1157,11 +1182,14 @@ is_finite_numeric_scalar <- function(value) {
 #' @param offset Values added to the linear predictor.
 #' @param control GLM controls. `epsilon` is passed to fastglm as `tol`;
 #'   `maxit` is passed through.
+#' @param lean If `TRUE`, skip the covariance calculation and drop `x` and
+#'   `y` from the returned fit. Used for candidate fits that are discarded.
 #'
 #' @return The fitted `fastglm` object.
 #' @keywords internal
 #' @noRd
-fit_glm_fastglm <- function(x, y, family, weights, offset, control) {
+fit_glm_fastglm <- function(x, y, family, weights, offset, control,
+                            lean = FALSE) {
   fit <- tryCatch(
     fastglm::fastglm(
       x = x,
@@ -1172,7 +1200,10 @@ fit_glm_fastglm <- function(x, y, family, weights, offset, control) {
       method = 0L,
       # fastglm uses `tol` for glm.control()'s convergence `epsilon`.
       tol = control$epsilon,
-      maxit = control$maxit
+      maxit = control$maxit,
+      # lean = TRUE skips the covariance and drops x and y after fitting.
+      inference = if (isTRUE(lean)) "none" else "full",
+      retain.data = !isTRUE(lean)
     ),
     error = function(e) {
       stop(
@@ -1230,7 +1261,7 @@ fit_glm_fastglm <- function(x, y, family, weights, offset, control) {
 #'
 #' Fits candidate and final models with [fastglm::fastglm_nb()] using the
 #' requested link. Checks that the result contains finite values needed for
-#' model selection and counts the estimated dispersion parameter in the AIC.
+#' model selection. Accepts `theta = Inf` (the Poisson limit) as a valid fit.
 #' There is no alternative fitting method for negative-binomial models.
 #'
 #' The square-root and identity links have a restricted feasible domain:
@@ -1253,7 +1284,7 @@ fit_glm_fastglm_nb <- function(x, y, weights, offset, control,
   stage <- if (isTRUE(fast)) "candidate" else "final"
 
   fit <- tryCatch(
-    fastglm::fastglm_nb(
+    mfp2_muffle_negbin_theta_infinite_warning(fastglm::fastglm_nb(
       x = x,
       y = y,
       weights = weights,
@@ -1264,7 +1295,7 @@ fit_glm_fastglm_nb <- function(x, y, weights, offset, control,
       # optimization controls keep their documented defaults.
       tol = control$epsilon,
       maxit = control$maxit
-    ),
+    )),
     error = function(e) {
       message <- paste0(
         "fastglm could not fit the requested negative-binomial model (",
@@ -1318,23 +1349,16 @@ fit_glm_fastglm_nb <- function(x, y, weights, offset, control,
     }
   }
 
-  # fastglm_nb() does not return glm.fit()-style working residuals. They
-  # are not needed for negative-binomial candidate selection, which is based on
-  # the maximized likelihood, rank, deviance, and theta, so do not fabricate or
-  # store them in the fit_model() wrapper.
+  # The stored aic (rank + 1 parameters) and residuals come from fastglm
+  # >= 0.1.5 unchanged. At the Poisson limit fastglm_nb() returns
+  # theta = Inf with the Poisson fit; its log-likelihood, deviance, and AIC are
+  # finite, and Inf is the maximum likelihood estimate of theta, so accept it.
+  # theta must still be a positive, non-missing scalar.
+  theta_is_usable <- is.numeric(fit$theta) && length(fit$theta) == 1L &&
+    !is.na(fit$theta) && fit$theta > 0
 
-  # fastglm_nb()'s stored aic counts the regression rank but not the jointly
-  # estimated dispersion parameter. Recalculate it before validating the fit.
-  if (is_finite_numeric_scalar(fit$twologlik) &&
-      is_finite_numeric_scalar(fit$rank)) {
-    fit$aic <- -fit$twologlik + 2 * (fit$rank + 1L)
-  }
-
-  scalar_fields_are_finite <- all(vapply(
-    list(
-      fit$deviance, fit$aic, fit$rank,
-      fit$theta, fit$twologlik
-    ),
+  scalar_fields_are_finite <- theta_is_usable && all(vapply(
+    list(fit$deviance, fit$aic, fit$rank, fit$twologlik),
     is_finite_numeric_scalar,
     logical(1L)
   ))
@@ -1365,70 +1389,37 @@ fit_glm_fastglm_nb <- function(x, y, weights, offset, control,
     )
   }
 
-  # The rank + 1 AIC convention above matches MASS::glm.nb() and counts
-  # theta without over-counting aliased regression columns.
-  fit
-}
-
-#' Calculate negative-binomial null deviance with an offset
-#'
-#' Uses [stats::glm.fit()] to fit an intercept-only model with the supplied
-#' offset and weights. The `family` argument comes from the full
-#' negative-binomial fit: it contains that fit's estimated dispersion
-#' parameter, theta, in its functions. This calculation holds theta fixed
-#' rather than estimating it again.
-#'
-#' This helper is called only when fit statistics are requested and the
-#' offset contains a nonzero value. It returns the intercept-only fit's
-#' deviance and stops if that fit does not converge or has a non-finite
-#' deviance.
-#'
-#' @param y Numeric vector of finite, nonnegative integer counts.
-#' @param weights Numeric vector of positive observation weights.
-#' @param offset Numeric vector aligned with `y`.
-#' @param family Negative-binomial family from the full fit, constructed
-#'   using its estimated theta.
-#' @param control Controls passed to [stats::glm.fit()].
-#'
-#' @return A numeric value: the deviance of the intercept-only model
-#'   fitted with the offset and the full model's theta.
-#'
-#' @keywords internal
-#' @noRd
-mfp2_negbin_offset_null_deviance <- function(y, weights, offset, family,
-                                             control) {
-  nobs <- NROW(y)
-  null_x <- matrix(
-    1,
-    nrow = nobs,
-    ncol = 1L,
-    dimnames = list(names(y), "(Intercept)")
-  )
-
-  null_fit <- mfp2_muffle_glm_nonconvergence_warning(
-    stats::glm.fit(
-      x = null_x,
-      y = y,
-      weights = weights,
-      offset = offset,
-      family = family,
-      control = control,
-      intercept = TRUE
-    )
-  )
-
-  if (!isTRUE(null_fit$converged) ||
-      !is_finite_numeric_scalar(null_fit$deviance)) {
-    stop(
-      "The offset-aware negative-binomial null model did not converge; ",
-      "adjust `control` or inspect the data.",
-      call. = FALSE
+  # Candidate fits at the Poisson limit stay silent; report it once, for the
+  # final model only.
+  if (!isTRUE(fast) && is.infinite(fit$theta)) {
+    message(
+      "The negative-binomial theta estimate is infinite: the data show no ",
+      "overdispersion, so the final model is the Poisson fit (theta = Inf)."
     )
   }
 
-  unname(null_fit$deviance)
+  fit
 }
 
+#' Muffle fastglm_nb()'s Poisson-limit warning
+#'
+#' fastglm >= 0.1.5 warns each time `fastglm_nb()` returns the Poisson limit
+#' (`convergence.reason = "theta_infinite"`). MFP fits many candidate models,
+#' so this warning is muffled here and reported once by
+#' `fit_glm_fastglm_nb()` for the final model. Other warnings pass through.
+#'
+#' @keywords internal
+#' @noRd
+mfp2_muffle_negbin_theta_infinite_warning <- function(expr) {
+  withCallingHandlers(
+    expr,
+    warning = function(w) {
+      if (grepl("theta_infinite", conditionMessage(w), fixed = TRUE)) {
+        invokeRestart("muffleWarning")
+      }
+    }
+  )
+}
 
 # -----------------------------------------------------------------------------
 # Shared control dispatch -----------------------------------------------------
@@ -1863,14 +1854,15 @@ fit_ordinal <- function(x,
 #'   in place of `reltol`.
 #'
 #' @return A list containing `maxit`, `reltol`, `abstol`, `trace`, and
-#'   `MaxNWts`. Their defaults are `300`, `1e-8`, `1e-4`, `FALSE`, and
+#'   `MaxNWts`. Their defaults are `1000`, `1e-8`, `1e-4`, `FALSE`, and
 #'   `1000`, respectively.
 #'
 #' @keywords internal
 #' @noRd
 normalize_multinomial_control <- function(control = NULL) {
   defaults <- list(
-    maxit   = 300L,      # nnet default is 100; raised for FP candidate fits
+    maxit   = 1000L,     # nnet default is 100; raised so slow but well-behaved
+                         # FP and spline candidate fits converge
     reltol  = 1.0e-8,    # nnet default
     abstol  = 1.0e-4,    # nnet default
     trace   = FALSE,     # nnet default is TRUE; silenced for MFP candidate fits
@@ -2038,8 +2030,21 @@ mfp2_fit_multinom_native <- function(xx, family, control, Hess = FALSE) {
   )
 
   if (isTRUE(Hess) && isTRUE(include_offset)) {
+    # Name the information matrix with the coefficient names of the native fit.
+    # model.matrix() quotes non-syntactic names (for example `dose level`),
+    # so colnames(xx) can differ from the names that coef() reports.
+    information_x <- xx
+    native_coefficients <- stats::coef(fit)
+    native_names <- if (is.matrix(native_coefficients)) {
+      colnames(native_coefficients)
+    } else {
+      names(native_coefficients)
+    }
+    if (length(native_names) == ncol(xx)) {
+      colnames(information_x) <- native_names
+    }
     fit$Hessian <- mfp2_multinomial_information(
-      x = xx,
+      x = information_x,
       probabilities = fit$fitted.values,
       weights = fit$weights,
       outcomes = prepared$nonreference,

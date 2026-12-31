@@ -86,7 +86,7 @@ test_that("ordinal term uncertainty and residual plots use every cutoff", {
   expect_error(predict(fit, type = "terms", ordinal_cutoff = 3L),
                "ordinal_cutoff")
 
-  p <- plot(fit, terms = "age")$age
+  p <- plot(fit, terms = "age")
   expect_s3_class(p, "ggplot")
   expect_equal(levels(p$data$logit), c("1", "2"))
   for (j in seq_len(2L)) {
@@ -94,7 +94,12 @@ test_that("ordinal term uncertainty and residual plots use every cutoff", {
     specific <- if (j == 1L) first else second
     expect_equal(df$value, specific$value)
     expect_equal(df$se, specific$se)
-    points <- p$layers[[1L]]$data
+    # The residual layer is the one whose data carry residuals; the
+    # confidence band is drawn first, beneath the points.
+    residual_layer <- Filter(function(l) is.data.frame(l$data) &&
+                               "resid" %in% names(l$data), p$layers)
+    expect_length(residual_layer, 1L)
+    points <- residual_layer[[1L]]$data
     points <- points[as.character(points$logit) == as.character(j), ]
     expect_equal(points$value, specific$value)
     expect_equal(points$resid,

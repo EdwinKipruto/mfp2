@@ -13,8 +13,9 @@
 #' input data.
 #'
 #' Note that the estimation of powers is unaffected by scaling; the same powers
-#' are found for scaled input data. In extreme cases, scaling is necessary to
-#' preserve accuracy; see Royston and Sauerbrei (2008).
+#' are found for scaled input data. The exception is a predictor with zeros
+#' kept at zero in a model without a zero indicator. In extreme cases, scaling
+#' is necessary to preserve accuracy; see Royston and Sauerbrei (2008).
 #' This function uses the scaling formula from Section 4.11.1 of
 #' Royston and Sauerbrei (2008). Further information can also be found in the
 #' Stata manual for mfp at https://www.stata.com/manuals/rfp.pdf.
@@ -55,38 +56,62 @@ find_scale_factor <- function(x) {
 
 #' Keep Zero-Handled Predictors Unscaled
 #'
-#' Sets the automatic scale of zero-handled predictors (`zero`, `catzero`, or
-#' `spike`) to 1. Their structural zeros stay at 0 while only the positive
-#' part is transformed, so dividing by a scale factor shifts log terms on the
-#' positive rows only. That step at zero cannot be absorbed by the intercept,
-#' which makes candidate models, and hence the selected powers, depend on the
-#' arbitrary scale factor. Keeping these predictors unscaled makes the power
-#' search use the same model as the final fit, which is unscaled anyway.
+#' Sets the scale of zero-handled predictors (`zero`, `catzero`, or `spike`)
+#' to 1. Their structural zeros stay at 0 while only the positive part is
+#' transformed, so dividing by a scale factor shifts log terms on the positive
+#' rows only. Without a zero indicator that step cannot be absorbed by the
+#' intercept, which makes candidate models, and hence the selected powers,
+#' depend on the scale factor. The final fit is always unscaled.
 #'
-#' Only automatic scales (`NA`) of predictors that actually contain exact zeros
-#' are changed; user-supplied scales are left unchanged.
+#' Automatic scales (`NA`) of zero-handled predictors that contain exact zeros
+#' are set to 1. A user-supplied scale is also replaced by 1, with a warning,
+#' when the predictor contains exact zeros and a candidate can omit the zero
+#' indicator (`zero` without `catzero`, or `spike`). With a required
+#' indicator (`catzero` only) a user-supplied scale is kept.
 #'
 #' @param scale Named numeric vector of scales; `NA` means automatic.
 #' @param zero Named logical vector of effective zero-handling flags (after
 #'   the spike -> catzero -> zero cascade).
 #' @param x_shifted Shifted predictor matrix used for scale estimation.
+#' @param no_indicator Named logical vector: `TRUE` where a candidate model
+#'   can omit the zero indicator. `NULL` treats all as `FALSE`.
 #'
-#' @return `scale` with automatic entries of zero-handled predictors set to 1.
+#' @return `scale` with the affected entries set to 1.
 #' @keywords internal
 #' @noRd
-fix_zero_handled_scale <- function(scale, zero, x_shifted) {
+fix_zero_handled_scale <- function(scale, zero, x_shifted,
+                                   no_indicator = NULL) {
   if (is.null(zero) || !any(zero) || length(scale) == 0L) {
     return(scale)
   }
   candidates <- intersect(names(zero)[zero], colnames(x_shifted))
-  candidates <- intersect(candidates, names(scale)[is.na(scale)])
+  candidates <- intersect(candidates, names(scale))
   if (length(candidates) == 0L) {
     return(scale)
   }
   has_zero <- vapply(candidates, function(v) {
     any(x_shifted[, v] == 0, na.rm = TRUE)
   }, logical(1L))
-  scale[candidates[has_zero]] <- 1
+  candidates <- candidates[has_zero]
+
+  automatic <- candidates[is.na(scale[candidates])]
+  forced <- if (is.null(no_indicator)) {
+    character(0)
+  } else {
+    setdiff(intersect(candidates, names(no_indicator)[no_indicator]),
+            automatic)
+  }
+  ignored <- forced[scale[forced] != 1]
+  if (length(ignored) > 0L) {
+    warning(
+      sprintf("! `scale` ignored for %s; scale = 1 is used instead.\n",
+              paste0("`", ignored, "`", collapse = ", ")),
+      "i Exact zeros are kept at zero and a candidate model can omit the ",
+      "zero indicator, so scaling would change the model being compared.",
+      call. = FALSE
+    )
+  }
+  scale[c(automatic, forced)] <- 1
   scale
 }
 
@@ -217,6 +242,8 @@ apply_shift_scale <- function(x, scale = NULL, shift = NULL) {
 #'   are candidate variables supplied to the default interface.
 #' @param intercept Logical scalar. If `TRUE`, an intercept column is included
 #'   when checking matrix rank. If `FALSE`, rank is checked on `x` alone.
+#' @param has_splines Logical; whether the design contains spline terms, in
+#'   which case the error suggests a lower maximum spline df.
 #'
 #' @return Invisibly returns `TRUE` if the design passes validation.
 #'
@@ -234,7 +261,8 @@ apply_shift_scale <- function(x, scale = NULL, shift = NULL) {
 #'
 #' @keywords internal
 #' @noRd
-validate_default_design_rank <- function(x, intercept = TRUE) {
+validate_default_design_rank <- function(x, intercept = TRUE,
+                                         has_splines = FALSE) {
   if (!is.matrix(x)) {
     x <- as.matrix(x)
   }
@@ -283,9 +311,14 @@ validate_default_design_rank <- function(x, intercept = TRUE) {
           "The supplied design matrix is rank-deficient. ",
           "The following column(s) are aliased or not estimable in the initial design: %s. ",
           "Remove redundant columns or provide a design in which each candidate variable ",
-          "adds an estimable degree of freedom."
+          "adds an estimable degree of freedom.%s"
         ),
-        paste(aliased_names, collapse = ", ")
+        paste(aliased_names, collapse = ", "),
+        if (has_splines) {
+          paste0(" A spline term starts with its maximum df; if a covariate ",
+                 "duplicates part of that spline, a lower maximum `df` (or ",
+                 "fewer knots) for the spline may make the design estimable.")
+        } else ""
       ),
       call. = FALSE
     )

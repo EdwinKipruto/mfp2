@@ -4,7 +4,7 @@
 # links and their derivatives, never from the mfp2 helpers under test.
 
 skip_if_no_fastglm_nb <- function() {
-  skip_if_not_installed("fastglm", minimum_version = "0.1.1")
+  skip_if_not_installed("fastglm", minimum_version = "0.1.5")
   skip_if_not(
     "fastglm_nb" %in% getNamespaceExports("fastglm"),
     "fastglm does not export fastglm_nb()"

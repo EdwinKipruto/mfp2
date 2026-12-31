@@ -1,132 +1,117 @@
-#' Artificial dataset with continuous response
+#' Artificial Data with a Continuous Response
 #'
-#' The ART data set mimics the GBSG breast cancer study in terms of the
-#' distribution of predictors and correlation structure.
+#' Simulated data whose predictors copy the distributions and correlations
+#' of the GBSG breast cancer study ([gbsg]), with a continuous outcome.
 #'
 #' @name art
 #' @docType data
 #' @usage data(art)
 #' @keywords data
-#' @format The dataset has 250 observations and 11 variables (1 response and 10 covariates)
+#' @format A data frame with 250 rows and 11 variables:
 #' \describe{
-#'   \item{y}{Continuous response variable.}
-#'   \item{x1, x3, x5-x7, x10}{Continuous covariates.}
-#'   \item{x2}{Binary variable.}
-#'   \item{x4}{Ordinal variable with 3 levels.}
-#'   \item{x8}{Binary variable.}
-#'   \item{x9}{Nominal variable with 3 levels.}
+#'   \item{y}{Continuous outcome.}
+#'   \item{x1, x3, x5, x6, x7, x10}{Continuous predictors.}
+#'   \item{x2, x8}{Binary predictors (0/1).}
+#'   \item{x4}{Ordinal predictor with levels 1, 2 and 3.}
+#'   \item{x9}{Nominal predictor with levels 1, 2 and 3.}
 #' }
+#' @source Royston, P. and Sauerbrei, W. (2008). *Multivariable
+#'   Model-Building*. Wiley.
 #' @examples
 #' data(art)
 #' str(art)
 "art"
 
-#' Breast cancer dataset used in Royston and Sauerbrei (2008) book.
+#' German Breast Cancer Study Group Data
+#'
+#' Recurrence-free survival of 686 women with node-positive breast cancer.
 #'
 #' @name gbsg
 #' @docType data
 #' @usage data(gbsg)
 #' @keywords data
-#' @format A dataset with 686 observations and 12 variables.
+#' @format A data frame with 686 rows and 12 variables:
 #' \describe{
 #'   \item{id}{Patient identifier.}
 #'   \item{age}{Age in years.}
-#'   \item{meno}{Menopausal status (0 = premeno, 1 = postmeno).}
-#'   \item{size}{Tumor size (mm).}
-#'   \item{grade}{Tumor grade.}
+#'   \item{meno}{Menopausal status (0 = premenopausal, 1 = postmenopausal).}
+#'   \item{size}{Tumour size in mm.}
+#'   \item{grade}{Tumour grade (1, 2 or 3).}
 #'   \item{nodes}{Number of positive lymph nodes.}
-#'   \item{enodes}{exp(-0.12*nodes).}
-#'   \item{pgr}{Progesterone receptor status.}
-#'   \item{er}{Estrogen receptor status.}
-#'   \item{hormon}{Tamoxifen treatment.}
-#'   \item{rectime}{Time (days) to death or cancer recurrence.}
-#'   \item{censrec}{Censoring (0 = censored, 1 = event).}
+#'   \item{enodes}{`exp(-0.12 * nodes)`.}
+#'   \item{pgr}{Progesterone receptors (fmol).}
+#'   \item{er}{Oestrogen receptors (fmol).}
+#'   \item{hormon}{Tamoxifen treatment (0 = no, 1 = yes).}
+#'   \item{rectime}{Time in days to recurrence or death, or to censoring.}
+#'   \item{censrec}{Event indicator (0 = censored, 1 = recurrence or death).}
 #' }
+#' @source Royston, P. and Sauerbrei, W. (2008). *Multivariable
+#'   Model-Building*. Wiley.
 #' @examples
 #' data(gbsg)
 #' str(gbsg)
 "gbsg"
 
-
-#' Pima Indians dataset used in Royston and Sauerbrei (2008) book.
+#' Prostate Cancer Data
 #'
-#' The dataset arises from an investigation of potential predictors of
-#' the onset of diabetes in a cohort of 768 female Pima Indians of whom 268
-#' developed diabetes. Missing values were imputed using the ice procedure
-#' for Stata.
-#'
-#' @name pima
-#' @docType data
-#' @usage data(pima)
-#' @keywords data
-#' @format A dataset with 768 observations and 10 variables.
-#' \describe{
-#'   \item{id}{Patient identifier.}
-#'   \item{pregnant}{Number of times pregnant.}
-#'   \item{glucose}{Plasma glucose concentration at 2h in an oral glucose tolerance test.}
-#'   \item{diastolic}{Diastolic blood pressure in mmHg.}
-#'   \item{triceps}{Triceps skin fold thickness in mm.}
-#'   \item{insulin}{2-h serum insulin.}
-#'   \item{bmi}{Body mass index.}
-#'   \item{diabetes}{Diabetes pedigree function.}
-#'   \item{age}{Age in years.}
-#'   \item{y}{Binary outcome variable (diabetes, yes/no).}
-#' }
-#' @examples
-#' data(pima)
-#' str(pima)
-"pima"
-
-
-#' Prostate cancer dataset used in Royston and Sauerbrei (2008) book.
+#' Prostate-specific antigen (PSA) and clinical measures in 97 men before
+#' radical prostatectomy.
 #'
 #' @name prostate
 #' @docType data
 #' @usage data(prostate)
 #' @keywords data
-#' @format A dataset with 97 observations and 9 variables.
+#' @format A data frame with 97 rows and 9 variables:
 #' \describe{
 #'   \item{obsno}{Observation number.}
 #'   \item{age}{Age in years.}
-#'   \item{svi}{Seminal vesicle invasion (yes/no).}
-#'   \item{pgg45}{Percentage Gleason score 4 or 5.}
-#'   \item{cavol}{Cancer volume (ml).}
-#'   \item{weight}{Prostate weight (g).}
-#'   \item{bph}{Amount of benign prostatic hyperplasia (g).}
-#'   \item{cp}{Amount of capsular penetration (g).}
-#'   \item{lpsa}{Log PSA concentration (outcome variable).}
+#'   \item{svi}{Seminal vesicle invasion (0 = no, 1 = yes).}
+#'   \item{pgg45}{Percentage of Gleason scores 4 or 5.}
+#'   \item{cavol}{Cancer volume in ml.}
+#'   \item{weight}{Prostate weight in g.}
+#'   \item{bph}{Amount of benign prostatic hyperplasia in g.}
+#'   \item{cp}{Amount of capsular penetration in g.}
+#'   \item{lpsa}{Log PSA concentration (the outcome).}
 #' }
+#' @source Royston, P. and Sauerbrei, W. (2008). *Multivariable
+#'   Model-Building*. Wiley.
 #' @examples
 #' data(prostate)
 #' str(prostate)
 "prostate"
 
-#' Advanced prostate cancer dataset used in Royston and Sauerbrei (2008) book.
+#' Advanced Prostate Cancer Trial Data
+#'
+#' Overall survival of 475 men with advanced prostate cancer in a
+#' randomised trial, with 338 deaths.
 #'
 #' @name advanced_prostate_cancer
 #' @docType data
 #' @usage data(advanced_prostate_cancer)
 #' @keywords data
-#' @format A dataset with 475 observations (338 deaths) and 17 variables.
+#' @format A data frame with 475 rows and 17 variables:
 #' \describe{
 #'   \item{patnr}{Patient number.}
-#'   \item{age}{Age at diagnosis in years (continuous).}
-#'   \item{wt}{Standardized weight (continuous).}
-#'   \item{sbp}{Systolic blood pressure (continuous).}
-#'   \item{dbp}{Diastolic blood pressure (continuous).}
-#'   \item{sz}{Size of primary tumour (continuous).}
-#'   \item{ap}{Serum acid phosphatase (continuous).}
-#'   \item{hg}{Haemoglobin (g/100 ml) (continuous).}
-#'   \item{sg}{Gleason stage-grade category (continuous).}
-#'   \item{pf}{Performance status (binary).}
-#'   \item{hx}{History of cardiovascular disease (binary).}
-#'   \item{bm}{Presence of bone metastases (binary).}
-#'   \item{stage}{Stage 4 vs stage 3 (binary).}
-#'   \item{ekg}{Abnormal electrocardiogram (binary).}
-#'   \item{rx}{Treatment group (binary).}
-#'   \item{survtime}{Time to death (overall survival).}
-#'   \item{cens}{Censoring (0 = censored, 1 = event).}
-#'   }
+#'   \item{age}{Age at diagnosis in years.}
+#'   \item{wt}{Weight index: weight in kg - height in cm + 200.}
+#'   \item{sbp}{Systolic blood pressure in cm Hg.}
+#'   \item{dbp}{Diastolic blood pressure in cm Hg.}
+#'   \item{sz}{Size of the primary tumour in square cm.}
+#'   \item{ap}{Serum acid phosphatase.}
+#'   \item{hg}{Haemoglobin in g/l.}
+#'   \item{sg}{Combined index of tumour stage and grade.}
+#'   \item{pf}{Performance status (0/1).}
+#'   \item{hx}{History of cardiovascular disease (0 = no, 1 = yes).}
+#'   \item{bm}{Bone metastases (0 = no, 1 = yes).}
+#'   \item{stage}{Clinical stage (3 or 4).}
+#'   \item{ekg}{Abnormal electrocardiogram (0 = no, 1 = yes).}
+#'   \item{rx}{Treatment (0 = placebo or the lowest dose of
+#'     diethylstilboestrol, 1 = higher doses).}
+#'   \item{survtime}{Time to death or censoring, in months.}
+#'   \item{cens}{Event indicator (0 = censored, 1 = died).}
+#' }
+#' @source Royston, P. and Sauerbrei, W. (2008). *Multivariable
+#'   Model-Building*. Wiley.
 #' @examples
 #' data(advanced_prostate_cancer)
 #' str(advanced_prostate_cancer)

@@ -283,7 +283,8 @@ test_that("plot()/fracplot() work for a GEE model with a nonlinear term", {
   d <- make_gee_methods_data()
   m2 <- mfp2(y ~ fp(x1) + fp(x2), data = d,
              family = gee_family(gaussian(), corstr = "exchangeable"),
-             id = id, verbose = FALSE)
+             id = id, keep = c("x1", "x2"), verbose = FALSE)
+  expect_s3_class(plot(m2, terms = "x1"), "ggplot")
   p <- plot(m2)
   expect_true(is.list(p))
   expect_true(length(p) >= 1L)

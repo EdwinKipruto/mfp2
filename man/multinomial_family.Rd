@@ -2,39 +2,43 @@
 % Please edit documentation in R/family.R
 \name{multinomial_family}
 \alias{multinomial_family}
-\title{Multinomial Logistic Family}
+\title{Specify a Multinomial Logistic Model}
 \usage{
 multinomial_family(reference = NULL)
 }
 \arguments{
 \item{reference}{Optional reference category. For a factor response,
-give a factor level; for a count-matrix response, give a column name
-or its one-based column number. If \code{NULL}, the first factor level
-or count-matrix column is used. Character and numeric category labels
-are converted to factor levels before the reference is chosen.}
+give a factor level. For a count matrix, give a column name or column
+number. Character and numeric labels are converted to factor levels
+first, so give one of those labels. If \code{NULL} (the default), the first
+factor level or matrix column is used.}
 }
 \value{
-A family specification to supply as the \code{family} argument
-of \code{\link[=mfp2]{mfp2()}} or \code{\link[=mfpi]{mfpi()}}.
+A family specification to supply as the \code{family} argument of
+\code{\link[=mfp2]{mfp2()}} or \code{\link[=mfpi]{mfpi()}}.
 }
 \description{
-Use \code{multinomial_family()} with \code{\link[=mfp2]{mfp2()}} or \code{\link[=mfpi]{mfpi()}} when the outcome
-has at least three categories with no natural order. Choose one category
-as the reference; the model describes each other category in relation
-to it.
+Use \code{multinomial_family()} with \code{\link[=mfp2]{mfp2()}} or \code{\link[=mfpi]{mfpi()}} when the outcome has
+at least three categories with no natural order. One category is the
+reference, and the model compares each other category with it. The
+final model is fitted by \code{\link[nnet:multinom]{nnet::multinom()}}.
 }
 \details{
-Each predictor has one selected linear or curved form shared across the
-category comparisons. The strength and direction of its association
-may differ between categories.
+Each predictor has one selected form, such as the same FP powers or the
+same spline df, for all comparisons with the reference category. The
+size and direction of its effect may differ between categories.
 
 The response can be a factor, a vector of character or numeric category
-labels, or a numeric matrix of category counts. It must contain at least
-three categories. Counts must be nonnegative whole numbers, every row
-must have at least one count, and every category must be represented in
-the weighted data.
+labels, or a numeric matrix of counts with one column per category. It
+must have at least three categories, and every category must appear in
+the data, including any unused factor levels. Counts must be
+non-negative whole numbers, and every row must have at least one count.
+
+The shorthand \code{family = "multinomial"} in \code{mfp2()} uses the first
+category as the reference.
 }
 \examples{
+# Simulated outcome with three categories, A, B and C.
 set.seed(43)
 n <- 150
 multinomial_data <- data.frame(
@@ -55,6 +59,7 @@ multinomial_data$y <- factor(vapply(
   character(1)
 ))
 
+# Compare B and C with the reference category A.
 fit_multinomial <- mfp2(
   y ~ x1 + x2,
   data = multinomial_data,
@@ -64,14 +69,16 @@ fit_multinomial <- mfp2(
   cycles = 1,
   verbose = FALSE
 )
+coef(fit_multinomial)
+
+# Predicted probability of each category.
 predict(
   fit_multinomial,
   newdata = multinomial_data[1:3, ],
   type = "response",
   se.fit = FALSE
 )
-
 }
 \seealso{
-\code{\link[=mfp2]{mfp2()}}, \code{\link[=mfpi]{mfpi()}}
+\code{\link[=mfp2]{mfp2()}}, \code{\link[=mfpi]{mfpi()}}, \code{\link[nnet:multinom]{nnet::multinom()}}
 }

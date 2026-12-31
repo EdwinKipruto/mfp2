@@ -2,7 +2,7 @@
 % Please edit documentation in R/family.R
 \name{gee_family}
 \alias{gee_family}
-\title{GEE Family Specification}
+\title{Specify a GEE Model}
 \usage{
 gee_family(
   family = stats::gaussian(),
@@ -13,53 +13,50 @@ gee_family(
 )
 }
 \arguments{
-\item{family}{Response family: a family object, function, or name for
-\code{gaussian}, \code{binomial}, \code{poisson}, or \code{Gamma},
-with any link the family supports, for example
-\code{binomial(link = "probit")}. The default is
-\code{stats::gaussian()}.}
+\item{family}{Response family: a family object, function or name for
+\code{gaussian}, \code{binomial}, \code{poisson} or \code{Gamma}, with any link the family
+allows, for example \code{binomial(link = "probit")}. The default is
+\code{gaussian()}.}
 
-\item{corstr}{Assumed pattern of association between measurements in
-the same group: \code{"exchangeable"} (default),
-\code{"independence"}, or \code{"ar1"}.}
+\item{corstr}{Assumed pattern of association between measurements in the
+same group: \code{"exchangeable"} (the default), \code{"independence"} or \code{"ar1"}.}
 
-\item{std.err}{Method for calculating standard errors:
-\code{"san.se"} (the default), \code{"jack"}, \code{"j1s"}, or
-\code{"fij"}. \code{"san.se"} gives robust sandwich standard errors
-with the finite-cluster correction \eqn{K/(K-1)}, where \eqn{K} is the
-number of clusters, as in Stata's \code{xtgee}; they are therefore
-slightly larger than those reported by \code{\link[geepack:geeglm]{geepack::geeglm()}}. The
-jackknife estimators are used unchanged.}
+\item{std.err}{Method for standard errors: \code{"san.se"} (the default),
+\code{"jack"}, \code{"j1s"} or \code{"fij"}. \code{"san.se"} gives robust sandwich standard
+errors with the small-sample correction \eqn{K/(K-1)}, where \eqn{K} is
+the number of groups. The other three are jackknife estimators.}
 
 \item{reference_dispersion}{Optional positive value that scales the
-quasi-likelihood part of GEE AIC and BIC scores. The score divides
-that part by this value; the penalty for model complexity is not
-divided by it. If \code{NULL} (the default), \code{mfp2()} estimates
-the value. It does not set the scale used for the final model's
-standard errors. It cannot be supplied with p-value selection.}
+quasi-likelihood part of the AIC and BIC scores. The penalty for model
+complexity is not scaled. If \code{NULL} (the default), \code{mfp2()} estimates
+it. It does not affect the standard errors of the final model, and it
+cannot be used with p-value selection.}
 
-\item{qbic_penalty}{For BIC selection, whether the complexity penalty
-uses the number of independent \code{"clusters"} (default) or the
-number of \code{"observations"}. This setting does not affect AIC
-or p-value selection.}
+\item{qbic_penalty}{For BIC selection, whether the complexity penalty uses
+the number of groups (\code{"clusters"}, the default) or the number of
+observations (\code{"observations"}). It has no effect on AIC or p-value
+selection.}
 }
 \value{
-A family specification to supply as the \code{family} argument
-of \code{\link[=mfp2]{mfp2()}}.
+A family specification to supply as the \code{family} argument of
+\code{\link[=mfp2]{mfp2()}}.
 }
 \description{
-Use \code{gee_family()} with \code{\link[=mfp2]{mfp2()}} to model outcomes measured more
-than once within independent groups, such as repeated measurements from
-the same person. Supply the group identifier through \code{mfp2()}'s
-\code{id} argument. If measurement order matters, supply \code{waves}.
+Use \code{gee_family()} with \code{\link[=mfp2]{mfp2()}} to fit a model by generalized estimating
+equations (GEE). GEE models suit outcomes measured more than once within
+independent groups, such as repeated measurements on the same person.
 }
 \details{
-All three selection criteria in \code{\link[=mfp2]{mfp2()}} are available for GEE models.
-The default is \code{criterion = "aic"}, which uses QICu. BIC selection
-uses a BIC-like score based on quasi-likelihood, and p-value selection
-uses approximate tests for GEE. Under AIC or BIC selection,
-\code{select = 1} does not force a predictor into the model; use the
-\code{keep} argument of \code{\link[=mfp2]{mfp2()}} instead.
+Supply the group identifier through the \code{id} argument of \code{mfp2()}. If the
+order of measurements within a group matters, for example with
+\code{corstr = "ar1"}, also supply \code{waves}. GEE models require the geepack
+package. \code{\link[=mfpi]{mfpi()}} does not support GEE models.
+
+All three selection criteria of \code{mfp2()} are available. The default,
+\code{criterion = "aic"}, uses QICu. BIC selection uses a BIC-like score based
+on quasi-likelihood. P-value selection uses approximate tests for GEE.
+Under AIC or BIC selection, \code{select = 1} does not keep a predictor in the
+model. Use the \code{keep} argument of \code{mfp2()} instead.
 }
 \examples{
 set.seed(1)
@@ -82,9 +79,9 @@ if (requireNamespace("geepack", quietly = TRUE)) {
 \references{
 Pan, W. (2001). Akaike's information criterion in generalized estimating
 equations. \emph{Biometrics}, 57, 120--125.\cr
-Halekoh, U., Højsgaard, S. and Yan, J. (2006). The R package geepack
-for generalized estimating equations. \emph{Journal of Statistical
-Software}, 15(2), 1--11.
+Halekoh, U., Højsgaard, S. and Yan, J. (2006). The R package geepack for
+generalized estimating equations. \emph{Journal of Statistical Software},
+15(2), 1--11.
 }
 \seealso{
 \code{\link[=mfp2]{mfp2()}}, \code{\link[geepack:geeglm]{geepack::geeglm()}}
